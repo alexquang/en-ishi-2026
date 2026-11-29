@@ -235,7 +235,7 @@ if ( ! function_exists( 'buddyx_site_menu_icon' ) ) {
 		// unsuitable because `wp_validate_boolean('off') === true`.
 		$searchicon         = false;
 		$carticon           = buddyx_is_truthy( get_theme_mod( 'site_cart', buddyx_defaults( 'site-cart' ) ) );
-		$color_toggle_show  = buddyx_is_truthy( get_theme_mod( 'site_color_mode_toggle_show', 'on' ) );
+		$color_toggle_show  = false;
 
 		// Wrapper renders if any of these icons (search, cart, color-mode toggle) are enabled.
 		if ( ! empty( $searchicon ) || ! empty( $carticon ) || $color_toggle_show ) :

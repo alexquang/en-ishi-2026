@@ -55,7 +55,7 @@ class Component implements Component_Interface {
 	 * inc/extra.php:238 which gates the same setting for header rendering.
 	 */
 	protected function is_enabled(): bool {
-		return buddyx_is_truthy( get_theme_mod( 'site_color_mode_toggle_show', 'on' ) );
+		return false;
 	}
 
 	/**

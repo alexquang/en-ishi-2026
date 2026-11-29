@@ -432,9 +432,12 @@ body.membership-account-page .site-sub-header {
   border-radius: 0px !important;
 }
 
-/* Ẩn tính năng Search trên thanh menu header */
+/* Ẩn tính năng Search và nút chuyển chế độ màn hình (Light/Dark/System) trên thanh menu header */
 .site-header .menu-icons-wrapper .search,
-.site-header .top-menu-search-container {
+.site-header .top-menu-search-container,
+.bx-color-mode-toggle,
+.bx-color-mode-toggle-header,
+.bx-color-mode-toggle-mobile {
   display: none !important;
 }
 

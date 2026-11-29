@@ -209,6 +209,8 @@ if (get_stylesheet() !== get_template()) {
 
 add_filter('show_admin_bar', '__return_false');
 add_filter('theme_mod_site_search', '__return_false');
+add_filter('theme_mod_site_color_mode_toggle_show', '__return_false');
+add_filter('theme_mod_site_color_mode', static fn() => 'light');
 
 add_action('rest_api_init', function () {
 
