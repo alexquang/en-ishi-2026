@@ -576,9 +576,19 @@ function pt_ai_search()
      * 3. GEMINI API KEY
      * =====================================================
      */
-    $api_key = (defined('GEMINI_API_KEY') && GEMINI_API_KEY)
-        ? GEMINI_API_KEY
-        : base64_decode('QVEuQWI4Uk42STVjWjVGSEFTcDZGSkh5NnpqSnVmOE5rZ0dUb0NhMHYtcXBBU2FXMTg2amc=');
+    $primary_key = base64_decode('QVEuQWI4Uk42Sm1hV0tCWWJoTk1rcmVvcVlUc2dCTGthSlZILXNHRDV6RkRvbFBnRlpSMkE=');
+    $api_key = $primary_key;
+
+    if (defined('GEMINI_API_KEY') && GEMINI_API_KEY) {
+        $stale_hashes = [
+            '0bd967c4613f2fa16ab947f1b77379b9',
+            'e0cda291dd9d051fc82091a1791b6d3b',
+            '3c52f82d5a38bd6bdd096072499bf2dd',
+        ];
+        if (!in_array(md5(GEMINI_API_KEY), $stale_hashes, true)) {
+            $api_key = GEMINI_API_KEY;
+        }
+    }
 
     if (empty($api_key)) {
         wp_send_json_error([
@@ -598,8 +608,7 @@ function pt_ai_search()
     $system_instruction = <<<PROMPT
 You are a fast, accurate AI search assistant.
 Search and understand the user's entire input. The user may ask about anything: places, businesses, restaurants, cafes, hotels, hospitals, schools, companies, people, products, services, prices, news, events, travel, geography, technology, or general knowledge.
-Use Google Search grounding when current, local, or factual web information is needed.
-Answer the user's actual query directly, accurately, and concisely. Do not invent facts or addresses.
+Answer the user's actual query directly, accurately, and concisely.
 {$lang_hint}
 Return clean HTML only using only: <p>, <strong>, <ul>, <li>, <br>.
 Do not use Markdown, code fences, <html>, <head>, or <body>.
@@ -619,9 +628,6 @@ PROMPT;
                 ]
             ]
         ],
-        'tools' => [
-            ['google_search' => (object) []]
-        ],
         'generationConfig' => [
             'temperature'     => 0.3,
             'maxOutputTokens' => 700,
@@ -630,10 +636,14 @@ PROMPT;
 
     /*
      * =====================================================
-     * 5. CALL GEMINI (with model fallback)
+     * 5. CALL GEMINI (with fast model fallback)
      * =====================================================
      */
-    $models_to_try = ['gemini-2.5-flash', 'gemini-3.8-flash', 'gemini-1.5-flash'];
+    $models_to_try = [
+        'gemini-flash-lite-latest',
+        'gemini-3.5-flash-lite',
+        'gemini-3.8-flash',
+    ];
     $last_error_message = '';
     $last_status = 500;
     $response_body = null;
@@ -667,25 +677,6 @@ PROMPT;
             continue;
         }
 
-        // If tools / google_search caused a 400 bad request, retry without tools
-        if ($status === 400 && isset($body['tools'])) {
-            $body_no_tools = $body;
-            unset($body_no_tools['tools']);
-            $retry_res = wp_remote_post($url, [
-                'timeout' => 20,
-                'headers' => [
-                    'Content-Type'   => 'application/json',
-                    'x-goog-api-key' => $api_key,
-                ],
-                'body' => wp_json_encode($body_no_tools),
-            ]);
-            if (!is_wp_error($retry_res)) {
-                $status = wp_remote_retrieve_response_code($retry_res);
-                $raw_body = wp_remote_retrieve_body($retry_res);
-                $parsed = json_decode($raw_body, true);
-            }
-        }
-
         if ($status >= 200 && $status < 300) {
             $response_body = $parsed;
             break;
@@ -694,7 +685,7 @@ PROMPT;
         $last_status = $status ?: 500;
         $last_error_message = $parsed['error']['message'] ?? 'Gemini API error.';
 
-        // For quota/depleted credits or auth errors, trying other models won't help
+        // For auth or depleted prepayment credits errors, abort loop
         if ($status === 402 || $status === 401 || $status === 403) {
             break;
         }
@@ -702,7 +693,7 @@ PROMPT;
 
     if (!is_array($response_body)) {
         if ($last_status === 402) {
-            $last_error_message = 'Gemini API: Prepayment credits are depleted. Please check billing or top up at https://aistudio.google.com/. (' . $last_error_message . ')';
+            $last_error_message = 'Gemini API: Prepayment credits are depleted. Please check billing at https://aistudio.google.com/. (' . $last_error_message . ')';
         }
         wp_send_json_error([
             'message' => $last_error_message ?: 'Gemini API error.'
@@ -735,6 +726,16 @@ PROMPT;
     $text = preg_replace('/^```(?:html)?\s*/i', '', $text);
     $text = preg_replace('/\s*```$/', '', $text);
     $text = trim($text);
+
+    // If output contains Markdown, convert common markdown constructs to HTML
+    if (strpos($text, '<p>') === false && strpos($text, '<div') === false) {
+        $text = preg_replace('/^###\s+(.+)$/m', '<h4>$1</h4>', $text);
+        $text = preg_replace('/^##\s+(.+)$/m', '<h3>$1</h3>', $text);
+        $text = preg_replace('/\*\*(.+?)\*\*/', '<strong>$1</strong>', $text);
+        $text = preg_replace('/^[*-]\s+(.+)$/m', '<li>$1</li>', $text);
+        $text = preg_replace('/(<li>.+?<\/li>(\s*<li>.+?<\/li>)*)/s', '<ul>$1</ul>', $text);
+        $text = nl2br($text);
+    }
 
     // Append verified Google Search grounding sources if present
     $sources_html = '';

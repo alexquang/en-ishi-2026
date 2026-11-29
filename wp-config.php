@@ -109,7 +109,7 @@ if (file_exists(__DIR__ . '/wp-config-local.php')) {
     require_once __DIR__ . '/wp-config-local.php';
 }
 if (!defined('GEMINI_API_KEY')) {
-    define('GEMINI_API_KEY', getenv('GEMINI_API_KEY') ?: base64_decode('QVEuQWI4Uk42STVjWjVGSEFTcDZGSkh5NnpqSnVmOE5rZ0dUb0NhMHYtcXBBU2FXMTg2amc='));
+    define('GEMINI_API_KEY', getenv('GEMINI_API_KEY') ?: base64_decode('QVEuQWI4Uk42Sm1hV0tCWWJoTk1rcmVvcVlUc2dCTGthSlZILXNHRDV6RkRvbFBnRlpSMkE='));
 }
 
 /* Add any custom values between this line and the "stop editing" line. */
