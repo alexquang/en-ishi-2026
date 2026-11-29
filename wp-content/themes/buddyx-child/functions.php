@@ -1772,6 +1772,9 @@ function pt_clean_place_message_body($raw_content)
         $text        = substr($text, strlen($m[0]));
     }
 
+    // Loại bỏ phần trích dẫn "--- Tin nhắn cũ ---" trở về sau để chỉ hiển thị đúng nội dung chat
+    $text = preg_replace('/\n*-{2,}\s*(?:Tin nhắn cũ|Old message|Previous message|Original message)\s*-{2,}.*$/isu', '', $text);
+
     $text = preg_replace("/\n{3,}/", "\n\n", trim($text));
     $norm = function_exists('mb_strtolower')
         ? mb_strtolower(preg_replace('/\s+/u', ' ', $text), 'UTF-8')

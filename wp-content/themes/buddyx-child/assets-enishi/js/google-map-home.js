@@ -2389,7 +2389,12 @@ function renderPlaceMessageHistory(messages, options = {}) {
       const senderLabel = isMine ? "You" : msg.sender_name || "Place Owner";
       const avatarSrc = msg.avatar || "";
       const timeLabel = msg.time_label || msg.created_at || "";
-      const bodyText = msg.message || "";
+      const bodyText = String(msg.message || "")
+        .replace(
+          /\n*-{2,}\s*(?:Tin nhắn cũ|Old message|Previous message|Original message)\s*-{2,}[\s\S]*$/i,
+          ""
+        )
+        .trim();
 
       return `
         <div class="gm-history-item ${isMine ? "is-mine" : "is-theirs"}${
