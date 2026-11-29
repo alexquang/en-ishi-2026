@@ -5515,21 +5515,32 @@ add_action('wp_footer', function () {
 }, 999);
 
 /**
- * Preload saved position of desktop primary menu to prevent FOUC / jump.
+ * Preload saved order of desktop primary menu items to prevent FOUC / jump.
  */
 add_action('wp_head', function () {
     ?>
-    <script id="pt-header-menu-pos-preload">
+    <script id="pt-header-menu-order-preload">
     (function () {
         try {
+            // Clean up obsolete whole-menu position from previous version
+            localStorage.removeItem('pt_header_menu_pos');
+
             if (window.innerWidth >= 768) {
-                var saved = localStorage.getItem('pt_header_menu_pos');
-                if (saved) {
-                    var p = JSON.parse(saved);
-                    if (p && typeof p.x === 'number' && typeof p.y === 'number' && (p.x !== 0 || p.y !== 0)) {
+                var raw = localStorage.getItem('pt_header_menu_order');
+                if (raw) {
+                    var order = JSON.parse(raw);
+                    if (Array.isArray(order) && order.length > 0) {
+                        var css = '@media (min-width: 768px) {\n';
+                        css += '  .site-header .main-navigation ul#primary-menu { display: flex !important; }\n';
+                        order.forEach(function (key, idx) {
+                            if (typeof key === 'string' && key.indexOf('menu-item') === 0) {
+                                css += '  #' + key + ' { order: ' + idx + ' !important; }\n';
+                            }
+                        });
+                        css += '}\n';
                         var style = document.createElement('style');
-                        style.id = 'pt-header-menu-pos-style';
-                        style.textContent = '@media (min-width: 768px) { .site-header .buddyx-desktop-menu ul#primary-menu { transform: translate3d(' + p.x + 'px, ' + p.y + 'px, 0) !important; will-change: transform; } }';
+                        style.id = 'pt-header-menu-order-style';
+                        style.textContent = css;
                         document.head.appendChild(style);
                     }
                 }
@@ -5541,203 +5552,226 @@ add_action('wp_head', function () {
 }, 1);
 
 /**
- * Draggable Desktop Primary Header Menu with LocalStorage persistence.
+ * Sortable Desktop Primary Header Menu Items with LocalStorage persistence.
+ * Allows user to drag and drop individual menu items (e.g. METAVERSE, BUSINESS MATCHING, etc.)
+ * to change their sequence.
  */
 add_action('wp_footer', function () {
     ?>
-    <script id="pt-header-menu-draggable">
+    <script id="pt-header-menu-sortable">
     (function () {
-        var STORAGE_KEY = 'pt_header_menu_pos';
+        var STORAGE_KEY = 'pt_header_menu_order';
 
-        function initDraggableMenu() {
+        function getItemKey(li) {
+            if (!li) return '';
+            if (li.id && li.id.indexOf('menu-item') !== -1) {
+                return li.id;
+            }
+            var a = li.querySelector(':scope > a');
+            if (a) {
+                var href = a.getAttribute('href');
+                if (href) return 'href:' + href;
+                return 'text:' + (a.textContent || '').trim().toLowerCase();
+            }
+            return '';
+        }
+
+        function findItemByKey(menu, key) {
+            if (!key || !menu) return null;
+            if (key.indexOf('menu-item') === 0) {
+                try {
+                    return menu.querySelector('#' + CSS.escape(key)) || document.getElementById(key);
+                } catch (e) {
+                    return document.getElementById(key);
+                }
+            }
+            if (key.indexOf('href:') === 0) {
+                var href = key.slice(5);
+                try {
+                    var a = menu.querySelector(':scope > li > a[href="' + CSS.escape(href) + '"]');
+                    return a ? a.closest('li') : null;
+                } catch (e) {}
+            }
+            if (key.indexOf('text:') === 0) {
+                var text = key.slice(5);
+                var lis = menu.querySelectorAll(':scope > li');
+                for (var i = 0; i < lis.length; i++) {
+                    var a = lis[i].querySelector(':scope > a');
+                    if (a && (a.textContent || '').trim().toLowerCase() === text) {
+                        return lis[i];
+                    }
+                }
+            }
+            return null;
+        }
+
+        function updateOrderStyle(order) {
+            var dynStyle = document.getElementById('pt-header-menu-order-style');
+            if (!dynStyle) {
+                dynStyle = document.createElement('style');
+                dynStyle.id = 'pt-header-menu-order-style';
+                document.head.appendChild(dynStyle);
+            }
+            if (!Array.isArray(order) || order.length === 0) {
+                dynStyle.textContent = '';
+                return;
+            }
+            var css = '@media (min-width: 768px) {\n';
+            css += '  .site-header .main-navigation ul#primary-menu { display: flex !important; }\n';
+            order.forEach(function (key, idx) {
+                if (typeof key === 'string' && key.indexOf('menu-item') === 0) {
+                    css += '  #' + key + ' { order: ' + idx + ' !important; }\n';
+                }
+            });
+            css += '}\n';
+            dynStyle.textContent = css;
+        }
+
+        function applySavedOrder(menu) {
+            var raw = null;
+            try {
+                raw = localStorage.getItem(STORAGE_KEY);
+            } catch (e) {}
+            if (!raw) return;
+
+            var order = null;
+            try {
+                order = JSON.parse(raw);
+            } catch (e) {}
+
+            if (!Array.isArray(order) || order.length === 0) return;
+
+            order.forEach(function (key) {
+                var li = findItemByKey(menu, key);
+                if (li && li.parentElement === menu) {
+                    menu.appendChild(li);
+                }
+            });
+
+            updateOrderStyle(order);
+        }
+
+        function initSortableMenu() {
             if (window.innerWidth < 768) return;
 
             var menu = document.querySelector('.site-header .buddyx-desktop-menu ul#primary-menu');
             if (!menu) return;
 
-            var curX = 0;
-            var curY = 0;
+            // Remove obsolete transform if present from prior version
+            menu.style.transform = '';
 
-            // Load saved coordinates from localStorage
-            try {
-                var saved = localStorage.getItem(STORAGE_KEY);
-                if (saved) {
-                    var p = JSON.parse(saved);
-                    if (p && typeof p.x === 'number' && typeof p.y === 'number') {
-                        curX = p.x;
-                        curY = p.y;
-                        menu.style.transform = 'translate3d(' + curX + 'px, ' + curY + 'px, 0)';
+            // Apply saved sequence from localStorage
+            applySavedOrder(menu);
+
+            if (menu.dataset.ptSortableInitialized === '1') return;
+            menu.dataset.ptSortableInitialized = '1';
+
+            var draggedLi = null;
+            var suppressClick = false;
+
+            var topItems = menu.querySelectorAll(':scope > li');
+            topItems.forEach(function (li) {
+                li.setAttribute('draggable', 'true');
+                var links = li.querySelectorAll('a');
+                links.forEach(function (a) {
+                    a.setAttribute('draggable', 'false');
+                });
+
+                li.addEventListener('dragstart', function (e) {
+                    if (window.innerWidth < 768) return;
+                    draggedLi = this;
+                    this.classList.add('pt-item-dragging');
+                    menu.classList.add('pt-menu-is-sorting');
+                    if (e.dataTransfer) {
+                        e.dataTransfer.effectAllowed = 'move';
+                        try {
+                            e.dataTransfer.setData('text/plain', getItemKey(this));
+                        } catch (err) {}
                     }
-                }
-            } catch (e) {}
+                });
 
-            // Prepend drag handle item if not already present
-            var handle = menu.querySelector('.pt-menu-drag-handle');
-            if (!handle) {
-                handle = document.createElement('li');
-                handle.className = 'pt-menu-drag-handle menu-item';
-                handle.setAttribute('title', 'Kéo để di chuyển menu / Nhấp đúp để đặt lại mặc định');
-                handle.innerHTML = '<span class="pt-drag-grip" aria-hidden="true"><svg width="14" height="18" viewBox="0 0 14 20" fill="currentColor"><circle cx="4" cy="4" r="2"/><circle cx="10" cy="4" r="2"/><circle cx="4" cy="10" r="2"/><circle cx="10" cy="10" r="2"/><circle cx="4" cy="16" r="2"/><circle cx="10" cy="16" r="2"/></svg></span>';
-                menu.insertBefore(handle, menu.firstChild);
-            }
-
-            if (menu.dataset.ptDraggableInitialized === '1') return;
-            menu.dataset.ptDraggableInitialized = '1';
-
-            // Reset position on double click handle
-            function resetPosition() {
-                curX = 0;
-                curY = 0;
-                try {
-                    localStorage.removeItem(STORAGE_KEY);
-                } catch (e) {}
-                menu.style.transition = 'transform 0.3s cubic-bezier(0.2, 0, 0, 1)';
-                menu.style.transform = 'translate3d(0px, 0px, 0)';
-                var dynStyle = document.getElementById('pt-header-menu-pos-style');
-                if (dynStyle) dynStyle.remove();
-                setTimeout(function () {
-                    menu.style.transition = '';
-                }, 350);
-            }
-
-            handle.addEventListener('dblclick', function (e) {
-                e.preventDefault();
-                e.stopPropagation();
-                resetPosition();
-            });
-
-            var isDragging = false;
-            var hasMoved = false;
-            var startMouseX = 0;
-            var startMouseY = 0;
-            var startMenuX = 0;
-            var startMenuY = 0;
-            var baseLeft = 0;
-            var baseTop = 0;
-
-            function onPointerDown(e) {
-                if (window.innerWidth < 768) return;
-                if (e.type === 'mousedown' && e.button !== 0) return;
-
-                var clientX = e.clientX !== undefined ? e.clientX : (e.touches && e.touches[0] ? e.touches[0].clientX : 0);
-                var clientY = e.clientY !== undefined ? e.clientY : (e.touches && e.touches[0] ? e.touches[0].clientY : 0);
-
-                var isHandle = !!e.target.closest('.pt-menu-drag-handle');
-
-                startMouseX = clientX;
-                startMouseY = clientY;
-                startMenuX = curX;
-                startMenuY = curY;
-                hasMoved = false;
-
-                var rect = menu.getBoundingClientRect();
-                baseLeft = rect.left - curX;
-                baseTop = rect.top - curY;
-
-                if (isHandle) {
-                    isDragging = true;
-                    menu.classList.add('is-dragging');
+                li.addEventListener('dragover', function (e) {
+                    if (!draggedLi || draggedLi === this || this.parentElement !== menu) return;
                     e.preventDefault();
-                }
-
-                document.addEventListener('mousemove', onPointerMove, { passive: false });
-                document.addEventListener('mouseup', onPointerUp, { passive: false });
-                document.addEventListener('touchmove', onPointerMove, { passive: false });
-                document.addEventListener('touchend', onPointerUp, { passive: false });
-            }
-
-            function onPointerMove(e) {
-                var clientX = e.clientX !== undefined ? e.clientX : (e.touches && e.touches[0] ? e.touches[0].clientX : 0);
-                var clientY = e.clientY !== undefined ? e.clientY : (e.touches && e.touches[0] ? e.touches[0].clientY : 0);
-                var dx = clientX - startMouseX;
-                var dy = clientY - startMouseY;
-
-                if (!isDragging) {
-                    if (Math.hypot(dx, dy) > 5) {
-                        isDragging = true;
-                        hasMoved = true;
-                        menu.classList.add('is-dragging');
-                    } else {
-                        return;
+                    if (e.dataTransfer) {
+                        e.dataTransfer.dropEffect = 'move';
                     }
-                }
 
-                if (e.cancelable) e.preventDefault();
+                    var rect = this.getBoundingClientRect();
+                    var midX = rect.left + rect.width / 2;
+                    if (e.clientX < midX) {
+                        menu.insertBefore(draggedLi, this);
+                    } else {
+                        menu.insertBefore(draggedLi, this.nextSibling);
+                    }
+                });
 
-                var targetX = startMenuX + dx;
-                var targetY = startMenuY + dy;
+                li.addEventListener('dragend', function () {
+                    if (draggedLi) {
+                        draggedLi.classList.remove('pt-item-dragging');
+                        draggedLi = null;
+                    }
+                    menu.classList.remove('pt-menu-is-sorting');
 
-                // Clamp to keep entire menu visible within viewport
-                var menuW = menu.offsetWidth;
-                var menuH = menu.offsetHeight;
-                var minX = 10 - baseLeft;
-                var maxX = window.innerWidth - 10 - baseLeft - menuW;
-                var minY = 10 - baseTop;
-                var maxY = window.innerHeight - 10 - baseTop - menuH;
+                    // Suppress accidental link click right after drag
+                    suppressClick = true;
+                    setTimeout(function () {
+                        suppressClick = false;
+                    }, 200);
 
-                curX = Math.round(Math.min(Math.max(targetX, minX), maxX));
-                curY = Math.round(Math.min(Math.max(targetY, minY), maxY));
+                    // Save new order to localStorage
+                    var newOrder = [];
+                    menu.querySelectorAll(':scope > li').forEach(function (item) {
+                        var key = getItemKey(item);
+                        if (key) newOrder.push(key);
+                    });
 
-                menu.style.transition = 'none';
-                menu.style.transform = 'translate3d(' + curX + 'px, ' + curY + 'px, 0)';
-            }
-
-            function onPointerUp(e) {
-                document.removeEventListener('mousemove', onPointerMove);
-                document.removeEventListener('mouseup', onPointerUp);
-                document.removeEventListener('touchmove', onPointerMove);
-                document.removeEventListener('touchend', onPointerUp);
-
-                if (isDragging) {
-                    isDragging = false;
-                    menu.classList.remove('is-dragging');
-
-                    // Persist to localStorage
                     try {
-                        localStorage.setItem(STORAGE_KEY, JSON.stringify({ x: curX, y: curY }));
+                        localStorage.setItem(STORAGE_KEY, JSON.stringify(newOrder));
                     } catch (e) {}
 
-                    // Update or insert dynamic head style
-                    var dynStyle = document.getElementById('pt-header-menu-pos-style');
-                    if (!dynStyle) {
-                        dynStyle = document.createElement('style');
-                        dynStyle.id = 'pt-header-menu-pos-style';
-                        document.head.appendChild(dynStyle);
-                    }
-                    dynStyle.textContent = '@media (min-width: 768px) { .site-header .buddyx-desktop-menu ul#primary-menu { transform: translate3d(' + curX + 'px, ' + curY + 'px, 0) !important; will-change: transform; } }';
-                }
+                    updateOrderStyle(newOrder);
+                });
+            });
 
-                if (hasMoved) {
-                    // Prevent accidental click triggering when dragging
-                    var suppressClick = function (ev) {
-                        ev.preventDefault();
-                        ev.stopPropagation();
-                        window.removeEventListener('click', suppressClick, true);
-                    };
-                    window.addEventListener('click', suppressClick, true);
-                    setTimeout(function () {
-                        window.removeEventListener('click', suppressClick, true);
-                    }, 100);
+            // Prevent link navigation if drag just finished
+            menu.addEventListener('click', function (e) {
+                if (suppressClick) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    return false;
                 }
-            }
+            }, true);
 
-            menu.addEventListener('mousedown', onPointerDown);
-            handle.addEventListener('touchstart', onPointerDown, { passive: false });
+            // Double click on empty menu space allows resetting order to default
+            menu.addEventListener('dblclick', function (e) {
+                if (e.target === menu) {
+                    try {
+                        localStorage.removeItem(STORAGE_KEY);
+                    } catch (e) {}
+                    var dynStyle = document.getElementById('pt-header-menu-order-style');
+                    if (dynStyle) dynStyle.remove();
+                    location.reload();
+                }
+            });
         }
+
+        window.ptResetMenuOrder = function () {
+            try {
+                localStorage.removeItem(STORAGE_KEY);
+            } catch (e) {}
+            var dynStyle = document.getElementById('pt-header-menu-order-style');
+            if (dynStyle) dynStyle.remove();
+            location.reload();
+        };
 
         if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', initDraggableMenu);
+            document.addEventListener('DOMContentLoaded', initSortableMenu);
         } else {
-            initDraggableMenu();
+            initSortableMenu();
         }
 
-        document.addEventListener('buddynext:navigated', initDraggableMenu);
-        window.addEventListener('resize', function () {
-            if (window.innerWidth < 768) {
-                var menu = document.querySelector('.site-header .buddyx-desktop-menu ul#primary-menu');
-                if (menu) menu.style.transform = '';
-            }
-        });
+        document.addEventListener('buddynext:navigated', initSortableMenu);
     })();
     </script>
     <?php
