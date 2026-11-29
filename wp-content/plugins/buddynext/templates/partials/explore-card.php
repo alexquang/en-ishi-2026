@@ -186,6 +186,62 @@ if ( 'space' === $bn_kind ) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// GROUP CARD — BuddyPress group avatar/cover + name + description + View group.
+// ─────────────────────────────────────────────────────────────────────────────
+if ( 'group' === $bn_kind ) {
+	$bn_group = isset( $bn_card['group'] ) && is_array( $bn_card['group'] ) ? $bn_card['group'] : array();
+	$bn_gid   = (int) ( $bn_group['id'] ?? 0 );
+	if ( $bn_gid <= 0 ) {
+		return;
+	}
+
+	$bn_gname   = (string) ( $bn_group['name'] ?? __( 'Group', 'buddynext' ) );
+	$bn_gdesc   = trim( wp_strip_all_tags( (string) ( $bn_group['description'] ?? '' ) ) );
+	$bn_gcount  = (int) ( $bn_group['member_count'] ?? 0 );
+	$bn_gstatus = (string) ( $bn_group['status'] ?? 'public' );
+	$bn_gcover  = (string) ( $bn_group['avatar_url'] ?? '' );
+	$bn_gurl    = (string) ( $bn_group['url'] ?? '' );
+	if ( '' === $bn_gurl ) {
+		$bn_gslug = (string) ( $bn_group['slug'] ?? '' );
+		$bn_gurl  = '' !== $bn_gslug ? home_url( '/groups/' . $bn_gslug . '/' ) : home_url( '/groups/' );
+	}
+	$bn_gtone  = bn_explore_tone( $bn_gid, $bn_palette );
+	$bn_glabel = 'private' === $bn_gstatus
+		? __( 'Private', 'buddynext' )
+		: __( 'Public', 'buddynext' );
+	?>
+	<article class="ec-card ec-card--space ec-card--group" data-kind="group">
+		<a class="ec-img" href="<?php echo esc_url( $bn_gurl ); ?>" data-tone="<?php echo esc_attr( $bn_gtone ); ?>" aria-hidden="true" tabindex="-1">
+			<?php if ( '' !== $bn_gcover ) : ?>
+				<img src="<?php echo esc_url( $bn_gcover ); ?>" alt="" loading="lazy" decoding="async">
+			<?php else : ?>
+				<span class="ec-img-glyph" aria-hidden="true"><?php buddynext_icon( 'users' ); ?></span>
+			<?php endif; ?>
+		</a>
+		<div class="ec-body">
+			<div class="ec-kicker"><?php echo esc_html( sprintf( /* translators: %s: group privacy label. */ __( 'Group · %s', 'buddynext' ), $bn_glabel ) ); ?></div>
+			<a class="ec-title" href="<?php echo esc_url( $bn_gurl ); ?>"><?php echo esc_html( $bn_gname ); ?></a>
+			<?php if ( '' !== $bn_gdesc ) : ?>
+				<div class="ec-text"><?php echo esc_html( wp_trim_words( $bn_gdesc, 18, '…' ) ); ?></div>
+			<?php endif; ?>
+			<div class="ec-foot ec-foot--actions">
+				<span class="ec-foot-meta">
+					<?php
+					/* translators: %s: formatted member count. */
+					echo esc_html( sprintf( _n( '%s member', '%s members', $bn_gcount, 'buddynext' ), number_format_i18n( $bn_gcount ) ) );
+					?>
+				</span>
+				<a class="bn-btn" data-variant="primary" data-size="sm" href="<?php echo esc_url( $bn_gurl ); ?>">
+					<?php esc_html_e( 'View group', 'buddynext' ); ?>
+				</a>
+			</div>
+		</div>
+	</article>
+	<?php
+	return;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // POST CARDS (post-media / post-quote / post-forum / post-text)
 // ─────────────────────────────────────────────────────────────────────────────
 $bn_post = isset( $bn_card['post'] ) && is_array( $bn_card['post'] ) ? $bn_card['post'] : array();

@@ -5169,6 +5169,20 @@ add_filter('bp_get_group_create_button', function ($button_args) {
     return $button_args;
 }, 999);
 
+/**
+ * Ensure BuddyPress Group links opened from BuddyNext Explore perform a clean full-page navigation.
+ */
+add_filter('buddynext_client_nav_deny', function ($deny) {
+    if (is_array($deny)) {
+        $groups_path = function_exists('bp_get_groups_directory_permalink')
+            ? wp_parse_url(bp_get_groups_directory_permalink(), PHP_URL_PATH)
+            : '/groups';
+        $deny['bp_groups'] = $groups_path ?: '/groups';
+    }
+    return $deny;
+});
+
+
 
 
 

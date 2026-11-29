@@ -77,6 +77,7 @@ $bn_explore_filters = array(
 	'posts'       => __( 'Posts', 'buddynext' ),
 	'discussions' => __( 'Discussions', 'buddynext' ),
 	'media'       => __( 'Media', 'buddynext' ),
+	'groups'      => __( 'Group', 'buddynext' ),
 );
 ?>
 <div class="bn-feed-stack bn-explore" data-wp-interactive="buddynext/feed">
@@ -208,6 +209,9 @@ $bn_explore_filters = array(
 								break;
 							case 'media':
 								esc_html_e( 'No media shared yet', 'buddynext' );
+								break;
+							case 'groups':
+								esc_html_e( 'No groups to show yet', 'buddynext' );
 								break;
 							default:
 								esc_html_e( 'Nothing here yet', 'buddynext' );
