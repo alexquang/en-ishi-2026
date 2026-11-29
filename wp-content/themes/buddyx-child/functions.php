@@ -5651,6 +5651,59 @@ add_action('wp_footer', function () {
             updateOrderStyle(order);
         }
 
+        function getTopItems(menu) {
+            return Array.prototype.filter.call(menu.children, function (el) {
+                return el.tagName === 'LI';
+            });
+        }
+
+        function saveCurrentOrder(menu) {
+            var newOrder = [];
+            getTopItems(menu).forEach(function (item) {
+                var key = getItemKey(item);
+                if (key) newOrder.push(key);
+            });
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(newOrder));
+            } catch (e) {}
+            updateOrderStyle(newOrder);
+        }
+
+        function markDraggable(menu) {
+            getTopItems(menu).forEach(function (li) {
+                li.setAttribute('draggable', 'true');
+                li.querySelectorAll('a').forEach(function (a) {
+                    a.setAttribute('draggable', 'false');
+                });
+            });
+        }
+
+        // Position dragged item based on cursor X across ALL top-level items
+        // (works for dropping before the first item, between items, and after the last item).
+        function placeDragged(menu, draggedLi, clientX) {
+            var items = getTopItems(menu).filter(function (li) {
+                return li !== draggedLi;
+            });
+            var before = null;
+            for (var i = 0; i < items.length; i++) {
+                var rect = items[i].getBoundingClientRect();
+                if (clientX < rect.left + rect.width / 2) {
+                    before = items[i];
+                    break;
+                }
+            }
+            if (before) {
+                if (draggedLi.nextElementSibling !== before) {
+                    menu.insertBefore(draggedLi, before);
+                }
+            } else {
+                var last = items[items.length - 1];
+                if (last && last.nextElementSibling !== draggedLi) {
+                    menu.insertBefore(draggedLi, last.nextSibling);
+                }
+            }
+        }
+
         function initSortableMenu() {
             if (window.innerWidth < 768) return;
 
@@ -5662,76 +5715,60 @@ add_action('wp_footer', function () {
 
             // Apply saved sequence from localStorage
             applySavedOrder(menu);
+            markDraggable(menu);
 
             if (menu.dataset.ptSortableInitialized === '1') return;
             menu.dataset.ptSortableInitialized = '1';
 
             var draggedLi = null;
             var suppressClick = false;
+            var dragArea = menu.closest('.buddyx-desktop-menu') || menu;
 
-            var topItems = menu.querySelectorAll(':scope > li');
-            topItems.forEach(function (li) {
-                li.setAttribute('draggable', 'true');
-                var links = li.querySelectorAll('a');
-                links.forEach(function (a) {
-                    a.setAttribute('draggable', 'false');
-                });
-
-                li.addEventListener('dragstart', function (e) {
-                    if (window.innerWidth < 768) return;
-                    draggedLi = this;
-                    this.classList.add('pt-item-dragging');
-                    menu.classList.add('pt-menu-is-sorting');
-                    if (e.dataTransfer) {
-                        e.dataTransfer.effectAllowed = 'move';
-                        try {
-                            e.dataTransfer.setData('text/plain', getItemKey(this));
-                        } catch (err) {}
-                    }
-                });
-
-                li.addEventListener('dragover', function (e) {
-                    if (!draggedLi || draggedLi === this || this.parentElement !== menu) return;
-                    e.preventDefault();
-                    if (e.dataTransfer) {
-                        e.dataTransfer.dropEffect = 'move';
-                    }
-
-                    var rect = this.getBoundingClientRect();
-                    var midX = rect.left + rect.width / 2;
-                    if (e.clientX < midX) {
-                        menu.insertBefore(draggedLi, this);
-                    } else {
-                        menu.insertBefore(draggedLi, this.nextSibling);
-                    }
-                });
-
-                li.addEventListener('dragend', function () {
-                    if (draggedLi) {
-                        draggedLi.classList.remove('pt-item-dragging');
-                        draggedLi = null;
-                    }
-                    menu.classList.remove('pt-menu-is-sorting');
-
-                    // Suppress accidental link click right after drag
-                    suppressClick = true;
-                    setTimeout(function () {
-                        suppressClick = false;
-                    }, 200);
-
-                    // Save new order to localStorage
-                    var newOrder = [];
-                    menu.querySelectorAll(':scope > li').forEach(function (item) {
-                        var key = getItemKey(item);
-                        if (key) newOrder.push(key);
-                    });
-
+            // Delegated listeners: survive menu innerHTML refresh (e.g. after Google login)
+            menu.addEventListener('dragstart', function (e) {
+                if (window.innerWidth < 768) return;
+                var li = e.target && e.target.closest ? e.target.closest('li') : null;
+                if (!li || li.parentElement !== menu) return;
+                draggedLi = li;
+                li.classList.add('pt-item-dragging');
+                menu.classList.add('pt-menu-is-sorting');
+                // Pause CSS `order` overrides so visual position == DOM position while dragging
+                var dynStyle = document.getElementById('pt-header-menu-order-style');
+                if (dynStyle) dynStyle.textContent = '';
+                if (e.dataTransfer) {
+                    e.dataTransfer.effectAllowed = 'move';
                     try {
-                        localStorage.setItem(STORAGE_KEY, JSON.stringify(newOrder));
-                    } catch (e) {}
+                        e.dataTransfer.setData('text/plain', getItemKey(li));
+                    } catch (err) {}
+                }
+            });
 
-                    updateOrderStyle(newOrder);
-                });
+            // Accept drag over the whole desktop menu area (including empty space after the last item)
+            dragArea.addEventListener('dragover', function (e) {
+                if (!draggedLi) return;
+                e.preventDefault();
+                if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+                placeDragged(menu, draggedLi, e.clientX);
+            });
+
+            dragArea.addEventListener('drop', function (e) {
+                if (!draggedLi) return;
+                e.preventDefault();
+            });
+
+            menu.addEventListener('dragend', function () {
+                if (!draggedLi) return;
+                draggedLi.classList.remove('pt-item-dragging');
+                draggedLi = null;
+                menu.classList.remove('pt-menu-is-sorting');
+
+                // Suppress accidental link click right after drag
+                suppressClick = true;
+                setTimeout(function () {
+                    suppressClick = false;
+                }, 200);
+
+                saveCurrentOrder(menu);
             });
 
             // Prevent link navigation if drag just finished
