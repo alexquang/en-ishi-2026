@@ -1748,6 +1748,293 @@ function pt_find_place_owner($place_id, $place_name = '', $phone = '', $website 
     ];
 }
 
+/**
+ * Làm sạch nội dung HTML của tin nhắn và tách tiêu đề địa điểm (nếu có) để hiển thị gọn gàng.
+ */
+function pt_clean_place_message_body($raw_content)
+{
+    $text = (string) $raw_content;
+    $text = preg_replace('/<\s*br\s*\/?>/i', "\n", $text);
+    $text = preg_replace('/<\/\s*(p|div|li|h[1-6])\s*>/i', "\n", $text);
+    $text = wp_strip_all_tags($text, false);
+    $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    $text = str_replace(["\r\n", "\r"], "\n", $text);
+
+    $place_label = '';
+    if (preg_match('/^\s*(?:📍\s*)?Place:\s*([^\n]+)\n*/iu', $text, $m)) {
+        $place_label = trim($m[1]);
+        $text        = substr($text, strlen($m[0]));
+    }
+
+    $text = preg_replace("/\n{3,}/", "\n\n", trim($text));
+    $norm = function_exists('mb_strtolower')
+        ? mb_strtolower(preg_replace('/\s+/u', ' ', $text), 'UTF-8')
+        : strtolower(preg_replace('/\s+/', ' ', $text));
+
+    return [
+        'text'        => $text,
+        'place_label' => $place_label,
+        'norm'        => trim($norm),
+    ];
+}
+
+/**
+ * Lấy lịch sử tin nhắn cũ giữa người dùng hiện tại và chủ quán đã xác thực trong hệ thống.
+ */
+function pt_get_place_owner_message_history($viewer_id, $owner_id, $place_name = '')
+{
+    global $wpdb;
+
+    $viewer_id  = (int) $viewer_id;
+    $owner_id   = (int) $owner_id;
+    $place_name = trim((string) $place_name);
+
+    if ($viewer_id <= 0 || $owner_id <= 0) {
+        return [];
+    }
+
+    $user_cache = [];
+    $get_uinfo  = static function ($uid) use (&$user_cache) {
+        $uid = (int) $uid;
+        if (isset($user_cache[$uid])) {
+            return $user_cache[$uid];
+        }
+        $u      = get_userdata($uid);
+        $name   = $u ? ($u->display_name ?: $u->user_login) : ('User #' . $uid);
+        $avatar = get_avatar_url($uid, ['size' => 64]);
+        if (function_exists('bp_core_fetch_avatar')) {
+            $bp_av = bp_core_fetch_avatar([
+                'item_id' => $uid,
+                'type'    => 'thumb',
+                'html'    => false,
+            ]);
+            if (!empty($bp_av)) {
+                $avatar = $bp_av;
+            }
+        }
+        $user_cache[$uid] = [
+            'name'   => $name,
+            'avatar' => $avatar,
+        ];
+        return $user_cache[$uid];
+    };
+
+    $collected = [];
+    $add_entry = static function ($entry) use (&$collected) {
+        if ($entry['norm'] === '') {
+            return;
+        }
+        foreach ($collected as $existing) {
+            if (
+                (int) $existing['sender_id'] === (int) $entry['sender_id'] &&
+                $existing['norm'] === $entry['norm'] &&
+                abs($existing['ts'] - $entry['ts']) <= 300
+            ) {
+                return;
+            }
+        }
+        $collected[] = $entry;
+    };
+
+    $bp_prefix = function_exists('bp_core_get_table_prefix') ? bp_core_get_table_prefix() : $wpdb->prefix;
+    $msg_table = $bp_prefix . 'bp_messages_messages';
+    $rec_table = $bp_prefix . 'bp_messages_recipients';
+    if (function_exists('buddypress')) {
+        $bp_obj = buddypress();
+        if (!empty($bp_obj->messages->table_name_messages)) {
+            $msg_table = $bp_obj->messages->table_name_messages;
+        }
+        if (!empty($bp_obj->messages->table_name_recipients)) {
+            $rec_table = $bp_obj->messages->table_name_recipients;
+        }
+    }
+
+    $has_bp_tables = (
+        $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $msg_table)) === $msg_table &&
+        $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $rec_table)) === $rec_table
+    );
+
+    if ($viewer_id !== $owner_id) {
+        // 1. BuddyPress 1-on-1 message threads giữa viewer và chủ quán
+        if ($has_bp_tables) {
+            $bp_rows = $wpdb->get_results(
+                $wpdb->prepare(
+                    "SELECT m.id, m.thread_id, m.sender_id, m.subject, m.message, m.date_sent
+                     FROM {$msg_table} m
+                     INNER JOIN {$rec_table} r1
+                         ON r1.thread_id = m.thread_id AND r1.user_id = %d AND r1.is_deleted = 0
+                     INNER JOIN {$rec_table} r2
+                         ON r2.thread_id = m.thread_id AND r2.user_id = %d
+                     WHERE NOT EXISTS (
+                         SELECT 1 FROM {$rec_table} r3
+                         WHERE r3.thread_id = m.thread_id
+                           AND r3.user_id NOT IN (%d, %d)
+                     )
+                     ORDER BY m.date_sent ASC, m.id ASC
+                     LIMIT 100",
+                    $viewer_id,
+                    $owner_id,
+                    $viewer_id,
+                    $owner_id
+                ),
+                ARRAY_A
+            );
+
+            if (is_array($bp_rows)) {
+                foreach ($bp_rows as $row) {
+                    $parsed   = pt_clean_place_message_body((string) ($row['message'] ?? ''));
+                    $local_dt = get_date_from_gmt((string) ($row['date_sent'] ?? ''), 'Y-m-d H:i:s');
+                    $ts       = strtotime($local_dt) ?: current_time('timestamp');
+                    $subj     = html_entity_decode(wp_strip_all_tags((string) ($row['subject'] ?? '')), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+                    $add_entry([
+                        'id'         => 'bp_' . (int) $row['id'],
+                        'sender_id'  => (int) $row['sender_id'],
+                        'subject'    => trim($subj),
+                        'message'    => $parsed['text'],
+                        'norm'       => $parsed['norm'],
+                        'created_at' => $local_dt,
+                        'ts'         => $ts,
+                    ]);
+                }
+            }
+        }
+
+        // 2. Hộp thư pt_place_inbox_messages hai chiều (viewer <-> owner)
+        $owner_inbox = get_user_meta($owner_id, 'pt_place_inbox_messages', true);
+        if (is_array($owner_inbox)) {
+            foreach ($owner_inbox as $item) {
+                if ((int) ($item['sender_id'] ?? 0) !== $viewer_id) {
+                    continue;
+                }
+                $parsed   = pt_clean_place_message_body((string) ($item['message'] ?? ''));
+                $local_dt = (string) ($item['created_at'] ?? '');
+                $ts       = $local_dt !== '' ? (strtotime($local_dt) ?: 0) : 0;
+                $add_entry([
+                    'id'         => (string) ($item['id'] ?? uniqid('meta_', true)),
+                    'sender_id'  => $viewer_id,
+                    'subject'    => trim((string) ($item['subject'] ?? '')),
+                    'message'    => $parsed['text'],
+                    'norm'       => $parsed['norm'],
+                    'created_at' => $local_dt,
+                    'ts'         => $ts,
+                ]);
+            }
+        }
+
+        $viewer_inbox = get_user_meta($viewer_id, 'pt_place_inbox_messages', true);
+        if (is_array($viewer_inbox)) {
+            foreach ($viewer_inbox as $item) {
+                if ((int) ($item['sender_id'] ?? 0) !== $owner_id) {
+                    continue;
+                }
+                $parsed   = pt_clean_place_message_body((string) ($item['message'] ?? ''));
+                $local_dt = (string) ($item['created_at'] ?? '');
+                $ts       = $local_dt !== '' ? (strtotime($local_dt) ?: 0) : 0;
+                $add_entry([
+                    'id'         => (string) ($item['id'] ?? uniqid('meta_', true)),
+                    'sender_id'  => $owner_id,
+                    'subject'    => trim((string) ($item['subject'] ?? '')),
+                    'message'    => $parsed['text'],
+                    'norm'       => $parsed['norm'],
+                    'created_at' => $local_dt,
+                    'ts'         => $ts,
+                ]);
+            }
+        }
+
+        // 3. Bảng pt_profile_chat_messages (nếu có trao đổi qua tab Chat)
+        $chat_table = $wpdb->prefix . 'pt_profile_chat_messages';
+        if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $chat_table)) === $chat_table) {
+            $chat_rows = $wpdb->get_results(
+                $wpdb->prepare(
+                    "SELECT id, sender_id, message, created_at
+                     FROM {$chat_table}
+                     WHERE (sender_id = %d AND recipient_id = %d)
+                        OR (sender_id = %d AND recipient_id = %d)
+                     ORDER BY id ASC
+                     LIMIT 100",
+                    $viewer_id,
+                    $owner_id,
+                    $owner_id,
+                    $viewer_id
+                ),
+                ARRAY_A
+            );
+            if (is_array($chat_rows)) {
+                foreach ($chat_rows as $crow) {
+                    $parsed   = pt_clean_place_message_body((string) ($crow['message'] ?? ''));
+                    $local_dt = (string) ($crow['created_at'] ?? '');
+                    $ts       = $local_dt !== '' ? (strtotime($local_dt) ?: 0) : 0;
+                    $add_entry([
+                        'id'         => 'chat_' . (int) $crow['id'],
+                        'sender_id'  => (int) $crow['sender_id'],
+                        'subject'    => '',
+                        'message'    => $parsed['text'],
+                        'norm'       => $parsed['norm'],
+                        'created_at' => $local_dt,
+                        'ts'         => $ts,
+                    ]);
+                }
+            }
+        }
+    } else {
+        // Trường hợp chủ quán tự mở quán của chính mình: hiển thị các tin nhắn khách gửi về quán này
+        $self_inbox = get_user_meta($owner_id, 'pt_place_inbox_messages', true);
+        if (is_array($self_inbox)) {
+            foreach ($self_inbox as $item) {
+                $item_place = trim((string) ($item['place_name'] ?? ''));
+                if ($place_name !== '' && $item_place !== '' && strcasecmp($item_place, $place_name) !== 0) {
+                    continue;
+                }
+                $sid = (int) ($item['sender_id'] ?? 0);
+                if ($sid <= 0) {
+                    continue;
+                }
+                $parsed   = pt_clean_place_message_body((string) ($item['message'] ?? ''));
+                $local_dt = (string) ($item['created_at'] ?? '');
+                $ts       = $local_dt !== '' ? (strtotime($local_dt) ?: 0) : 0;
+                $add_entry([
+                    'id'         => (string) ($item['id'] ?? uniqid('meta_', true)),
+                    'sender_id'  => $sid,
+                    'subject'    => trim((string) ($item['subject'] ?? '')),
+                    'message'    => $parsed['text'],
+                    'norm'       => $parsed['norm'],
+                    'created_at' => $local_dt,
+                    'ts'         => $ts,
+                ]);
+            }
+        }
+    }
+
+    usort($collected, static function ($a, $b) {
+        return ($a['ts'] <=> $b['ts']);
+    });
+
+    if (count($collected) > 50) {
+        $collected = array_slice($collected, -50);
+    }
+
+    $result = [];
+    foreach ($collected as $item) {
+        $sid   = (int) $item['sender_id'];
+        $uinfo = $get_uinfo($sid);
+        $result[] = [
+            'id'          => (string) $item['id'],
+            'sender_id'   => $sid,
+            'sender_name' => $uinfo['name'],
+            'avatar'      => $uinfo['avatar'],
+            'is_mine'     => ($sid === $viewer_id),
+            'subject'     => $item['subject'],
+            'message'     => $item['message'],
+            'created_at'  => $item['created_at'],
+            'time_label'  => $item['ts'] > 0 ? date_i18n('d/m/Y H:i', $item['ts']) : '',
+        ];
+    }
+
+    return $result;
+}
+
 add_action('wp_ajax_pt_get_place_owner', 'pt_get_place_owner_ajax');
 add_action('wp_ajax_nopriv_pt_get_place_owner', 'pt_get_place_owner_ajax');
 
@@ -1765,7 +2052,31 @@ function pt_get_place_owner_ajax()
     }
 
     $owner_info = pt_find_place_owner($place_id, $place_name, $phone, $website);
+    if (!empty($owner_info['found']) && !empty($owner_info['owner_id']) && is_user_logged_in()) {
+        $owner_info['history'] = pt_get_place_owner_message_history(
+            get_current_user_id(),
+            (int) $owner_info['owner_id'],
+            $place_name
+        );
+    }
+
     wp_send_json_success($owner_info);
+}
+
+add_action('wp_ajax_pt_get_place_owner_messages', 'pt_get_place_owner_messages_ajax');
+function pt_get_place_owner_messages_ajax()
+{
+    if (!is_user_logged_in()) {
+        wp_send_json_error(['message' => 'Login required'], 403);
+    }
+    $owner_id   = isset($_REQUEST['owner_id']) ? (int) $_REQUEST['owner_id'] : 0;
+    $place_name = isset($_REQUEST['place_name']) ? sanitize_text_field(wp_unslash($_REQUEST['place_name'])) : '';
+    if ($owner_id <= 0) {
+        wp_send_json_error(['message' => 'Invalid owner ID'], 400);
+    }
+    wp_send_json_success([
+        'history' => pt_get_place_owner_message_history(get_current_user_id(), $owner_id, $place_name),
+    ]);
 }
 
 add_action('wp_ajax_pt_send_place_message', 'pt_send_place_message_ajax');
@@ -1954,6 +2265,7 @@ function pt_send_place_message_ajax()
         'owner'        => $owner_info,
         'thread_id'    => $thread_id,
         'messages_url' => $thread_url,
+        'history'      => pt_get_place_owner_message_history($sender_id, $owner_id, $place_name),
     ]);
 }
 

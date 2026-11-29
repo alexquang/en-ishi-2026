@@ -317,9 +317,21 @@ window.gmLivePageUrl = <?php echo wp_json_encode(home_url('/video/')); ?>;
                     <textarea
                         id="gmMessageText"
                         name="message"
-                        rows="4"
+                        rows="3"
                         placeholder="Write your message to the place owner..."
                         required></textarea>
+                </div>
+
+                <!-- Lịch sử tin nhắn cũ với chủ quán (chỉ hiển thị khi Verified in System) -->
+                <div id="gmMessageHistoryWrap" class="gm-message-history-wrap" style="display: none;">
+                    <div class="gm-message-history-header">
+                        <span class="gm-message-history-title">
+                            <i class="fa-regular fa-comments"></i>
+                            <span>Previous Messages</span>
+                        </span>
+                        <span id="gmMessageHistoryCount" class="gm-message-history-count"></span>
+                    </div>
+                    <div id="gmMessageHistoryList" class="gm-message-history-list"></div>
                 </div>
 
                 <div id="gmMessageStatus" class="gm-message-status" style="display: none;"></div>

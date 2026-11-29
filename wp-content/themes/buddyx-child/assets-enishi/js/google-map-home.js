@@ -2232,6 +2232,68 @@ if (typeof window.ptInstallSeamlessGoogleLoginHook === "function") {
 /* =====================================================
    GỬI TIN NHẮN CHO CHỦ QUÁN (BUDDYPRESS / BUDDYX MESSAGE)
 ===================================================== */
+function renderPlaceMessageHistory(messages) {
+  const historyWrap = document.getElementById("gmMessageHistoryWrap");
+  const historyList = document.getElementById("gmMessageHistoryList");
+  const historyCount = document.getElementById("gmMessageHistoryCount");
+
+  if (!historyWrap || !historyList) return;
+
+  // Chỉ hiển thị khi chủ quán Verified in System (messages là mảng)
+  if (!Array.isArray(messages)) {
+    historyWrap.style.display = "none";
+    historyList.innerHTML = "";
+    if (historyCount) historyCount.textContent = "";
+    return;
+  }
+
+  historyWrap.style.display = "block";
+  if (historyCount) {
+    historyCount.textContent = String(messages.length);
+  }
+
+  if (messages.length === 0) {
+    historyList.innerHTML =
+      '<div class="gm-message-history-empty">No previous messages with this place owner yet.</div>';
+    return;
+  }
+
+  historyList.innerHTML = messages
+    .map((msg) => {
+      const isMine = Boolean(msg.is_mine);
+      const senderLabel = isMine ? "You" : msg.sender_name || "Place Owner";
+      const avatarSrc = msg.avatar || "";
+      const timeLabel = msg.time_label || msg.created_at || "";
+      const bodyText = msg.message || "";
+
+      return `
+        <div class="gm-history-item ${isMine ? "is-mine" : "is-theirs"}">
+          ${
+            avatarSrc
+              ? `<img class="gm-history-avatar" src="${escapeHtml(avatarSrc)}" alt="${escapeHtml(senderLabel)}">`
+              : ""
+          }
+          <div class="gm-history-bubble">
+            <div class="gm-history-meta">
+              <span class="gm-history-sender">${escapeHtml(senderLabel)}</span>
+              ${
+                timeLabel
+                  ? `<span class="gm-history-time">${escapeHtml(timeLabel)}</span>`
+                  : ""
+              }
+            </div>
+            <div class="gm-history-text">${escapeHtml(bodyText)}</div>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+
+  requestAnimationFrame(() => {
+    historyList.scrollTop = historyList.scrollHeight;
+  });
+}
+
 function openPlaceMessageDialog(placeData) {
   if (typeof gmUserLoggedIn !== "undefined" && !gmUserLoggedIn) {
     showLoginRequiredDialog({
@@ -2269,6 +2331,7 @@ function openPlaceMessageDialog(placeData) {
   if (addrEl) addrEl.textContent = address;
   if (subjectInput) subjectInput.value = `Inquiry about ${placeName}`;
   if (messageInput) messageInput.value = "";
+  renderPlaceMessageHistory(null);
   if (statusEl) {
     statusEl.style.display = "none";
     statusEl.className = "gm-message-status";
@@ -2332,6 +2395,10 @@ function openPlaceMessageDialog(placeData) {
           </div>
         `;
 
+        renderPlaceMessageHistory(
+          Array.isArray(owner.history) ? owner.history : []
+        );
+
         if (owner.is_self) {
           if (sendBtn) sendBtn.disabled = true;
           if (statusEl) {
@@ -2344,6 +2411,7 @@ function openPlaceMessageDialog(placeData) {
         }
       } else {
         dialog.dataset.ownerFound = "0";
+        renderPlaceMessageHistory(null);
         ownerBox.innerHTML = `
           <div class="gm-owner-card not-found">
             <div class="gm-owner-not-found-icon">
@@ -2363,6 +2431,7 @@ function openPlaceMessageDialog(placeData) {
       }
     })
     .catch(() => {
+      renderPlaceMessageHistory(null);
       if (ownerBox) {
         ownerBox.innerHTML = `
           <div class="gm-owner-card not-found">
@@ -3074,6 +3143,9 @@ document.addEventListener("DOMContentLoaded", function () {
         .then((res) => {
           if (res && res.success) {
             if (messageInput) messageInput.value = "";
+            if (Array.isArray(res.data?.history)) {
+              renderPlaceMessageHistory(res.data.history);
+            }
             if (statusEl) {
               const msgUrl = res.data?.messages_url || "";
               statusEl.style.display = "block";
