@@ -2232,7 +2232,90 @@ if (typeof window.ptInstallSeamlessGoogleLoginHook === "function") {
 /* =====================================================
    GỬI TIN NHẮN CHO CHỦ QUÁN (BUDDYPRESS / BUDDYX MESSAGE)
 ===================================================== */
-function renderPlaceMessageHistory(messages) {
+let placeMsgPollTimer = null;
+let placeMsgPollInFlight = false;
+let placeMsgSessionSeq = 0;
+let lastPlaceMsgSignature = "";
+let knownPlaceMsgIds = new Set();
+
+function stopPlaceMessageRealtimePolling() {
+  if (placeMsgPollTimer) {
+    clearInterval(placeMsgPollTimer);
+    placeMsgPollTimer = null;
+  }
+  placeMsgPollInFlight = false;
+}
+
+function pollPlaceMessageHistory(expectedSeq) {
+  const dialog = document.getElementById("gmMessageDialog");
+  if (
+    !dialog ||
+    !dialog.classList.contains("show") ||
+    dialog.dataset.ownerFound !== "1" ||
+    expectedSeq !== placeMsgSessionSeq
+  ) {
+    stopPlaceMessageRealtimePolling();
+    return;
+  }
+
+  if (document.hidden || placeMsgPollInFlight) {
+    return;
+  }
+
+  const ownerId = dialog.dataset.ownerId || "";
+  const placeName = dialog.dataset.placename || "";
+  if (!ownerId) return;
+
+  placeMsgPollInFlight = true;
+
+  const formData = new FormData();
+  formData.append("action", "pt_get_place_owner_messages");
+  formData.append("owner_id", ownerId);
+  formData.append("place_name", placeName);
+  formData.append("_t", String(Date.now()));
+
+  fetch(ajaxUrl, {
+    method: "POST",
+    body: formData,
+    credentials: "same-origin",
+    cache: "no-store",
+  })
+    .then((r) => r.json())
+    .then((res) => {
+      if (
+        expectedSeq !== placeMsgSessionSeq ||
+        !dialog.classList.contains("show") ||
+        dialog.dataset.ownerFound !== "1"
+      ) {
+        return;
+      }
+      if (res && res.success && Array.isArray(res.data?.history)) {
+        renderPlaceMessageHistory(res.data.history, {
+          forceScroll: false,
+          isInitial: false,
+        });
+      }
+    })
+    .catch(() => {})
+    .finally(() => {
+      placeMsgPollInFlight = false;
+    });
+}
+
+function startPlaceMessageRealtimePolling(sessionSeq) {
+  stopPlaceMessageRealtimePolling();
+  placeMsgPollTimer = setInterval(() => {
+    pollPlaceMessageHistory(sessionSeq);
+  }, 2500);
+}
+
+document.addEventListener("visibilitychange", function () {
+  if (!document.hidden && placeMsgPollTimer) {
+    pollPlaceMessageHistory(placeMsgSessionSeq);
+  }
+});
+
+function renderPlaceMessageHistory(messages, options = {}) {
   const historyWrap = document.getElementById("gmMessageHistoryWrap");
   const historyList = document.getElementById("gmMessageHistoryList");
   const historyCount = document.getElementById("gmMessageHistoryCount");
@@ -2244,8 +2327,48 @@ function renderPlaceMessageHistory(messages) {
     historyWrap.style.display = "none";
     historyList.innerHTML = "";
     if (historyCount) historyCount.textContent = "";
+    lastPlaceMsgSignature = "";
+    knownPlaceMsgIds.clear();
     return;
   }
+
+  const forceScroll = Boolean(options.forceScroll);
+  const isInitial = Boolean(options.isInitial);
+
+  const signature = messages
+    .map((m) => `${m.id || ""}|${m.created_at || ""}|${m.message || ""}`)
+    .join("||");
+
+  // Không render lại DOM nếu danh sách tin nhắn chưa thay đổi (giữ nguyên vị trí cuộn của user)
+  if (
+    !forceScroll &&
+    !isInitial &&
+    historyWrap.style.display === "block" &&
+    signature === lastPlaceMsgSignature
+  ) {
+    return;
+  }
+
+  const wasNearBottom =
+    historyList.scrollHeight - historyList.scrollTop - historyList.clientHeight <=
+    48;
+
+  let hasNewIncoming = false;
+  const newIncomingIds = new Set();
+  if (!isInitial && knownPlaceMsgIds.size > 0) {
+    messages.forEach((m) => {
+      const mid = String(m.id || "");
+      if (mid && !knownPlaceMsgIds.has(mid)) {
+        if (!m.is_mine) {
+          hasNewIncoming = true;
+          newIncomingIds.add(mid);
+        }
+      }
+    });
+  }
+
+  lastPlaceMsgSignature = signature;
+  knownPlaceMsgIds = new Set(messages.map((m) => String(m.id || "")));
 
   historyWrap.style.display = "block";
   if (historyCount) {
@@ -2261,13 +2384,17 @@ function renderPlaceMessageHistory(messages) {
   historyList.innerHTML = messages
     .map((msg) => {
       const isMine = Boolean(msg.is_mine);
+      const mid = String(msg.id || "");
+      const isNewIncoming = newIncomingIds.has(mid);
       const senderLabel = isMine ? "You" : msg.sender_name || "Place Owner";
       const avatarSrc = msg.avatar || "";
       const timeLabel = msg.time_label || msg.created_at || "";
       const bodyText = msg.message || "";
 
       return `
-        <div class="gm-history-item ${isMine ? "is-mine" : "is-theirs"}">
+        <div class="gm-history-item ${isMine ? "is-mine" : "is-theirs"}${
+          isNewIncoming ? " is-new-incoming" : ""
+        }">
           ${
             avatarSrc
               ? `<img class="gm-history-avatar" src="${escapeHtml(avatarSrc)}" alt="${escapeHtml(senderLabel)}">`
@@ -2289,9 +2416,11 @@ function renderPlaceMessageHistory(messages) {
     })
     .join("");
 
-  requestAnimationFrame(() => {
-    historyList.scrollTop = historyList.scrollHeight;
-  });
+  if (forceScroll || isInitial || hasNewIncoming || wasNearBottom) {
+    requestAnimationFrame(() => {
+      historyList.scrollTop = historyList.scrollHeight;
+    });
+  }
 }
 
 function openPlaceMessageDialog(placeData) {
@@ -2306,6 +2435,9 @@ function openPlaceMessageDialog(placeData) {
   const dialog = document.getElementById("gmMessageDialog");
   if (!dialog) return;
 
+  stopPlaceMessageRealtimePolling();
+  const currentSeq = ++placeMsgSessionSeq;
+
   const placeId = placeData.placeId || "";
   const placeName = placeData.placeName || "Place";
   const address = placeData.address || "";
@@ -2318,6 +2450,7 @@ function openPlaceMessageDialog(placeData) {
   dialog.dataset.phone = phone;
   dialog.dataset.website = website;
   dialog.dataset.ownerFound = "0";
+  dialog.dataset.ownerId = "";
 
   const nameEl = document.getElementById("gmMessagePlaceName");
   const addrEl = document.getElementById("gmMessagePlaceAddress");
@@ -2360,15 +2493,17 @@ function openPlaceMessageDialog(placeData) {
     place_name: placeName,
     phone: phone,
     website: website,
+    _t: String(Date.now()),
   });
 
   fetch(`${ajaxUrl}?${params.toString()}`, {
     method: "GET",
     credentials: "same-origin",
+    cache: "no-store",
   })
     .then((r) => r.json())
     .then((res) => {
-      if (!ownerBox) return;
+      if (!ownerBox || currentSeq !== placeMsgSessionSeq) return;
 
       if (res && res.success && res.data && res.data.found) {
         const owner = res.data;
@@ -2396,8 +2531,11 @@ function openPlaceMessageDialog(placeData) {
         `;
 
         renderPlaceMessageHistory(
-          Array.isArray(owner.history) ? owner.history : []
+          Array.isArray(owner.history) ? owner.history : [],
+          { forceScroll: true, isInitial: true }
         );
+
+        startPlaceMessageRealtimePolling(currentSeq);
 
         if (owner.is_self) {
           if (sendBtn) sendBtn.disabled = true;
@@ -2411,6 +2549,7 @@ function openPlaceMessageDialog(placeData) {
         }
       } else {
         dialog.dataset.ownerFound = "0";
+        stopPlaceMessageRealtimePolling();
         renderPlaceMessageHistory(null);
         ownerBox.innerHTML = `
           <div class="gm-owner-card not-found">
@@ -2431,6 +2570,8 @@ function openPlaceMessageDialog(placeData) {
       }
     })
     .catch(() => {
+      if (currentSeq !== placeMsgSessionSeq) return;
+      stopPlaceMessageRealtimePolling();
       renderPlaceMessageHistory(null);
       if (ownerBox) {
         ownerBox.innerHTML = `
@@ -2448,6 +2589,8 @@ function openPlaceMessageDialog(placeData) {
 }
 
 function closePlaceMessageDialog() {
+  placeMsgSessionSeq++;
+  stopPlaceMessageRealtimePolling();
   const dialog = document.getElementById("gmMessageDialog");
   if (dialog) {
     dialog.classList.remove("show");
@@ -3144,7 +3287,9 @@ document.addEventListener("DOMContentLoaded", function () {
           if (res && res.success) {
             if (messageInput) messageInput.value = "";
             if (Array.isArray(res.data?.history)) {
-              renderPlaceMessageHistory(res.data.history);
+              renderPlaceMessageHistory(res.data.history, {
+                forceScroll: true,
+              });
             }
             if (statusEl) {
               const msgUrl = res.data?.messages_url || "";

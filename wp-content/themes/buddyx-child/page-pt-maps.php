@@ -328,6 +328,9 @@ window.gmLivePageUrl = <?php echo wp_json_encode(home_url('/video/')); ?>;
                         <span class="gm-message-history-title">
                             <i class="fa-regular fa-comments"></i>
                             <span>Previous Messages</span>
+                            <span class="gm-history-live-badge" title="Realtime sync active">
+                                <span class="gm-history-live-dot"></span> Live
+                            </span>
                         </span>
                         <span id="gmMessageHistoryCount" class="gm-message-history-count"></span>
                     </div>

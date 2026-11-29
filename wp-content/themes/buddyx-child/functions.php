@@ -211,6 +211,9 @@ add_filter('show_admin_bar', '__return_false');
 add_filter('theme_mod_site_search', '__return_false');
 add_filter('theme_mod_site_color_mode_toggle_show', '__return_false');
 add_filter('theme_mod_site_color_mode', static fn() => 'light');
+add_filter('theme_mod_site_search', '__return_false');
+add_filter('theme_mod_site_color_mode_toggle_show', '__return_false');
+add_filter('theme_mod_site_color_mode', static fn() => 'light');
 
 add_action('rest_api_init', function () {
 
@@ -1903,7 +1906,9 @@ function pt_get_place_owner_message_history($viewer_id, $owner_id, $place_name =
             }
         }
 
-        // 2. Hộp thư pt_place_inbox_messages hai chiều (viewer <-> owner)
+        // 2. Hộp thư pt_place_inbox_messages hai chiều (viewer <-> owner) — xóa cache meta cục bộ để luôn lấy mới nhất khi polling realtime
+        wp_cache_delete($owner_id, 'user_meta');
+        wp_cache_delete($viewer_id, 'user_meta');
         $owner_inbox = get_user_meta($owner_id, 'pt_place_inbox_messages', true);
         if (is_array($owner_inbox)) {
             foreach ($owner_inbox as $item) {
@@ -1981,8 +1986,54 @@ function pt_get_place_owner_message_history($viewer_id, $owner_id, $place_name =
                 }
             }
         }
+
+        // 4. Bảng mvs_messages (WPMediaVerse / BuddyNext DM nếu chủ quán trả lời từ trang /messages/)
+        $mvs_conv_table = $wpdb->prefix . 'mvs_conversations';
+        $mvs_part_table = $wpdb->prefix . 'mvs_conversation_participants';
+        $mvs_msg_table  = $wpdb->prefix . 'mvs_messages';
+        if (
+            $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $mvs_msg_table)) === $mvs_msg_table &&
+            $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $mvs_part_table)) === $mvs_part_table &&
+            $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $mvs_conv_table)) === $mvs_conv_table
+        ) {
+            $mvs_rows = $wpdb->get_results(
+                $wpdb->prepare(
+                    "SELECT m.id, m.sender_id, m.content, m.created_at
+                     FROM {$mvs_msg_table} m
+                     INNER JOIN {$mvs_conv_table} c
+                         ON c.id = m.conversation_id AND c.type = 'direct'
+                     INNER JOIN {$mvs_part_table} p1
+                         ON p1.conversation_id = c.id AND p1.user_id = %d
+                     INNER JOIN {$mvs_part_table} p2
+                         ON p2.conversation_id = c.id AND p2.user_id = %d
+                     WHERE m.is_deleted = 0 AND m.deleted_for_all = 0
+                     ORDER BY m.id ASC
+                     LIMIT 100",
+                    $viewer_id,
+                    $owner_id
+                ),
+                ARRAY_A
+            );
+            if (is_array($mvs_rows)) {
+                foreach ($mvs_rows as $mrow) {
+                    $parsed   = pt_clean_place_message_body((string) ($mrow['content'] ?? ''));
+                    $local_dt = (string) ($mrow['created_at'] ?? '');
+                    $ts       = $local_dt !== '' ? (strtotime($local_dt) ?: 0) : 0;
+                    $add_entry([
+                        'id'         => 'mvs_' . (int) $mrow['id'],
+                        'sender_id'  => (int) $mrow['sender_id'],
+                        'subject'    => '',
+                        'message'    => $parsed['text'],
+                        'norm'       => $parsed['norm'],
+                        'created_at' => $local_dt,
+                        'ts'         => $ts,
+                    ]);
+                }
+            }
+        }
     } else {
         // Trường hợp chủ quán tự mở quán của chính mình: hiển thị các tin nhắn khách gửi về quán này
+        wp_cache_delete($owner_id, 'user_meta');
         $self_inbox = get_user_meta($owner_id, 'pt_place_inbox_messages', true);
         if (is_array($self_inbox)) {
             foreach ($self_inbox as $item) {
@@ -2069,6 +2120,7 @@ function pt_get_place_owner_ajax()
 add_action('wp_ajax_pt_get_place_owner_messages', 'pt_get_place_owner_messages_ajax');
 function pt_get_place_owner_messages_ajax()
 {
+    nocache_headers();
     if (!is_user_logged_in()) {
         wp_send_json_error(['message' => 'Login required'], 403);
     }
