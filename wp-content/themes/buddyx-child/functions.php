@@ -5148,25 +5148,20 @@ add_action('wp_footer', function () {
 }, 999);
 
 /**
- * Remove "Create Group" / "Create a Group" button & nav item from Groups Directory.
+ * Allow any logged-in member to create BuddyPress groups and unify label as "Create Group".
  */
-add_filter('bp_nouveau_get_groups_directory_nav_items', function ($nav_items) {
-    if (is_array($nav_items)) {
-        unset($nav_items['create'], $nav_items['group-create']);
-        foreach ($nav_items as $key => $item) {
-            if (!empty($item['slug']) && $item['slug'] === 'create') {
-                unset($nav_items[$key]);
-            }
-        }
+add_filter('bp_user_can_create_groups', function ($can_create) {
+    if (is_user_logged_in()) {
+        return true;
     }
-    return $nav_items;
+    return $can_create;
 }, 999);
 
-add_filter('bp_get_group_create_button', function ($button_args) {
-    if (!is_admin()) {
-        return [];
+add_filter('bp_nouveau_get_groups_directory_nav_items', function ($nav_items) {
+    if (is_array($nav_items) && isset($nav_items['create'])) {
+        $nav_items['create']['text'] = __('Create Group', 'buddypress');
     }
-    return $button_args;
+    return $nav_items;
 }, 999);
 
 /**

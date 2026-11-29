@@ -561,16 +561,137 @@ bp_nouveau_before_groups_directory_content();
         border-bottom: 0 !important;
     }
 
-    /* Hide Create Group nav item / buttons on Groups Directory */
-    .groups-nav #groups-create,
-    .bp-navs li#groups-create,
-    .bp-navs li.group-create,
-    .bp-navs li.create-group-nav,
-    #ptCreateGroupGuestBtn,
-    .pt-create-group-btn,
-    a.group-create,
-    a.bp-title-button[href*="/groups/create"] {
-        display: none !important;
+    .pt-create-group-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 18px;
+        border-radius: 10px;
+        background: linear-gradient(135deg, #012068, #1d4ed8);
+        color: #ffffff !important;
+        font-size: 13.5px;
+        font-weight: 700;
+        text-decoration: none !important;
+        border: none;
+        cursor: pointer;
+        box-shadow: 0 3px 10px rgba(1, 32, 104, 0.22);
+        transition: transform 0.15s ease, filter 0.15s ease, box-shadow 0.15s ease;
+        white-space: nowrap;
+        margin-left: auto;
+    }
+
+    .pt-create-group-btn:hover {
+        filter: brightness(1.08);
+        transform: translateY(-1px);
+        box-shadow: 0 6px 16px rgba(1, 32, 104, 0.28);
+        color: #ffffff !important;
+    }
+
+    /* GOOGLE LOGIN POPUP FOR CREATE GROUP */
+    .pt-group-login-dialog {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 999999;
+        background: rgba(15, 23, 42, 0.62);
+        backdrop-filter: blur(5px);
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+    }
+
+    .pt-group-login-dialog.is-open {
+        display: flex;
+    }
+
+    .pt-group-login-card {
+        position: relative;
+        width: 100%;
+        max-width: 420px;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 20px;
+        padding: 32px 26px 26px;
+        text-align: center;
+        box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+        animation: ptGroupLoginFadeIn 0.18s ease-out;
+    }
+
+    @keyframes ptGroupLoginFadeIn {
+        from { opacity: 0; transform: translateY(8px) scale(0.98); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .pt-group-login-close {
+        position: absolute;
+        top: 14px;
+        right: 14px;
+        width: 34px;
+        height: 34px;
+        border-radius: 9999px;
+        border: 1px solid #e2e8f0;
+        background: #f8fafc;
+        color: #475569;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .pt-group-login-close:hover {
+        background: #e2e8f0;
+        color: #0f172a;
+    }
+
+    .pt-group-login-icon {
+        width: 56px;
+        height: 56px;
+        margin: 0 auto 16px;
+        border-radius: 16px;
+        background: linear-gradient(135deg, #012068, #2563eb);
+        color: #ffffff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 22px;
+        box-shadow: 0 6px 16px rgba(37, 99, 235, 0.28);
+    }
+
+    .pt-group-login-card h3 {
+        margin: 0 0 8px;
+        font-size: 20px;
+        font-weight: 700;
+        color: #0f172a;
+    }
+
+    .pt-group-login-card p {
+        margin: 0 0 22px;
+        font-size: 14px;
+        line-height: 1.55;
+        color: #64748b;
+    }
+
+    .pt-group-login-nsl {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+    }
+
+    .pt-group-login-nsl .nsl-container,
+    .pt-group-login-nsl .nsl-container-buttons {
+        width: 100%;
+        display: flex;
+        justify-content: center;
+    }
+
+    .pt-group-login-nsl a.nsl-button {
+        min-width: 240px;
+        justify-content: center;
+        border-radius: 10px !important;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.1);
     }
 </style>
 
@@ -628,6 +749,19 @@ bp_nouveau_before_groups_directory_content();
             <?php if (! bp_nouveau_is_object_nav_in_sidebar()) : ?>
                 <?php bp_get_template_part('common/nav/directory-nav'); ?>
             <?php endif; ?>
+
+            <?php
+            $create_group_url = function_exists('bp_get_groups_directory_permalink')
+                ? trailingslashit(bp_get_groups_directory_permalink()) . 'create/'
+                : home_url('/groups/create/');
+            ?>
+            <a href="<?php echo esc_url($create_group_url); ?>"
+               id="ptCreateGroupGuestBtn"
+               class="pt-create-group-btn"
+               <?php if (! is_user_logged_in()) : ?>data-requires-login="1"<?php endif; ?>>
+                <i class="fa-solid fa-plus"></i>
+                <span><?php esc_html_e('Create Group', 'buddyx-child'); ?></span>
+            </a>
         </div>
 
         <div class="screen-content">
@@ -651,8 +785,105 @@ bp_nouveau_before_groups_directory_content();
     </main>
 </div>
 
+<?php if (! is_user_logged_in()) : ?>
+    <div id="ptGroupLoginDialog" class="pt-group-login-dialog" role="dialog" aria-modal="true" aria-labelledby="ptGroupLoginTitle">
+        <div class="pt-group-login-card">
+            <button type="button" id="ptGroupLoginClose" class="pt-group-login-close" aria-label="<?php esc_attr_e('Close', 'buddyx-child'); ?>">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+            <div class="pt-group-login-icon">
+                <i class="fa-solid fa-users"></i>
+            </div>
+            <h3 id="ptGroupLoginTitle"><?php esc_html_e('Login Required', 'buddyx-child'); ?></h3>
+            <p id="gmLoginRequiredText">
+                <?php esc_html_e('Please log in with Google to create a new group.', 'buddyx-child'); ?>
+            </p>
+            <div id="gmNextendGoogleLogin" class="pt-group-login-nsl">
+                <?php
+                if (shortcode_exists('nextend_social_login')) {
+                    echo do_shortcode('[nextend_social_login provider="google" redirect="' . esc_url($create_group_url) . '"]');
+                } else {
+                    echo '<a class="pt-create-group-btn" href="' . esc_url(home_url('/wp-login.php?loginSocial=google&redirect=' . rawurlencode($create_group_url))) . '" data-plugin="nsl" data-action="connect" data-redirect="current" data-provider="google" data-popupwidth="600" data-popupheight="600">' . esc_html__('Login with Google', 'buddyx-child') . '</a>';
+                }
+                ?>
+            </div>
+        </div>
+    </div>
+<?php endif; ?>
+
 <script>
 (function () {
+    const isLoggedIn = <?php echo is_user_logged_in() ? 'true' : 'false'; ?>;
+    const createGroupUrl = <?php echo wp_json_encode($create_group_url); ?>;
+    let pendingCreateGroup = false;
+
+    function openGroupLoginPopup() {
+        const dialog = document.getElementById('ptGroupLoginDialog');
+        if (dialog) {
+            dialog.classList.add('is-open');
+            pendingCreateGroup = true;
+            if (typeof window.ptInstallSeamlessGoogleLoginHook === 'function') {
+                window.ptInstallSeamlessGoogleLoginHook();
+            }
+            return true;
+        }
+        return false;
+    }
+
+    function closeGroupLoginPopup() {
+        const dialog = document.getElementById('ptGroupLoginDialog');
+        if (dialog) {
+            dialog.classList.remove('is-open');
+        }
+    }
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            closeGroupLoginPopup();
+        }
+    });
+
+    window.addEventListener('pt:google_login_success', function () {
+        closeGroupLoginPopup();
+        document.querySelectorAll('[data-requires-login="1"]').forEach(function (el) {
+            el.removeAttribute('data-requires-login');
+        });
+        if (pendingCreateGroup) {
+            pendingCreateGroup = false;
+            window.location.assign(createGroupUrl);
+        }
+    });
+
+    // Capture-phase listener so BuddyPress Nouveau nav handlers never hijack Create Group clicks
+    document.addEventListener('click', function (e) {
+        // 0. Close Google Login popup
+        if (e.target.closest('#ptGroupLoginClose') || e.target.id === 'ptGroupLoginDialog') {
+            e.preventDefault();
+            pendingCreateGroup = false;
+            closeGroupLoginPopup();
+            return;
+        }
+
+        // 0b. Intercept Create Group click when not logged in -> show Google login dialog
+        const createTrigger = e.target.closest(
+            '#ptCreateGroupGuestBtn, .create-group-nav a, a[data-requires-login="1"], a[href*="/groups/create"], #groups-create a, .group-create a, a.bp-title-button[href*="create"]'
+        );
+        if (createTrigger) {
+            const currentlyLoggedIn = isLoggedIn || document.body.classList.contains('logged-in');
+            if (!currentlyLoggedIn) {
+                e.preventDefault();
+                e.stopPropagation();
+                e.stopImmediatePropagation();
+                if (!openGroupLoginPopup()) {
+                    window.location.assign(createGroupUrl);
+                }
+                return;
+            }
+            // Logged in -> ensure clean navigation to /groups/create/
+            e.stopPropagation();
+        }
+    }, true);
+
     document.addEventListener('click', function (e) {
         // 1. Reset Filter button
     const resetBtn = e.target.closest('#pt-reset-group-filter');
