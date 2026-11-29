@@ -432,6 +432,87 @@ body.membership-account-page .site-sub-header {
   border-radius: 0px !important;
 }
 
+/* Tinh chỉnh Menu Top Header: chữ in hoa (UPPERCASE), in đậm (Bold), khoảng cách thoáng đẹp */
+@media (min-width: 768px) {
+  .site-header .main-navigation ul#primary-menu {
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .site-header .main-navigation ul#primary-menu > li {
+    margin: 0 4px !important;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .site-header .main-navigation ul#primary-menu > li > a {
+    text-transform: uppercase !important;
+    font-weight: 700 !important;
+    font-size: 13.5px !important;
+    letter-spacing: 0.045em;
+    padding: 22px 14px !important;
+    white-space: nowrap;
+    transition: color 0.2s ease;
+  }
+
+  .site-header .main-navigation.nav--toggle-sub ul#primary-menu > li.menu-item-has-children,
+  .site-header .main-navigation.nav--toggle-sub ul#primary-menu > li.menu-item--has-toggle {
+    padding-right: 16px !important;
+  }
+
+  .site-header .main-navigation.nav--toggle-sub ul#primary-menu > li.menu-item-has-children > a,
+  .site-header .main-navigation.nav--toggle-sub ul#primary-menu > li.menu-item--has-toggle > a {
+    padding-right: 6px !important;
+  }
+
+  .site-header .main-navigation.nav--toggle-sub ul#primary-menu > li.menu-item-has-children::after,
+  .site-header .main-navigation.nav--toggle-sub ul#primary-menu > li.menu-item--has-toggle::after {
+    right: 2px;
+    font-size: 11px;
+  }
+
+  .site-header .main-navigation ul#primary-menu ul.sub-menu {
+    min-width: 210px;
+    padding: 8px 0;
+    border-radius: 10px;
+  }
+
+  .site-header .main-navigation ul#primary-menu ul.sub-menu li a {
+    font-weight: 600 !important;
+    font-size: 12.5px !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.03em;
+    padding: 9px 16px !important;
+    width: auto;
+    min-width: 185px;
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1200px) {
+  .site-header .main-navigation ul#primary-menu {
+    gap: 2px;
+  }
+
+  .site-header .main-navigation ul#primary-menu > li {
+    margin: 0 2px !important;
+  }
+
+  .site-header .main-navigation ul#primary-menu > li > a {
+    font-size: 12.5px !important;
+    padding: 20px 9px !important;
+    letter-spacing: 0.03em;
+  }
+}
+
+.buddyx-mobile-menu ul#primary-menu > li > a {
+  text-transform: uppercase !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em;
+}
+
 /* Ẩn tính năng Search và nút chuyển chế độ màn hình (Light/Dark/System) trên thanh menu header */
 .site-header .menu-icons-wrapper .search,
 .site-header .top-menu-search-container,
