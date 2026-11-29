@@ -814,5 +814,11 @@ body.membership-account-page .site-sub-header {
   transform: translateY(0);
 }
 
+/* Hide follow button when not logged in */
+body:not(.logged-in) .bn-pf-hero .bn-pf-actions,
+body:not(.logged-in) .bn-pf-actions .bn-btn[href*="wp-login"] {
+  display: none !important;
+}
+
 
 
