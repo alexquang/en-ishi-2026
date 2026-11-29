@@ -610,7 +610,7 @@ bp_nouveau_before_groups_directory_content();
         max-width: 420px;
         background: #ffffff;
         border: 1px solid #e2e8f0;
-        border-radius: 20px;
+        border-radius: 5px !important;
         padding: 32px 26px 26px;
         text-align: center;
         box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
@@ -628,7 +628,7 @@ bp_nouveau_before_groups_directory_content();
         right: 14px;
         width: 34px;
         height: 34px;
-        border-radius: 9999px;
+        border-radius: 5px !important;
         border: 1px solid #e2e8f0;
         background: #f8fafc;
         color: #475569;
@@ -648,7 +648,7 @@ bp_nouveau_before_groups_directory_content();
         width: 56px;
         height: 56px;
         margin: 0 auto 16px;
-        border-radius: 16px;
+        border-radius: 5px !important;
         background: linear-gradient(135deg, #012068, #2563eb);
         color: #ffffff;
         display: flex;
@@ -687,10 +687,20 @@ bp_nouveau_before_groups_directory_content();
         justify-content: center;
     }
 
+    .pt-group-login-nsl a.nsl-button,
+    .pt-group-login-nsl .nsl-button,
+    .pt-group-login-nsl .pt-create-group-btn,
+    .pt-group-login-card button,
+    .pt-group-login-card a,
+    .pt-group-login-card .nsl-button-default,
+    .pt-group-login-card .nsl-button-google,
+    .pt-group-login-card [class*="nsl-button"] {
+        border-radius: 5px !important;
+    }
+
     .pt-group-login-nsl a.nsl-button {
         min-width: 240px;
         justify-content: center;
-        border-radius: 10px !important;
         box-shadow: 0 2px 8px rgba(15, 23, 42, 0.1);
     }
 </style>

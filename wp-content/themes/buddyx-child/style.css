@@ -820,5 +820,19 @@ body:not(.logged-in) .bn-pf-actions .bn-btn[href*="wp-login"] {
   display: none !important;
 }
 
+/* Border radius 5px for all elements in Create Group login dialog */
+.pt-group-login-card,
+.pt-group-login-card .pt-group-login-close,
+.pt-group-login-card .pt-group-login-icon,
+.pt-group-login-card button,
+.pt-group-login-card a,
+.pt-group-login-card a.nsl-button,
+.pt-group-login-card .nsl-button,
+.pt-group-login-card .pt-create-group-btn,
+.pt-group-login-card [class*="nsl-button"] {
+  border-radius: 5px !important;
+}
+
+
 
 
