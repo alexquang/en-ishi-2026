@@ -2211,6 +2211,7 @@ function pt_send_place_message_ajax()
     }
 
     if (function_exists('messages_new_message')) {
+        $GLOBALS['pt_skip_bp_msg_bn_mirror'] = true;
         $bp_result = messages_new_message([
             'sender_id'  => $sender_id,
             'recipients' => [$owner_id],
@@ -2218,6 +2219,7 @@ function pt_send_place_message_ajax()
             'content'    => wpautop(esc_html($formatted_content)),
             'error_type' => 'wp_error',
         ]);
+        unset($GLOBALS['pt_skip_bp_msg_bn_mirror']);
 
         if (!is_wp_error($bp_result) && !empty($bp_result)) {
             $sent_bp   = true;
@@ -4277,11 +4279,274 @@ add_filter('buddynext_part_notification_row_args', function ($args) {
 }, 20, 1);
 
 /**
+ * Đồng bộ khi gửi tin nhắn từ trình soạn thảo gốc của BuddyPress (messages_message_sent)
+ * sang bảng thông báo BuddyNext để chuông trên header luôn nhận đủ thông báo.
+ */
+add_action('messages_message_sent', function ($message) {
+    if (!empty($GLOBALS['pt_skip_bp_msg_bn_mirror']) || !is_object($message) || !function_exists('buddynext_service')) {
+        return;
+    }
+    $sender_id  = (int) ($message->sender_id ?? 0);
+    $recipients = $message->recipients ?? [];
+    if ($sender_id <= 0 || empty($recipients) || !is_array($recipients)) {
+        return;
+    }
+
+    $sender_user  = get_userdata($sender_id);
+    $sender_label = ($sender_user && !empty($sender_user->display_name)) ? $sender_user->display_name : ('User #' . $sender_id);
+    $clean_body   = function_exists('pt_clean_place_message_body')
+        ? (pt_clean_place_message_body((string) ($message->message ?? ''))['text'] ?? '')
+        : wp_strip_all_tags((string) ($message->message ?? ''));
+    $notif_msg    = $clean_body !== ''
+        ? sprintf('%s sent you a message: %s', $sender_label, wp_trim_words($clean_body, 15))
+        : sprintf('%s sent you a message.', $sender_label);
+
+    try {
+        $notif_svc = buddynext_service('notifications');
+        if (!is_object($notif_svc) || !method_exists($notif_svc, 'create')) {
+            return;
+        }
+        foreach ($recipients as $rec) {
+            $rec_id = is_object($rec) ? (int) ($rec->user_id ?? 0) : (int) $rec;
+            if ($rec_id <= 0 || $rec_id === $sender_id) {
+                continue;
+            }
+            $rec_url = pt_get_user_messages_profile_url($rec_id);
+            $notif_svc->create([
+                'recipient_id' => $rec_id,
+                'actor_id'     => $sender_id,
+                'sender_id'    => $sender_id,
+                'type'         => 'message',
+                'object_type'  => 'message_thread',
+                'object_id'    => (int) ($message->thread_id ?? 0),
+                'data'         => [
+                    'url'             => $rec_url,
+                    'message'         => $notif_msg,
+                    'conversation_id' => (int) ($message->thread_id ?? 0),
+                ],
+                'url'          => $rec_url,
+                'title'        => wp_strip_all_tags((string) ($message->subject ?? 'New message')),
+                'message'      => $notif_msg,
+                'body'         => wp_trim_words($clean_body, 20),
+            ]);
+        }
+    } catch (\Throwable $e) {}
+}, 20);
+
+/**
+ * Xóa toàn bộ cache đếm thông báo của cả BuddyNext và BuddyPress cho user.
+ */
+function pt_flush_all_notif_caches($user_id)
+{
+    $user_id = (int) $user_id;
+    if ($user_id <= 0) {
+        return;
+    }
+    wp_cache_delete("unread_{$user_id}", 'buddynext_notifications');
+    wp_cache_delete('all_for_user_' . $user_id, 'bp_notifications');
+    wp_cache_delete($user_id, 'bp_notifications_unread_count');
+}
+
+/**
+ * Lấy số thông báo chưa đọc chính xác trực tiếp từ DB (ưu tiên bn_notifications khi có BuddyNext).
+ */
+function pt_get_authoritative_unread_notif_count($user_id)
+{
+    global $wpdb;
+    $user_id = (int) $user_id;
+    if ($user_id <= 0) {
+        return 0;
+    }
+
+    pt_flush_all_notif_caches($user_id);
+
+    $bn_table = $wpdb->prefix . 'bn_notifications';
+    if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $bn_table)) === $bn_table) {
+        return (int) $wpdb->get_var(
+            $wpdb->prepare(
+                "SELECT COUNT(*) FROM {$bn_table} WHERE recipient_id = %d AND is_read = 0",
+                $user_id
+            )
+        );
+    }
+
+    if (function_exists('bp_notifications_get_unread_notification_count')) {
+        return (int) bp_notifications_get_unread_notification_count($user_id);
+    }
+
+    return 0;
+}
+
+/**
+ * Đồng bộ bảng bp_notifications để không giữ lại các dòng is_new = 1 dư thừa so với bn_notifications.
+ */
+function pt_sync_bp_notifications_with_bn_count($user_id, $target_unread_count)
+{
+    global $wpdb;
+    $user_id             = (int) $user_id;
+    $target_unread_count = max(0, (int) $target_unread_count);
+    if ($user_id <= 0) {
+        return;
+    }
+
+    $bp_prefix = function_exists('bp_core_get_table_prefix') ? bp_core_get_table_prefix() : $wpdb->prefix;
+    $bp_table  = $bp_prefix . 'bp_notifications';
+    if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $bp_table)) !== $bp_table) {
+        return;
+    }
+
+    if ($target_unread_count === 0) {
+        $wpdb->update(
+            $bp_table,
+            ['is_new' => 0],
+            ['user_id' => $user_id, 'is_new' => 1],
+            ['%d'],
+            ['%d', '%d']
+        );
+    } else {
+        $bp_unread = (int) $wpdb->get_var(
+            $wpdb->prepare(
+                "SELECT COUNT(*) FROM {$bp_table} WHERE user_id = %d AND is_new = 1",
+                $user_id
+            )
+        );
+        $excess = $bp_unread - $target_unread_count;
+        if ($excess > 0) {
+            $ids_to_mark = $wpdb->get_col(
+                $wpdb->prepare(
+                    "SELECT id FROM {$bp_table} WHERE user_id = %d AND is_new = 1 ORDER BY id ASC LIMIT %d",
+                    $user_id,
+                    $excess
+                )
+            );
+            if (!empty($ids_to_mark)) {
+                $id_list = implode(',', array_map('intval', $ids_to_mark));
+                $wpdb->query("UPDATE {$bp_table} SET is_new = 0 WHERE id IN ({$id_list})");
+            }
+        }
+    }
+
+    pt_flush_all_notif_caches($user_id);
+}
+
+/**
+ * Tự động đồng bộ bp_notifications khi các REST API của BuddyNext (/me/notifications/...) chạy thành công.
+ */
+add_filter('rest_post_dispatch', function ($response, $server, $request) {
+    if (!is_user_logged_in() || !($request instanceof \WP_REST_Request) || !($response instanceof \WP_REST_Response)) {
+        return $response;
+    }
+    if ($response->get_status() >= 300) {
+        return $response;
+    }
+    $route  = $request->get_route();
+    $method = strtoupper($request->get_method());
+    if (
+        strpos($route, '/buddynext/v1/me/notifications') === 0 &&
+        in_array($method, ['POST', 'PUT', 'DELETE'], true)
+    ) {
+        $uid       = get_current_user_id();
+        $bn_unread = pt_get_authoritative_unread_notif_count($uid);
+        pt_sync_bp_notifications_with_bn_count($uid, $bn_unread);
+    }
+    return $response;
+}, 20, 3);
+
+/**
+ * AJAX Endpoint đánh dấu đã đọc 1 thông báo (hoặc tất cả) ngay lập tức và trả về số lượng mới nhất.
+ */
+add_action('wp_ajax_pt_mark_notification_read', 'pt_mark_notification_read_ajax');
+function pt_mark_notification_read_ajax()
+{
+    nocache_headers();
+    if (!is_user_logged_in()) {
+        wp_send_json_error(['message' => 'Not logged in'], 403);
+    }
+
+    global $wpdb;
+    $user_id  = get_current_user_id();
+    $notif_id = isset($_POST['notif_id']) ? (int) $_POST['notif_id'] : 0;
+    $source   = isset($_POST['source']) ? sanitize_key(wp_unslash($_POST['source'])) : 'bn';
+    $mark_all = !empty($_POST['mark_all']) && $_POST['mark_all'] !== '0';
+
+    $bn_table  = $wpdb->prefix . 'bn_notifications';
+    $has_bn    = ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $bn_table)) === $bn_table);
+    $bp_prefix = function_exists('bp_core_get_table_prefix') ? bp_core_get_table_prefix() : $wpdb->prefix;
+    $bp_table  = $bp_prefix . 'bp_notifications';
+    $has_bp    = ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $bp_table)) === $bp_table);
+
+    if ($mark_all) {
+        if ($has_bn) {
+            $wpdb->update(
+                $bn_table,
+                ['is_read' => 1],
+                ['recipient_id' => $user_id, 'is_read' => 0],
+                ['%d'],
+                ['%d', '%d']
+            );
+        }
+        if ($has_bp) {
+            $wpdb->update(
+                $bp_table,
+                ['is_new' => 0],
+                ['user_id' => $user_id, 'is_new' => 1],
+                ['%d'],
+                ['%d', '%d']
+            );
+        }
+        pt_flush_all_notif_caches($user_id);
+    } elseif ($notif_id > 0) {
+        if ($source === 'bp' && $has_bp) {
+            $wpdb->update(
+                $bp_table,
+                ['is_new' => 0],
+                ['id' => $notif_id, 'user_id' => $user_id],
+                ['%d'],
+                ['%d', '%d']
+            );
+            if ($has_bn) {
+                $bn_one = (int) $wpdb->get_var(
+                    $wpdb->prepare(
+                        "SELECT id FROM {$bn_table} WHERE recipient_id = %d AND is_read = 0 ORDER BY id DESC LIMIT 1",
+                        $user_id
+                    )
+                );
+                if ($bn_one > 0) {
+                    $wpdb->update($bn_table, ['is_read' => 1], ['id' => $bn_one], ['%d'], ['%d']);
+                }
+            }
+            pt_flush_all_notif_caches($user_id);
+        } else {
+            if ($has_bn) {
+                $wpdb->update(
+                    $bn_table,
+                    ['is_read' => 1],
+                    ['id' => $notif_id, 'recipient_id' => $user_id],
+                    ['%d'],
+                    ['%d', '%d']
+                );
+            }
+            $bn_unread = pt_get_authoritative_unread_notif_count($user_id);
+            pt_sync_bp_notifications_with_bn_count($user_id, $bn_unread);
+        }
+    }
+
+    $total_unread = pt_get_authoritative_unread_notif_count($user_id);
+
+    wp_send_json_success([
+        'unread_count'     => $total_unread,
+        'count_display'    => $total_unread > 99 ? '99+' : (string) $total_unread,
+        'bp_count_display' => $total_unread > 9 ? '9+' : (string) $total_unread,
+    ]);
+}
+
+/**
  * AJAX Endpoint phục vụ realtime notifications cho BuddyX và website
  */
 add_action('wp_ajax_pt_get_realtime_notifications', 'pt_get_realtime_notifications_ajax');
 function pt_get_realtime_notifications_ajax()
 {
+    nocache_headers();
     if (!is_user_logged_in()) {
         wp_send_json_error(['message' => 'Not logged in'], 403);
     }
@@ -4289,57 +4554,14 @@ function pt_get_realtime_notifications_ajax()
     $current_user_id = get_current_user_id();
     $messages_url    = pt_get_user_messages_profile_url($current_user_id);
 
-    // 1. Lấy unread count từ BuddyPress
-    $bp_unread = 0;
-    if (function_exists('bp_notifications_get_unread_notification_count')) {
-        $bp_unread = (int) bp_notifications_get_unread_notification_count($current_user_id);
-    }
+    $total_unread = pt_get_authoritative_unread_notif_count($current_user_id);
+    pt_sync_bp_notifications_with_bn_count($current_user_id, $total_unread);
 
-    // 2. Lấy unread count từ BuddyNext nếu có
-    $bn_unread = 0;
-    if (function_exists('buddynext_service')) {
-        try {
-            $notif_svc = buddynext_service('notifications');
-            if (is_object($notif_svc) && method_exists($notif_svc, 'unread_count')) {
-                $bn_unread = (int) $notif_svc->unread_count($current_user_id);
-            }
-        } catch (\Throwable $e) {}
-    }
-
-    $total_unread = max($bp_unread, $bn_unread);
-
-    // 3. Render danh sách notifications dropdown cho BuddyX (#bp-notify)
+    // Render danh sách notifications dropdown cho BuddyX (#bp-notify) nếu có
     $dropdown_html = '';
     $latest_items  = [];
 
-    if (function_exists('bp_has_notifications') && bp_has_notifications([
-        'user_id'  => $current_user_id,
-        'per_page' => 10,
-        'max'      => 10,
-    ])) {
-        ob_start();
-        while (bp_the_notifications()) {
-            bp_the_notification();
-            global $bp;
-            $notif = isset($bp->notifications->query_loop->notification) ? $bp->notifications->query_loop->notification : null;
-            ?>
-            <div class="dropdown-item">
-                <div class="dropdown-item-title notification ellipsis"><?php bp_the_notification_description(); ?></div>
-                <p class="mute"><?php bp_the_notification_time_since(); ?></p>
-            </div>
-            <?php
-            if (count($latest_items) < 3 && $notif) {
-                $raw_desc = strip_tags(bp_get_the_notification_description());
-                $latest_items[] = [
-                    'id'   => (int) $notif->id,
-                    'text' => $raw_desc,
-                    'link' => $messages_url,
-                    'time' => bp_get_the_notification_time_since(),
-                ];
-            }
-        }
-        $dropdown_html = ob_get_clean();
-    } elseif (function_exists('buddynext_service')) {
+    if (function_exists('buddynext_service')) {
         try {
             $notif_svc = buddynext_service('notifications');
             if ($notif_svc && method_exists($notif_svc, 'list_for_user')) {
@@ -4348,13 +4570,22 @@ function pt_get_realtime_notifications_ajax()
                 if (!empty($rows)) {
                     ob_start();
                     foreach ($rows as $item) {
-                        $sender_id = !empty($item['sender_id']) ? (int)$item['sender_id'] : 0;
-                        $sender_name = $sender_id ? (bp_core_get_user_displayname($sender_id) ?: 'Someone') : 'System';
-                        $time_str = !empty($item['created_at']) ? human_time_diff(strtotime($item['created_at']), current_time('timestamp')) . ' ago' : '';
-                        $desc = sprintf(__('%s sent you a message.', 'buddyx-child'), $sender_name);
-                        $desc = pt_translate_notification_message_to_en($desc);
+                        $nid         = (int) ($item['id'] ?? 0);
+                        $sender_id   = !empty($item['sender_id']) ? (int) $item['sender_id'] : 0;
+                        $sender_name = $sender_id ? (function_exists('bp_core_get_user_displayname') ? bp_core_get_user_displayname($sender_id) : '') : '';
+                        if ($sender_name === '' && $sender_id > 0) {
+                            $u           = get_userdata($sender_id);
+                            $sender_name = $u ? ($u->display_name ?: $u->user_login) : 'Someone';
+                        }
+                        if ($sender_name === '') {
+                            $sender_name = 'System';
+                        }
+                        $time_str = !empty($item['created_at']) ? human_time_diff(strtotime(get_date_from_gmt($item['created_at'])), current_time('timestamp')) . ' ago' : '';
+                        $raw_data = !empty($item['data']) ? (is_string($item['data']) ? json_decode($item['data'], true) : (array) $item['data']) : [];
+                        $desc     = !empty($raw_data['message']) ? (string) $raw_data['message'] : sprintf(__('%s sent you a message.', 'buddyx-child'), $sender_name);
+                        $desc     = pt_translate_notification_message_to_en($desc);
                         ?>
-                        <div class="dropdown-item">
+                        <div class="dropdown-item" data-notif-id="<?php echo esc_attr((string) $nid); ?>" data-notif-source="bn">
                             <div class="dropdown-item-title notification ellipsis">
                                 <a href="<?php echo esc_url($messages_url); ?>"><?php echo esc_html($desc); ?></a>
                             </div>
@@ -4363,7 +4594,7 @@ function pt_get_realtime_notifications_ajax()
                         <?php
                         if (count($latest_items) < 3) {
                             $latest_items[] = [
-                                'id'   => (int) $item['id'],
+                                'id'   => $nid,
                                 'text' => $desc,
                                 'link' => $messages_url,
                                 'time' => $time_str,
@@ -4376,12 +4607,43 @@ function pt_get_realtime_notifications_ajax()
         } catch (\Throwable $e) {}
     }
 
+    if ($dropdown_html === '' && function_exists('bp_has_notifications') && bp_has_notifications([
+        'user_id'  => $current_user_id,
+        'per_page' => 10,
+        'max'      => 10,
+    ])) {
+        ob_start();
+        while (bp_the_notifications()) {
+            bp_the_notification();
+            global $bp;
+            $notif = isset($bp->notifications->query_loop->notification) ? $bp->notifications->query_loop->notification : null;
+            $nid   = $notif ? (int) $notif->id : 0;
+            ?>
+            <div class="dropdown-item" data-notif-id="<?php echo esc_attr((string) $nid); ?>" data-notif-source="bp">
+                <div class="dropdown-item-title notification ellipsis"><?php bp_the_notification_description(); ?></div>
+                <p class="mute"><?php bp_the_notification_time_since(); ?></p>
+            </div>
+            <?php
+            if (count($latest_items) < 3 && $notif) {
+                $raw_desc = strip_tags(bp_get_the_notification_description());
+                $latest_items[] = [
+                    'id'   => $nid,
+                    'text' => $raw_desc,
+                    'link' => $messages_url,
+                    'time' => bp_get_the_notification_time_since(),
+                ];
+            }
+        }
+        $dropdown_html = ob_get_clean();
+    }
+
     wp_send_json_success([
-        'unread_count'  => $total_unread,
-        'count_display' => $total_unread > 9 ? '9+' : (string) $total_unread,
-        'dropdown_html' => $dropdown_html,
-        'latest_items'  => $latest_items,
-        'messages_url'  => $messages_url,
+        'unread_count'     => $total_unread,
+        'count_display'    => $total_unread > 99 ? '99+' : (string) $total_unread,
+        'bp_count_display' => $total_unread > 9 ? '9+' : (string) $total_unread,
+        'dropdown_html'    => $dropdown_html,
+        'latest_items'     => $latest_items,
+        'messages_url'     => $messages_url,
     ]);
 }
 
@@ -4434,51 +4696,237 @@ add_action('wp_head', function () {
 }, 1);
 
 /**
- * Realtime Notification Polling & Click Handler cho BuddyX
+ * Realtime Notification Polling & Click Handler cho BuddyX + BuddyNext
  */
 add_action('wp_footer', function () {
     if (!is_user_logged_in()) {
         return;
     }
-    $my_messages_url = pt_get_user_messages_profile_url();
+    $current_uid     = get_current_user_id();
+    $initial_unread  = pt_get_authoritative_unread_notif_count($current_uid);
+    $my_messages_url = pt_get_user_messages_profile_url($current_uid);
     $ajax_url        = admin_url('admin-ajax.php');
     $nonce           = wp_create_nonce('pt_realtime_notif_nonce');
     ?>
     <script>
     (function() {
-        var myMessagesUrl = <?php echo json_encode($my_messages_url); ?>;
-        var ajaxUrl       = <?php echo json_encode($ajax_url); ?>;
-        var nonce         = <?php echo json_encode($nonce); ?>;
-        var lastCount     = -1;
-        var isPolling     = false;
+        var myMessagesUrl      = <?php echo wp_json_encode($my_messages_url); ?>;
+        var ajaxUrl            = <?php echo wp_json_encode($ajax_url); ?>;
+        var nonce              = <?php echo wp_json_encode($nonce); ?>;
+        var currentUnreadCount = <?php echo (int) $initial_unread; ?>;
+        var lastCount          = currentUnreadCount;
+        var isPolling          = false;
+        var notifStateVersion  = 0;
 
-        function updateNotificationBadges(count, countDisplay) {
-            var $ = window.jQuery;
-            if ($) {
-                var $bellWrap = $('.user-notifications a.bp-icon-wrap');
-                if ($bellWrap.length) {
-                    var $sup = $bellWrap.find('sup.count');
-                    if (count > 0) {
-                        if ($sup.length) {
-                            $sup.text(countDisplay).show();
-                        } else {
-                            $bellWrap.append('<sup class="count">' + countDisplay + '</sup>');
-                        }
-                    } else {
-                        $sup.remove();
+        function formatCount99(n) {
+            return n > 99 ? '99+' : String(n);
+        }
+
+        function formatCount9(n) {
+            return n > 9 ? '9+' : String(n);
+        }
+
+        function updateNotificationBadges(count) {
+            count = Math.max(0, parseInt(count, 10) || 0);
+            var disp99 = formatCount99(count);
+            var disp9  = formatCount9(count);
+
+            // 1. Chuông thông báo BuddyNext trên header (.bn-block-notification-bell)
+            var bnBells = document.querySelectorAll('.bn-block-notification-bell');
+            bnBells.forEach(function(bell) {
+                var link  = bell.querySelector('.bn-notification-bell-link');
+                var badge = bell.querySelector('.bn-notification-badge');
+                if (count > 0) {
+                    if (badge) {
+                        badge.textContent   = disp99;
+                        badge.hidden        = false;
+                        badge.style.display = '';
+                    } else if (link) {
+                        var span = document.createElement('span');
+                        span.className = 'bn-badge bn-notification-badge';
+                        span.setAttribute('data-tone', 'danger');
+                        span.setAttribute('aria-hidden', 'true');
+                        span.textContent = disp99;
+                        link.appendChild(span);
                     }
+                } else if (badge) {
+                    badge.textContent   = '';
+                    badge.hidden        = true;
+                    badge.style.display = 'none';
                 }
+            });
 
-                // Cập nhật các badge của BuddyNext nếu có
-                var $bnBadges = $('.bn-notification-badge, .bn-badge');
-                if ($bnBadges.length) {
-                    if (count > 0) {
-                        $bnBadges.text(countDisplay).prop('hidden', false).show();
+            // 2. Chuông thông báo BuddyX cổ điển (.user-notifications a.bp-icon-wrap)
+            var bpBellLinks = document.querySelectorAll('.user-notifications a.bp-icon-wrap');
+            bpBellLinks.forEach(function(a) {
+                var sup = a.querySelector('sup.count');
+                if (count > 0) {
+                    if (sup) {
+                        sup.textContent   = disp9;
+                        sup.style.display = '';
                     } else {
-                        $bnBadges.prop('hidden', true).hide();
+                        var newSup = document.createElement('sup');
+                        newSup.className   = 'count';
+                        newSup.textContent = disp9;
+                        a.appendChild(newSup);
                     }
+                } else if (sup) {
+                    sup.remove();
+                }
+            });
+
+            // 3. Badge trên thanh điều hướng di động / rail (KHÔNG đụng vào .bn-badge nhãn loại thông báo trong từng dòng)
+            var navBadges = document.querySelectorAll('.bn-mobile-nav [href*="notifications"] .bn-badge, .bn-rail [href*="notifications"] .bn-badge');
+            navBadges.forEach(function(b) {
+                if (count > 0) {
+                    b.textContent   = disp99;
+                    b.hidden        = false;
+                    b.style.display = '';
+                } else {
+                    b.textContent   = '';
+                    b.hidden        = true;
+                    b.style.display = 'none';
+                }
+            });
+        }
+
+        function updateNotificationsPageCounters(count) {
+            count = Math.max(0, parseInt(count, 10) || 0);
+            var disp99 = formatCount99(count);
+
+            // Badge cạnh tiêu đề h1 "Notifications"
+            var heroBadge = document.querySelector('.bn-section-head__title .bn-badge');
+            if (heroBadge) {
+                if (count > 0) {
+                    var wasNewFmt = /new/i.test(heroBadge.textContent || '');
+                    heroBadge.textContent   = wasNewFmt ? (disp99 + ' new') : disp99;
+                    heroBadge.hidden        = false;
+                    heroBadge.style.display = '';
+                } else {
+                    heroBadge.textContent   = '';
+                    heroBadge.hidden        = true;
+                    heroBadge.style.display = 'none';
                 }
             }
+
+            // Nút "Mark all read"
+            var markAllBtn = document.querySelector('.bn-section-head__actions [data-wp-on--click*="markAllRead"]');
+            if (markAllBtn && count <= 0) {
+                markAllBtn.style.display = 'none';
+            }
+
+            // Tab All & Unread trên thanh filter
+            var tabCounts = document.querySelectorAll('.bn-notif-tabs .bn-tab[data-filter="all"] .bn-tab__count, .bn-notif-tabs .bn-tab[data-filter="unread"] .bn-tab__count');
+            tabCounts.forEach(function(tc) {
+                if (count > 0) {
+                    tc.textContent   = disp99;
+                    tc.hidden        = false;
+                    tc.style.display = '';
+                } else {
+                    tc.textContent   = '';
+                    tc.hidden        = true;
+                    tc.style.display = 'none';
+                }
+            });
+
+            // Sidebar Quick Filters -> Unread only
+            var qfUnreadBadges = document.querySelectorAll('.bn-notif-sidecard__row[href*="filter=unread"] .bn-badge');
+            qfUnreadBadges.forEach(function(qb) {
+                if (count > 0) {
+                    qb.textContent   = disp99;
+                    qb.hidden        = false;
+                    qb.style.display = '';
+                } else {
+                    qb.textContent   = '';
+                    qb.hidden        = true;
+                    qb.style.display = 'none';
+                }
+            });
+
+            // Bộ đếm "N UNREAD" của từng nhóm thời gian (TODAY / YESTERDAY / OLDER)
+            var groups = document.querySelectorAll('.bn-notif-group');
+            groups.forEach(function(grp) {
+                var meta = grp.querySelector('.bn-notif-group__meta');
+                if (!meta) return;
+                var rem = grp.querySelectorAll('.bn-notif-row.bn-notif-row--unread').length;
+                if (rem > 0) {
+                    meta.textContent   = rem + ' unread';
+                    meta.style.display = '';
+                } else {
+                    meta.textContent   = '';
+                    meta.style.display = 'none';
+                }
+            });
+        }
+
+        function applyOptimisticUnreadCount(newCount) {
+            newCount = Math.max(0, parseInt(newCount, 10) || 0);
+            currentUnreadCount = newCount;
+            lastCount          = newCount;
+            updateNotificationBadges(newCount);
+            updateNotificationsPageCounters(newCount);
+        }
+
+        function markRowVisuallyRead(row) {
+            if (!row || !row.classList.contains('bn-notif-row--unread')) {
+                return false;
+            }
+            row.classList.remove('bn-notif-row--unread');
+            var pulse = row.querySelector('.bn-notif-row__pulse');
+            if (pulse) {
+                pulse.hidden        = true;
+                pulse.style.display = 'none';
+            }
+            var actions = row.querySelector('.bn-notif-row__actions');
+            if (actions && !row.querySelector('[data-wp-on--click*="SpaceInvite"]')) {
+                actions.remove();
+            }
+            return true;
+        }
+
+        function sendMarkReadRequest(payload) {
+            notifStateVersion++;
+            var reqVer = notifStateVersion;
+            var fd = new FormData();
+            fd.append('action', 'pt_mark_notification_read');
+            fd.append('nonce', nonce);
+            if (payload.notif_id) fd.append('notif_id', String(payload.notif_id));
+            if (payload.source) fd.append('source', String(payload.source));
+            if (payload.mark_all) fd.append('mark_all', '1');
+
+            return fetch(ajaxUrl, {
+                method: 'POST',
+                body: fd,
+                credentials: 'same-origin',
+                keepalive: true,
+                cache: 'no-store'
+            })
+            .then(function(r) { return r.json(); })
+            .then(function(res) {
+                if (reqVer === notifStateVersion && res && res.success && res.data && typeof res.data.unread_count !== 'undefined') {
+                    var srvCount = Math.max(0, parseInt(res.data.unread_count, 10) || 0);
+                    currentUnreadCount = srvCount;
+                    lastCount          = srvCount;
+                    updateNotificationBadges(srvCount);
+                    updateNotificationsPageCounters(srvCount);
+                }
+                return res;
+            })
+            .catch(function() { return null; });
+        }
+
+        function navigateAfterShortWait(promise, url) {
+            var navigated = false;
+            var go = function() {
+                if (navigated) return;
+                navigated = true;
+                window.location.assign(url);
+            };
+            var timer = setTimeout(go, 220);
+            Promise.resolve(promise).finally(function() {
+                clearTimeout(timer);
+                go();
+            });
         }
 
         function showRealtimeToast(item) {
@@ -4492,9 +4940,18 @@ add_action('wp_footer', function () {
             }
             var text = (item && item.text) ? item.text : 'You have a new message!';
             var targetLink = (item && item.link) ? item.link : myMessagesUrl;
-            toast.innerHTML = '<span style="font-size:22px;line-height:1;">🔔</span><div style="flex:1;"><strong style="display:block;font-size:13px;color:#38bdf8;margin-bottom:2px;">New notification</strong><div style="font-size:13px;line-height:1.4;color:#f8fafc;">' + text + '</div></div>';
+            var itemId = (item && item.id) ? item.id : 0;
+            toast.innerHTML = '<span style="font-size:22px;line-height:1;">🔔</span><div style="flex:1;"><strong style="display:block;font-size:13px;color:#38bdf8;margin-bottom:2px;">New notification</strong><div style="font-size:13px;line-height:1.4;color:#f8fafc;"></div></div>';
+            var msgDiv = toast.querySelector('div > div');
+            if (msgDiv) msgDiv.textContent = text;
             toast.onclick = function() {
-                window.location.assign(targetLink);
+                if (itemId > 0) {
+                    applyOptimisticUnreadCount(Math.max(0, currentUnreadCount - 1));
+                    var p = sendMarkReadRequest({ notif_id: itemId, source: 'bn' });
+                    navigateAfterShortWait(p, targetLink);
+                } else {
+                    window.location.assign(targetLink);
+                }
             };
             toast.style.opacity = '1';
             toast.style.transform = 'translateY(0)';
@@ -4506,38 +4963,45 @@ add_action('wp_footer', function () {
         }
 
         function pollRealtimeNotifications() {
-            if (isPolling) return;
+            if (isPolling || document.hidden) return;
             isPolling = true;
+            var reqVer = notifStateVersion;
 
             var xhr = new XMLHttpRequest();
             xhr.open('POST', ajaxUrl, true);
             xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded; charset=UTF-8');
             xhr.onload = function() {
                 isPolling = false;
+                if (reqVer !== notifStateVersion) {
+                    return;
+                }
                 if (xhr.status >= 200 && xhr.status < 400) {
                     try {
                         var res = JSON.parse(xhr.responseText);
                         if (res && res.success && res.data) {
                             var data = res.data;
-                            var unread = parseInt(data.unread_count, 10) || 0;
+                            var unread = Math.max(0, parseInt(data.unread_count, 10) || 0);
 
                             // Báo toast realtime khi có thông báo mới xuất hiện
                             if (lastCount !== -1 && unread > lastCount) {
                                 var latest = (data.latest_items && data.latest_items.length) ? data.latest_items[0] : null;
                                 showRealtimeToast(latest);
                             }
-                            lastCount = unread;
-                            updateNotificationBadges(unread, data.count_display);
+                            currentUnreadCount = unread;
+                            lastCount          = unread;
+                            updateNotificationBadges(unread);
 
-                            // Cập nhật dropdown BuddyX (#bp-notify)
-                            if (data.dropdown_html && window.jQuery) {
+                            // Cập nhật dropdown BuddyX (#bp-notify) nếu có
+                            if (window.jQuery) {
                                 var $inner = window.jQuery('#bp-notify .bp-dropdown-inner');
-                                if ($inner.length) {
-                                    $inner.html(data.dropdown_html);
-                                } else {
-                                    var $alert = window.jQuery('#bp-notify .alert-message');
-                                    if ($alert.length) {
-                                        $alert.replaceWith('<div class="bp-dropdown-inner">' + data.dropdown_html + '</div>');
+                                if (data.dropdown_html) {
+                                    if ($inner.length) {
+                                        $inner.html(data.dropdown_html);
+                                    } else {
+                                        var $alert = window.jQuery('#bp-notify .alert-message');
+                                        if ($alert.length) {
+                                            $alert.replaceWith('<div class="bp-dropdown-inner">' + data.dropdown_html + '</div>');
+                                        }
                                     }
                                 }
                             }
@@ -4546,74 +5010,125 @@ add_action('wp_footer', function () {
                 }
             };
             xhr.onerror = function() { isPolling = false; };
-            xhr.send('action=pt_get_realtime_notifications&nonce=' + encodeURIComponent(nonce));
+            xhr.send('action=pt_get_realtime_notifications&nonce=' + encodeURIComponent(nonce) + '&_t=' + Date.now());
         }
 
-        // Bắt đầu polling realtime mỗi 5 giây
-        setTimeout(pollRealtimeNotifications, 1000);
-        setInterval(pollRealtimeNotifications, 5000);
+        // Đồng bộ ngay lần đầu và polling mỗi 3 giây
+        updateNotificationBadges(currentUnreadCount);
+        setTimeout(pollRealtimeNotifications, 1500);
+        setInterval(pollRealtimeNotifications, 3000);
+        document.addEventListener('visibilitychange', function() {
+            if (!document.hidden) {
+                pollRealtimeNotifications();
+            }
+        });
 
-        // Click Handler: Đảm bảo click vào bất kỳ notification nào cũng dẫn chuẩn về Message tab
+        // Click Handler (capture phase): giảm số trên chuông NGAY LẬP TỨC (0ms) khi đọc thông báo
         document.addEventListener('click', function(e) {
-            // 1. Click vào dropdown item của BuddyX (#bp-notify)
+            // 1. Nút "Mark all read" trên trang Notifications
+            var markAllBtn = e.target.closest('[data-wp-on--click*="markAllRead"]');
+            if (markAllBtn) {
+                document.querySelectorAll('.bn-notif-row.bn-notif-row--unread').forEach(function(r) {
+                    markRowVisuallyRead(r);
+                });
+                applyOptimisticUnreadCount(0);
+                sendMarkReadRequest({ mark_all: '1' });
+                return;
+            }
+
+            // 2. Click vào dropdown item của BuddyX (#bp-notify)
             var bpItem = e.target.closest('#bp-notify .dropdown-item, .user-notifications .dropdown-item');
             if (bpItem) {
                 var aTag = bpItem.querySelector('a[href]');
                 var targetHref = aTag ? aTag.getAttribute('href') : myMessagesUrl;
+                var bpNotifId  = bpItem.getAttribute('data-notif-id') || '';
+                var bpSource   = bpItem.getAttribute('data-notif-source') || 'bn';
                 if (targetHref) {
                     e.preventDefault();
-                    window.location.assign(targetHref);
+                    e.stopPropagation();
+                    bpItem.remove();
+                    applyOptimisticUnreadCount(Math.max(0, currentUnreadCount - 1));
+                    if (bpNotifId) {
+                        var pBp = sendMarkReadRequest({ notif_id: bpNotifId, source: bpSource });
+                        navigateAfterShortWait(pBp, targetHref);
+                    } else {
+                        window.location.assign(targetHref);
+                    }
                     return;
                 }
             }
 
-            // 2. Click vào notification row của BuddyNext (.bn-notif-row)
+            // 3. Click bên trong 1 dòng thông báo BuddyNext (.bn-notif-row)
             var row = e.target.closest('.bn-notif-row');
             if (!row) return;
 
-            // Bỏ qua nếu click nút Dismiss (x) hoặc action riêng biệt
-            if (e.target.closest('.bn-notif-row__dismiss, [data-wp-on--click*="dismiss"], [data-wp-on--click*="markReadOnly"], .bn-notif-row__actions')) {
+            var notifId = row.getAttribute('data-notif-id') || (row.dataset ? row.dataset.notifId : '');
+
+            // 3a. Nút "Mark as read" (chỉ đánh dấu đã đọc, ở lại trang)
+            var markOnlyBtn = e.target.closest('[data-wp-on--click*="markReadOnly"]');
+            if (markOnlyBtn) {
+                e.preventDefault();
+                e.stopPropagation();
+                e.stopImmediatePropagation();
+                var mId = markOnlyBtn.getAttribute('data-notif-id') || notifId;
+                if (markRowVisuallyRead(row)) {
+                    applyOptimisticUnreadCount(Math.max(0, currentUnreadCount - 1));
+                }
+                if (mId) {
+                    sendMarkReadRequest({ notif_id: mId, source: 'bn' });
+                }
                 return;
             }
 
-            var link = row.getAttribute('data-notif-link') || (row.dataset ? row.dataset.notifLink : null);
+            // 3b. Nút Dismiss (x): nếu dòng đang chưa đọc thì giảm ngay số trên chuông, để BuddyNext xử lý xóa dòng
+            var dismissBtn = e.target.closest('.bn-notif-row__dismiss, [data-wp-on--click*="dismiss"]');
+            if (dismissBtn) {
+                if (row.classList.contains('bn-notif-row--unread')) {
+                    notifStateVersion++;
+                    setTimeout(function() {
+                        applyOptimisticUnreadCount(Math.max(0, currentUnreadCount - 1));
+                    }, 0);
+                }
+                return;
+            }
+
+            // 3c. Bỏ qua nút Accept / Decline lời mời nhóm riêng biệt
+            if (e.target.closest('[data-wp-on--click*="SpaceInvite"]')) {
+                return;
+            }
+
+            // 3d. Click vào nút "Open" HOẶC click trực tiếp vào dòng thông báo (.bn-notif-row)
+            var openBtn = e.target.closest('[data-wp-on--click*="openAndMark"], .bn-notif-row__actions a[href]');
+            var link    = (openBtn && openBtn.getAttribute('href'))
+                || row.getAttribute('data-notif-link')
+                || (row.dataset ? row.dataset.notifLink : '');
+
             if (!link) {
-                var openBtn = row.querySelector('a.bn-btn[href], a[href*="messages"]');
-                if (openBtn) {
-                    link = openBtn.getAttribute('href');
+                var fallbackAnchor = row.querySelector('a.bn-btn[href], a[href*="messages"]');
+                if (fallbackAnchor) {
+                    link = fallbackAnchor.getAttribute('href');
                 }
             }
             if (!link) {
                 link = myMessagesUrl;
             }
 
-            if (link) {
-                e.preventDefault();
-                e.stopPropagation();
-                e.stopImmediatePropagation();
+            e.preventDefault();
+            e.stopPropagation();
+            e.stopImmediatePropagation();
 
-                var notifId = row.dataset ? row.dataset.notifId : null;
-                if (notifId && row.classList.contains('bn-notif-row--unread')) {
-                    row.classList.remove('bn-notif-row--unread');
-                    var pulse = row.querySelector('.bn-notif-row__pulse');
-                    if (pulse) pulse.hidden = true;
+            var wasUnread = markRowVisuallyRead(row);
+            if (wasUnread) {
+                // Giảm ngay lập tức (0ms) số trên cái chuông và bộ đếm trên trang
+                applyOptimisticUnreadCount(Math.max(0, currentUnreadCount - 1));
+            }
 
-                    try {
-                        if (window.wp && window.wp.apiFetch) {
-                            window.wp.apiFetch({
-                                path: '/buddynext/v1/notifications/' + notifId + '/read',
-                                method: 'POST'
-                            }).catch(function() {});
-                        } else {
-                            var bNonce = (window.buddynext && window.buddynext.nonce) ? window.buddynext.nonce : '';
-                            fetch('/wp-json/buddynext/v1/notifications/' + notifId + '/read', {
-                                method: 'POST',
-                                headers: { 'X-WP-Nonce': bNonce }
-                            }).catch(function() {});
-                        }
-                    } catch (err) {}
+            if (wasUnread && notifId) {
+                var pRead = sendMarkReadRequest({ notif_id: notifId, source: 'bn' });
+                if (link) {
+                    navigateAfterShortWait(pRead, link);
                 }
-
+            } else if (link) {
                 window.location.assign(link);
             }
         }, true);
