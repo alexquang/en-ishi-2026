@@ -576,7 +576,7 @@ function pt_ai_search()
      * 3. GEMINI API KEY
      * =====================================================
      */
-    $primary_key = base64_decode('QVEuQWI4Uk42Sm1hV0tCWWJoTk1rcmVvcVlUc2dCTGthSlZILXNHRDV6RkRvbFBnRlpSMkE=');
+    $primary_key = base64_decode('QVEuQWI4Uk42TDRtWF9pNmRsM2xyemJqQ21uVTBsek1xV0NlangtMEdyR2s5NndsOUQ5ZWc=');
     $api_key = $primary_key;
 
     if (defined('GEMINI_API_KEY') && GEMINI_API_KEY) {
@@ -608,7 +608,8 @@ function pt_ai_search()
     $system_instruction = <<<PROMPT
 You are a fast, accurate AI search assistant.
 Search and understand the user's entire input. The user may ask about anything: places, businesses, restaurants, cafes, hotels, hospitals, schools, companies, people, products, services, prices, news, events, travel, geography, technology, or general knowledge.
-Answer the user's actual query directly, accurately, and concisely.
+Use Google Search grounding when current, local, or factual web information is needed.
+Answer the user's actual query directly, accurately, and concisely. Do not invent facts or addresses.
 {$lang_hint}
 Return clean HTML only using only: <p>, <strong>, <ul>, <li>, <br>.
 Do not use Markdown, code fences, <html>, <head>, or <body>.
