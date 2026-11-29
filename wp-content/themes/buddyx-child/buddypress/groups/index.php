@@ -755,13 +755,6 @@ bp_nouveau_before_groups_directory_content();
                 ? trailingslashit(bp_get_groups_directory_permalink()) . 'create/'
                 : home_url('/groups/create/');
             ?>
-            <a href="<?php echo esc_url($create_group_url); ?>"
-               id="ptCreateGroupGuestBtn"
-               class="pt-create-group-btn"
-               <?php if (! is_user_logged_in()) : ?>data-requires-login="1"<?php endif; ?>>
-                <i class="fa-solid fa-plus"></i>
-                <span><?php esc_html_e('Create Group', 'buddyx-child'); ?></span>
-            </a>
         </div>
 
         <div class="screen-content">
