@@ -432,6 +432,12 @@ body.membership-account-page .site-sub-header {
   border-radius: 0px !important;
 }
 
+/* Ẩn tính năng Search trên thanh menu header */
+.site-header .menu-icons-wrapper .search,
+.site-header .top-menu-search-container {
+  display: none !important;
+}
+
 /* Profile Paid Memberships Pro Deposit Summary */
 .pt-profile-pmpro-summary {
   display: flex;
