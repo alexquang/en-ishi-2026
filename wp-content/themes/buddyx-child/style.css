@@ -445,6 +445,8 @@ body.membership-account-page .site-sub-header {
     margin: 0 4px !important;
     display: inline-flex;
     align-items: center;
+    position: relative;
+    box-shadow: none !important;
   }
 
   .site-header .main-navigation ul#primary-menu > li > a {
@@ -455,6 +457,29 @@ body.membership-account-page .site-sub-header {
     padding: 22px 14px !important;
     white-space: nowrap;
     transition: color 0.2s ease;
+    box-shadow: none !important;
+  }
+
+  /* Active underline (gạch đỏ dưới chân đúng mục menu đang chọn / vừa click) */
+  .site-header .main-navigation ul#primary-menu > li.pt-menu-active,
+  .site-header .main-navigation ul#primary-menu:not(.pt-nav-managed) > li.current-menu-item,
+  .site-header .main-navigation ul#primary-menu:not(.pt-nav-managed) > li.current_page_item,
+  .site-header .main-navigation ul#primary-menu:not(.pt-nav-managed) > li.current-menu-parent,
+  .site-header .main-navigation ul#primary-menu:not(.pt-nav-managed) > li.current-menu-ancestor {
+    box-shadow: inset 0 -2.5px 0 0 var(--bx-color-menu-active, var(--bx-color-accent, #ef5455)) !important;
+  }
+
+  .site-header .main-navigation ul#primary-menu > li.pt-menu-active > a,
+  .site-header .main-navigation ul#primary-menu:not(.pt-nav-managed) > li.current-menu-item > a,
+  .site-header .main-navigation ul#primary-menu:not(.pt-nav-managed) > li.current_page_item > a,
+  .site-header .main-navigation ul#primary-menu:not(.pt-nav-managed) > li.current-menu-parent > a,
+  .site-header .main-navigation ul#primary-menu:not(.pt-nav-managed) > li.current-menu-ancestor > a {
+    color: var(--bx-color-menu-fg, #0f172a);
+    box-shadow: none !important;
+  }
+
+  .site-header .main-navigation ul#primary-menu ul.sub-menu li > a {
+    box-shadow: none !important;
   }
 
   .site-header .main-navigation.nav--toggle-sub ul#primary-menu > li.menu-item-has-children,

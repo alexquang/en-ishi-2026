@@ -5177,6 +5177,344 @@ add_filter('buddynext_client_nav_deny', function ($deny) {
     return $deny;
 });
 
+/**
+ * Normalize URL path for primary menu active matching.
+ */
+function pt_normalize_menu_path($path)
+{
+    $p = '/' . trim((string) $path, '/');
+    return $p === '//' ? '/' : $p;
+}
+
+/**
+ * Server-side active underline detection for Top Header Menu (#primary-menu).
+ * Matches exact URLs, query-filtered custom links, sub-routes (/activity/explore/, /groups/*),
+ * and Community hub routes (/spaces/, /members/, /messages/, /notifications/) without false duplicates.
+ */
+add_filter('wp_nav_menu_objects', function ($sorted_menu_items, $args) {
+    $menu_id  = isset($args->menu_id) ? (string) $args->menu_id : '';
+    $location = isset($args->theme_location) ? (string) $args->theme_location : '';
+    if ($menu_id !== 'primary-menu' && $location !== 'primary') {
+        return $sorted_menu_items;
+    }
+    if (empty($sorted_menu_items) || !is_array($sorted_menu_items)) {
+        return $sorted_menu_items;
+    }
+
+    $req_uri   = isset($_SERVER['REQUEST_URI']) ? (string) wp_unslash($_SERVER['REQUEST_URI']) : '/';
+    $req_parts = wp_parse_url($req_uri);
+    $req_path  = pt_normalize_menu_path($req_parts['path'] ?? '/');
+    $req_query = [];
+    if (!empty($req_parts['query'])) {
+        parse_str($req_parts['query'], $req_query);
+        unset($req_query['cursor']);
+    }
+
+    $home_host   = strtolower((string) wp_parse_url(home_url('/'), PHP_URL_HOST));
+    $items_by_id = [];
+    foreach ($sorted_menu_items as $item) {
+        $items_by_id[(int) $item->ID] = $item;
+    }
+
+    $get_root_id = function ($item_id) use (&$items_by_id) {
+        $curr  = (int) $item_id;
+        $guard = 0;
+        while ($curr > 0 && isset($items_by_id[$curr]) && (int) $items_by_id[$curr]->menu_item_parent > 0 && $guard < 10) {
+            $parent_id = (int) $items_by_id[$curr]->menu_item_parent;
+            if (!isset($items_by_id[$parent_id])) {
+                break;
+            }
+            $curr = $parent_id;
+            $guard++;
+        }
+        return $curr;
+    };
+
+    // Check if any menu item uses query params on current path (e.g. /?cat=...)
+    $has_query_match = false;
+    $best_score      = 0;
+    $best_root_id    = 0;
+    $community_root  = 0;
+
+    foreach ($sorted_menu_items as $item) {
+        $raw_url = trim((string) ($item->url ?? ''));
+        $title   = strtolower(trim(wp_strip_all_tags((string) ($item->title ?? ''))));
+        $root_id = $get_root_id((int) $item->ID);
+
+        if ($community_root === 0 && ((int) $item->menu_item_parent === 0) && ($title === 'community' || strpos($raw_url, '/activity') !== false)) {
+            $community_root = $root_id;
+        }
+
+        if ($raw_url === '' || $raw_url === '#' || strpos($raw_url, 'javascript:') === 0) {
+            continue;
+        }
+
+        $parts = wp_parse_url($raw_url);
+        if (!empty($parts['host']) && $home_host !== '' && strtolower((string) $parts['host']) !== $home_host) {
+            continue;
+        }
+        // Pure hash link on generic "#" should not match on SSR load
+        if (empty($parts['path']) && empty($parts['query']) && !empty($parts['fragment'])) {
+            continue;
+        }
+
+        $item_path  = pt_normalize_menu_path($parts['path'] ?? '/');
+        $item_query = [];
+        if (!empty($parts['query'])) {
+            parse_str($parts['query'], $item_query);
+        }
+
+        $score = 0;
+        if (!empty($item_query)) {
+            if ($item_path === $req_path) {
+                $all_matched = true;
+                foreach ($item_query as $qk => $qv) {
+                    if (!isset($req_query[$qk]) || (string) $req_query[$qk] !== (string) $qv) {
+                        $all_matched = false;
+                        break;
+                    }
+                }
+                if ($all_matched) {
+                    $has_query_match = true;
+                    $score           = 1000 + strlen($item_path) + count($item_query) * 20;
+                }
+            }
+        } else {
+            if ($item_path === $req_path) {
+                if ($item_path === '/') {
+                    $score = empty($req_query) ? 400 : 0;
+                } else {
+                    $score = 800 + strlen($item_path);
+                }
+            } elseif ($item_path !== '/' && strpos($req_path . '/', $item_path . '/') === 0) {
+                $score = 600 + strlen($item_path);
+            }
+        }
+
+        if ($score > $best_score) {
+            $best_score   = $score;
+            $best_root_id = $root_id;
+        }
+    }
+
+    // Fallback: BuddyNext Community surfaces (/activity/*, /spaces/*, /members/*, /messages/*, /notifications/*, /p/*)
+    if ($best_score === 0 && $community_root > 0) {
+        $community_prefixes = ['/activity', '/spaces', '/members', '/messages', '/notifications', '/p'];
+        foreach ($community_prefixes as $prefix) {
+            if ($req_path === $prefix || strpos($req_path . '/', $prefix . '/') === 0) {
+                $best_root_id = $community_root;
+                $best_score   = 500;
+                break;
+            }
+        }
+    }
+
+    $wp_active_classes = [
+        'current-menu-item',
+        'current_page_item',
+        'current-menu-parent',
+        'current_page_parent',
+        'current-menu-ancestor',
+        'current_page_ancestor',
+    ];
+
+    foreach ($sorted_menu_items as $item) {
+        if ((int) $item->menu_item_parent !== 0) {
+            continue;
+        }
+        $classes = is_array($item->classes) ? $item->classes : [];
+        if ($best_root_id > 0) {
+            if ((int) $item->ID === $best_root_id) {
+                if (!in_array('pt-menu-active', $classes, true)) {
+                    $classes[] = 'pt-menu-active';
+                }
+            } else {
+                $classes = array_values(array_diff($classes, array_merge($wp_active_classes, ['pt-menu-active'])));
+            }
+        } elseif ($req_path === '/' && !$has_query_match) {
+            // Avoid false underlines on custom links pointing to "/#..." on the home map page
+            $raw_url = trim((string) ($item->url ?? ''));
+            if ($raw_url === '#' || strpos($raw_url, '#') !== false || strpos($raw_url, '?') !== false) {
+                $classes = array_values(array_diff($classes, array_merge($wp_active_classes, ['pt-menu-active'])));
+            }
+        }
+        $item->classes = $classes;
+    }
+
+    return $sorted_menu_items;
+}, 999, 2);
+
+/**
+ * Client-side immediate underline on click + SPA route sync for #primary-menu.
+ */
+add_action('wp_footer', function () {
+    ?>
+    <script id="pt-primary-menu-underline-sync">
+    (function () {
+        var ACTIVE_CLASSES = [
+            'pt-menu-active',
+            'current-menu-item',
+            'current_page_item',
+            'current-menu-parent',
+            'current_page_parent',
+            'current-menu-ancestor',
+            'current_page_ancestor'
+        ];
+
+        function normPath(p) {
+            var clean = '/' + String(p || '/').replace(/^\/+|\/+$/g, '');
+            return clean === '//' ? '/' : clean;
+        }
+
+        function setExclusiveActiveRoot(menuUl, activeLi) {
+            if (!menuUl) return;
+            menuUl.classList.add('pt-nav-managed');
+            Array.prototype.forEach.call(menuUl.children, function (li) {
+                if (!li || li.tagName !== 'LI') return;
+                ACTIVE_CLASSES.forEach(function (cls) {
+                    li.classList.remove(cls);
+                });
+                if (activeLi && li === activeLi) {
+                    li.classList.add('pt-menu-active');
+                }
+            });
+        }
+
+        function syncMenuForUrl(menuUl) {
+            if (!menuUl) return;
+            var curPath = normPath(window.location.pathname);
+            var curParams = new URLSearchParams(window.location.search || '');
+            curParams.delete('cursor');
+
+            var bestScore = 0;
+            var bestRootLi = null;
+            var communityRootLi = null;
+
+            Array.prototype.forEach.call(menuUl.children, function (topLi) {
+                if (!topLi || topLi.tagName !== 'LI') return;
+                var topAnchor = topLi.querySelector(':scope > a');
+                if (topAnchor) {
+                    var label = (topAnchor.getAttribute('data-pt-orig-text') || topAnchor.textContent || '').trim().toLowerCase();
+                    var rawHref = topAnchor.getAttribute('href') || '';
+                    if (!communityRootLi && (label === 'community' || rawHref.indexOf('/activity') !== -1)) {
+                        communityRootLi = topLi;
+                    }
+                }
+
+                var anchors = topLi.querySelectorAll('a[href]');
+                Array.prototype.forEach.call(anchors, function (a) {
+                    var raw = (a.getAttribute('href') || '').trim();
+                    if (!raw || raw === '#' || raw.indexOf('javascript:') === 0) return;
+
+                    var u;
+                    try {
+                        u = new URL(raw, window.location.origin);
+                    } catch (_) {
+                        return;
+                    }
+                    if (u.origin !== window.location.origin) return;
+                    if ((raw.charAt(0) === '#') || (u.pathname === window.location.pathname && raw.indexOf('#') === 0)) return;
+
+                    var itemPath = normPath(u.pathname);
+                    var itemParams = new URLSearchParams(u.search || '');
+                    var paramCount = 0;
+                    itemParams.forEach(function () { paramCount++; });
+
+                    var score = 0;
+                    if (paramCount > 0) {
+                        if (itemPath === curPath) {
+                            var ok = true;
+                            itemParams.forEach(function (val, key) {
+                                if (curParams.get(key) !== val) ok = false;
+                            });
+                            if (ok) {
+                                score = 1000 + itemPath.length + paramCount * 20;
+                            }
+                        }
+                    } else {
+                        if (itemPath === curPath) {
+                            if (itemPath === '/') {
+                                var curCount = 0;
+                                curParams.forEach(function () { curCount++; });
+                                score = curCount === 0 && !u.hash ? 400 : 0;
+                            } else {
+                                score = 800 + itemPath.length;
+                            }
+                        } else if (itemPath !== '/' && (curPath + '/').indexOf(itemPath + '/') === 0) {
+                            score = 600 + itemPath.length;
+                        }
+                    }
+
+                    if (score > bestScore) {
+                        bestScore = score;
+                        bestRootLi = topLi;
+                    }
+                });
+            });
+
+            if (bestScore === 0 && communityRootLi) {
+                var commPrefixes = ['/activity', '/spaces', '/members', '/messages', '/notifications', '/p'];
+                for (var i = 0; i < commPrefixes.length; i++) {
+                    var pref = commPrefixes[i];
+                    if (curPath === pref || (curPath + '/').indexOf(pref + '/') === 0) {
+                        bestRootLi = communityRootLi;
+                        bestScore = 500;
+                        break;
+                    }
+                }
+            }
+
+            setExclusiveActiveRoot(menuUl, bestRootLi);
+        }
+
+        var lastPathAndSearch = window.location.pathname + window.location.search;
+
+        function syncAllPrimaryMenus() {
+            lastPathAndSearch = window.location.pathname + window.location.search;
+            document.querySelectorAll('ul#primary-menu').forEach(syncMenuForUrl);
+        }
+
+        window.ptSyncPrimaryMenuActive = syncAllPrimaryMenus;
+
+        // Immediate underline when clicking any item in #primary-menu (top-level or submenu)
+        document.addEventListener('click', function (e) {
+            var link = e.target && e.target.closest ? e.target.closest('ul#primary-menu a') : null;
+            if (!link) return;
+            var menuUl = link.closest('ul#primary-menu');
+            if (!menuUl) return;
+
+            var topLi = link.closest('li');
+            while (topLi && topLi.parentElement !== menuUl) {
+                topLi = topLi.parentElement ? topLi.parentElement.closest('li') : null;
+            }
+            if (topLi) {
+                document.querySelectorAll('ul#primary-menu').forEach(function (ul) {
+                    var idx = Array.prototype.indexOf.call(menuUl.children, topLi);
+                    var target = ul === menuUl ? topLi : (idx >= 0 ? ul.children[idx] : null);
+                    if (target) {
+                        setExclusiveActiveRoot(ul, target);
+                    }
+                });
+            }
+        }, true);
+
+        syncAllPrimaryMenus();
+        document.addEventListener('buddynext:navigated', syncAllPrimaryMenus);
+        window.addEventListener('popstate', function () {
+            var curPathAndSearch = window.location.pathname + window.location.search;
+            if (curPathAndSearch !== lastPathAndSearch) {
+                syncAllPrimaryMenus();
+            }
+        });
+        window.addEventListener('pt:google_login_success', function () {
+            setTimeout(syncAllPrimaryMenus, 150);
+        });
+    })();
+    </script>
+    <?php
+}, 999);
+
+
 
 
 
