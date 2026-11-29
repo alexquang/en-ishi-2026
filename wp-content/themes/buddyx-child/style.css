@@ -845,6 +845,39 @@ body:not(.logged-in) .bn-md-card__actions .bn-btn[href*="wp-login"] {
   display: none !important;
 }
 
+/* Border radius 5px for all elements in Login Required dialog (Message feature & Map) */
+.gm-login-dialog-content,
+.gm-login-dialog-content .gm-login-dialog-close,
+.gm-login-dialog-content .gm-login-dialog-icon,
+.gm-login-dialog-content button,
+.gm-login-dialog-content a,
+.gm-login-dialog-content a.nsl-button,
+.gm-login-dialog-content .nsl-button,
+.gm-login-dialog-content .gm-login-btn,
+.gm-login-dialog-content .gm-login-cancel-btn,
+.gm-login-dialog-content [class*="nsl-button"],
+#gmLoginDialogClose,
+#gmNextendGoogleLogin a,
+#gmNextendGoogleLogin .nsl-button {
+  border-radius: 5px !important;
+}
+
+/* Border radius 5px for all elements in Message Place Owner dialog */
+.gm-message-modal,
+.gm-message-modal *[class*="-btn"],
+.gm-message-modal button,
+.gm-message-modal input,
+.gm-message-modal textarea,
+.gm-message-modal .gm-message-place-icon,
+.gm-message-modal .gm-message-status,
+.gm-message-modal .gm-open-bp-messages-link,
+.gm-message-modal .gm-message-history-list,
+.gm-message-modal .gm-message-bubble,
+#gmMessageClose {
+  border-radius: 5px !important;
+}
+
+
 
 
 

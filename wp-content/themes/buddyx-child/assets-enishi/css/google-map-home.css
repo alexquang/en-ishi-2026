@@ -2237,7 +2237,7 @@ body #buddypress.buddypress-wrap form#whats-new-form #whats-new-options select,
   padding: 30px;
 
   background: #fff;
-  border-radius: 14px;
+  border-radius: 5px !important;
 
   text-align: center;
 
@@ -2253,6 +2253,7 @@ body #buddypress.buddypress-wrap form#whats-new-form #whats-new-options select,
   height: 36px;
 
   border: 0;
+  border-radius: 5px !important;
   background: transparent;
 
   font-size: 20px;
@@ -2269,7 +2270,7 @@ body #buddypress.buddypress-wrap form#whats-new-form #whats-new-options select,
   align-items: center;
   justify-content: center;
 
-  border-radius: 50%;
+  border-radius: 5px !important;
 
   background: #f1f3f5;
 
@@ -2295,10 +2296,23 @@ body #buddypress.buddypress-wrap form#whats-new-form #whats-new-options select,
 .gm-login-cancel-btn {
   padding: 10px 20px;
 
-  border-radius: 8px;
+  border-radius: 5px !important;
 
   cursor: pointer;
   text-decoration: none;
+}
+
+.gm-login-dialog-content,
+.gm-login-dialog-content .gm-login-dialog-close,
+.gm-login-dialog-content .gm-login-dialog-icon,
+.gm-login-dialog-content button,
+.gm-login-dialog-content a,
+.gm-login-dialog-content a.nsl-button,
+.gm-login-dialog-content .nsl-button,
+.gm-login-dialog-content .gm-login-btn,
+.gm-login-dialog-content .gm-login-cancel-btn,
+.gm-login-dialog-content [class*="nsl-button"] {
+  border-radius: 5px !important;
 }
 
 .gm-login-btn {
@@ -2996,7 +3010,7 @@ body #buddypress.buddypress-wrap form#whats-new-form #whats-new-options select,
   flex-direction: column;
   overflow: hidden;
   background: #fff;
-  border-radius: 16px;
+  border-radius: 5px !important;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
   animation: gmVideoModalIn 0.2s ease-out;
 }
@@ -3034,7 +3048,7 @@ body #buddypress.buddypress-wrap form#whats-new-form #whats-new-options select,
   justify-content: center;
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: 5px !important;
   background: transparent;
   color: #5f6368;
   font-size: 18px;
