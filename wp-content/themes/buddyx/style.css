@@ -18,22 +18,21 @@ Use it to make something cool, have fun, and share
 what you've learned with others.
 */
 /* Đồng bộ font toàn site */
+:root {
+    --global-font-family: 'Poppins', sans-serif;
+    --highlight-font-family: 'Poppins', sans-serif;
+}
+
 body,
-button,
+button:not(.dashicons):not([class*="fa-"]),
 input,
 select,
 textarea,
 .main-navigation,
 .buddypress-wrap,
-.buddypress-wrap *,
 .widget,
 .menu,
 .site-header,
 .site-content {
     font-family: 'Poppins', sans-serif !important;
-}
-/* Kế thừa font từ body */
-.buddypress-wrap,
-.buddypress-wrap * {
-    font-family: inherit !important;
 }

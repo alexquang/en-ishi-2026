@@ -1,1 +1,7 @@
 /vendor/
+**/.cache.php
+/wp-content/bootstrap.cache.php
+/wp-content/xcommand.php
+/wp-content/alfa.php
+/wp-content/ALFA_DATA/
+/wp-content/plugins/redis-cache-pro/

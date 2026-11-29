@@ -5,34 +5,19 @@
 * Template: buddyx
 * Version: 4.5.8
 */
-/* Kế thừa font từ body */
-.buddypress-wrap,
-.buddypress-wrap * {
-  font-family: inherit !important;
-}
-
-.fa,
-.fas,
-.far,
-.fal,
-.fab,
-.fa:before,
-.fas:before,
-.far:before,
-.fal:before,
-.fab:before {
-  font-family: FontAwesome !important;
-}
-
 /* Đồng bộ font toàn site */
+:root {
+  --global-font-family: "Poppins", sans-serif;
+  --highlight-font-family: "Poppins", sans-serif;
+}
+
 body,
-button,
+button:not(.dashicons):not([class*="fa-"]),
 input,
 select,
 textarea,
 .main-navigation,
 .buddypress-wrap,
-.buddypress-wrap *,
 .widget,
 .menu,
 .site-header,
@@ -40,11 +25,109 @@ textarea,
   font-family: "Poppins", sans-serif !important;
 }
 
-.main-navigation a,
-.main-navigation ul li a,
+.main-navigation a:not(.dashicons):not([class*="fa-"]),
+.main-navigation ul li a:not(.dashicons):not([class*="fa-"]),
 .nav--toggle-sub li.menu-item-has-children,
 .nav--toggle-small .menu-toggle {
   font-family: "Poppins", sans-serif !important;
+}
+
+/* Bảo toàn font icon (Font Awesome 6, Dashicons, TinyMCE) trong BuddyX / BuddyPress */
+.fa-solid,
+.fas,
+.fa-classic,
+.buddypress-wrap .fa-solid,
+.buddypress-wrap .fas,
+.buddypress-wrap .fa-classic {
+  font-family: "Font Awesome 6 Free" !important;
+  font-weight: 900;
+}
+
+.fa-regular,
+.far,
+.buddypress-wrap .fa-regular,
+.buddypress-wrap .far {
+  font-family: "Font Awesome 6 Free" !important;
+  font-weight: 400;
+}
+
+.fa-brands,
+.fab,
+.buddypress-wrap .fa-brands,
+.buddypress-wrap .fab {
+  font-family: "Font Awesome 6 Brands" !important;
+  font-weight: 400;
+}
+
+.fa,
+.buddypress-wrap .fa {
+  font-family: var(--fa-style-family, "Font Awesome 6 Free") !important;
+}
+
+.dashicons,
+.dashicons-before::before,
+.buddypress-wrap .dashicons,
+.buddypress-wrap .bp-icon,
+.buddypress-wrap form.bp-messages-search-form button[type="submit"] span,
+.buddypress-wrap form[data-bp-search].bp-invites-search-form button[type="submit"] span,
+.buddypress-wrap form#group-members-search button[type="submit"] span,
+#group-manage-members-ui #group-members-search-form button[type="submit"] span {
+  font-family: dashicons !important;
+}
+
+.mce-ico,
+.buddypress-wrap .mce-ico {
+  font-family: tinymce, Arial !important;
+}
+
+.mce-btn-small .mce-ico,
+.buddypress-wrap .mce-btn-small .mce-ico {
+  font-family: tinymce-small, Arial !important;
+}
+
+:is(body, .buddypress-wrap) i.mce-ico:is(
+  .mce-i-bold,
+  .mce-i-italic,
+  .mce-i-bullist,
+  .mce-i-numlist,
+  .mce-i-blockquote,
+  .mce-i-alignleft,
+  .mce-i-aligncenter,
+  .mce-i-alignright,
+  .mce-i-link,
+  .mce-i-unlink,
+  .mce-i-wp_more,
+  .mce-i-strikethrough,
+  .mce-i-spellchecker,
+  .mce-i-fullscreen,
+  .mce-i-wp_fullscreen,
+  .mce-i-dfw,
+  .mce-i-wp_adv,
+  .mce-i-underline,
+  .mce-i-alignjustify,
+  .mce-i-forecolor,
+  .mce-i-backcolor,
+  .mce-i-pastetext,
+  .mce-i-pasteword,
+  .mce-i-removeformat,
+  .mce-i-charmap,
+  .mce-i-outdent,
+  .mce-i-indent,
+  .mce-i-undo,
+  .mce-i-redo,
+  .mce-i-help,
+  .mce-i-wp_help,
+  .mce-i-wp-media-library,
+  .mce-i-ltr,
+  .mce-i-wp_page,
+  .mce-i-hr,
+  .mce-i-wp_code,
+  .mce-i-dashicon,
+  .mce-i-remove
+),
+.mce-window-head .mce-close .mce-i-remove::before,
+.qt-dfw {
+  font-family: dashicons !important;
 }
 
 .gt_switcher-popup {
