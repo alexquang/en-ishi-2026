@@ -833,6 +833,19 @@ body:not(.logged-in) .bn-pf-actions .bn-btn[href*="wp-login"] {
   border-radius: 5px !important;
 }
 
+/* Hide relationship metrics, Network tab and people panels for guests */
+body:not(.logged-in) .bn-pf-metricrow,
+body:not(.logged-in) .bn-nav-metrics,
+body:not(.logged-in) .bn-tab[data-tab="connections"],
+body:not(.logged-in) .bn-tab[data-tab="followers"],
+body:not(.logged-in) .bn-tab[data-tab="following"],
+body:not(.logged-in) .bn-subnav[data-wp-context*="connections"],
+body:not(.logged-in) .bn-profile-tab-panel.bn-pf-people-panel,
+body:not(.logged-in) .bn-md-card__actions .bn-btn[href*="wp-login"] {
+  display: none !important;
+}
+
+
 
 
 

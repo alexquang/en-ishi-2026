@@ -314,6 +314,7 @@ do_action( 'buddynext_part_profile_tab_panel_before', $args );
 			<?php endif; ?>
 
 			<!-- Followers tab content -->
+			<?php if ( $bn_pf_viewer > 0 ) : ?>
 			<div class="bn-profile-tab-panel bn-pf-people-panel" id="<?php echo esc_attr( buddynext_nav_panel_id( 'followers' ) ); ?>" data-tab-panel="followers" data-wp-context='<?php echo esc_attr( $bn_pf_panel_ctx( 'followers' ) ); ?>' data-wp-bind--hidden="!state.isActiveTab" <?php echo 'followers' === $bn_pf_active ? '' : 'hidden'; ?>>
 				<?php if ( ! empty( $bn_pending_follows ) ) : ?>
 					<section class="bn-follow-requests" aria-label="<?php esc_attr_e( 'Pending follow requests', 'buddynext' ); ?>">
@@ -496,6 +497,7 @@ do_action( 'buddynext_part_profile_tab_panel_before', $args );
 					</div>
 				<?php endif; ?>
 			</div>
+			<?php endif; ?>
 
 			<?php if ( $bn_pf_is_owner ) : ?>
 			<div class="bn-pf-tab-pane<?php echo 'messages' === $bn_pf_active ? ' is-active' : ''; ?>" data-tab-panel="messages" role="tabpanel" style="<?php echo 'messages' === $bn_pf_active ? '' : 'display:none;'; ?>"<?php echo 'messages' === $bn_pf_active ? '' : ' hidden'; ?>>

@@ -360,14 +360,7 @@ do_action( 'buddynext_part_member_card_before', $args );
 
 	<div class="bn-md-card__actions">
 		<?php if ( 0 === $bn_viewer_id ) : ?>
-			<a
-				class="bn-btn"
-				data-variant="primary"
-				data-size="sm"
-				href="<?php echo esc_url( wp_login_url( $bn_profile_url ) ); ?>"
-			>
-				<?php esc_html_e( 'View profile', 'buddynext' ); ?>
-			</a>
+			<?php // Guest: hide action button. ?>
 		<?php elseif ( $bn_viewer_id === $bn_member_id ) : ?>
 			<a
 				class="bn-btn"
