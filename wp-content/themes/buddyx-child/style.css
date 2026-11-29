@@ -903,6 +903,19 @@ body:not(.logged-in) .bn-md-card__actions .bn-btn[href*="wp-login"] {
     display: none !important;
     visibility: hidden !important;
   }
+
+  /* Pointer-based drag: no text selection / native touch scrolling while sorting */
+  .site-header .main-navigation ul#primary-menu > li {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  body.pt-menu-dragging,
+  body.pt-menu-dragging * {
+    cursor: grabbing !important;
+    -webkit-user-select: none !important;
+    user-select: none !important;
+  }
 }
 
 

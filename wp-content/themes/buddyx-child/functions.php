@@ -5670,10 +5670,12 @@ add_action('wp_footer', function () {
         }
 
         function markDraggable(menu) {
+            // Native HTML5 DnD is disabled: it is unreliable on items with dropdowns
+            // (CHANNEL / CATEGORY: sub-menu, toggle button, superfish hover). Pointer-based drag is used instead.
             getTopItems(menu).forEach(function (li) {
-                li.setAttribute('draggable', 'true');
-                li.querySelectorAll('a').forEach(function (a) {
-                    a.setAttribute('draggable', 'false');
+                li.removeAttribute('draggable');
+                li.querySelectorAll('a, img').forEach(function (el) {
+                    el.setAttribute('draggable', 'false');
                 });
             });
         }
@@ -5704,6 +5706,18 @@ add_action('wp_footer', function () {
             }
         }
 
+        function closeSubMenus(menu) {
+            menu.querySelectorAll('.sfHover, .menu-item--toggled-on').forEach(function (el) {
+                el.classList.remove('sfHover');
+                el.classList.remove('menu-item--toggled-on');
+            });
+            menu.querySelectorAll('ul.sub-menu').forEach(function (ul) {
+                ul.style.display = '';
+                ul.style.opacity = '';
+                ul.style.visibility = '';
+            });
+        }
+
         function initSortableMenu() {
             if (window.innerWidth < 768) return;
 
@@ -5720,62 +5734,96 @@ add_action('wp_footer', function () {
             if (menu.dataset.ptSortableInitialized === '1') return;
             menu.dataset.ptSortableInitialized = '1';
 
+            var DRAG_THRESHOLD = 6;
+            var pressedLi = null;
             var draggedLi = null;
+            var startX = 0;
+            var startY = 0;
+            var pointerId = null;
             var suppressClick = false;
-            var dragArea = menu.closest('.buddyx-desktop-menu') || menu;
 
-            // Delegated listeners: survive menu innerHTML refresh (e.g. after Google login)
+            // Block any native drag (links/images) inside the menu so it never hijacks the pointer drag
             menu.addEventListener('dragstart', function (e) {
-                if (window.innerWidth < 768) return;
-                var li = e.target && e.target.closest ? e.target.closest('li') : null;
-                if (!li || li.parentElement !== menu) return;
-                draggedLi = li;
-                li.classList.add('pt-item-dragging');
-                menu.classList.add('pt-menu-is-sorting');
-                // Pause CSS `order` overrides so visual position == DOM position while dragging
-                var dynStyle = document.getElementById('pt-header-menu-order-style');
-                if (dynStyle) dynStyle.textContent = '';
-                if (e.dataTransfer) {
-                    e.dataTransfer.effectAllowed = 'move';
-                    try {
-                        e.dataTransfer.setData('text/plain', getItemKey(li));
-                    } catch (err) {}
-                }
+                e.preventDefault();
             });
 
-            // Accept drag over the whole desktop menu area (including empty space after the last item)
-            dragArea.addEventListener('dragover', function (e) {
-                if (!draggedLi) return;
+            menu.addEventListener('pointerdown', function (e) {
+                if (window.innerWidth < 768) return;
+                if (e.pointerType === 'mouse' && e.button !== 0) return;
+                var target = e.target;
+                // Only top-level items; ignore presses inside an open sub-menu
+                if (target.closest && target.closest('ul.sub-menu')) return;
+                var li = target.closest ? target.closest('li') : null;
+                while (li && li.parentElement !== menu) {
+                    li = li.parentElement ? li.parentElement.closest('li') : null;
+                }
+                if (!li) return;
+                pressedLi = li;
+                startX = e.clientX;
+                startY = e.clientY;
+                pointerId = e.pointerId;
+            });
+
+            document.addEventListener('pointermove', function (e) {
+                if (!pressedLi || (pointerId !== null && e.pointerId !== pointerId)) return;
+
+                if (!draggedLi) {
+                    var dx = Math.abs(e.clientX - startX);
+                    var dy = Math.abs(e.clientY - startY);
+                    if (dx < DRAG_THRESHOLD && dy < DRAG_THRESHOLD) return;
+
+                    // Start dragging
+                    draggedLi = pressedLi;
+                    draggedLi.classList.add('pt-item-dragging');
+                    menu.classList.add('pt-menu-is-sorting');
+                    document.body.classList.add('pt-menu-dragging');
+                    closeSubMenus(menu);
+                    // Pause CSS `order` overrides so visual position == DOM position while dragging
+                    var dynStyle = document.getElementById('pt-header-menu-order-style');
+                    if (dynStyle) dynStyle.textContent = '';
+                    try {
+                        menu.setPointerCapture(e.pointerId);
+                    } catch (err) {}
+                }
+
                 e.preventDefault();
-                if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
                 placeDragged(menu, draggedLi, e.clientX);
             });
 
-            dragArea.addEventListener('drop', function (e) {
-                if (!draggedLi) return;
-                e.preventDefault();
-            });
-
-            menu.addEventListener('dragend', function () {
-                if (!draggedLi) return;
-                draggedLi.classList.remove('pt-item-dragging');
-                draggedLi = null;
+            function finishDrag(e) {
+                if (!pressedLi) return;
+                var wasDragging = !!draggedLi;
+                if (draggedLi) {
+                    draggedLi.classList.remove('pt-item-dragging');
+                }
+                try {
+                    if (e && pointerId !== null) menu.releasePointerCapture(pointerId);
+                } catch (err) {}
                 menu.classList.remove('pt-menu-is-sorting');
+                document.body.classList.remove('pt-menu-dragging');
+                pressedLi = null;
+                draggedLi = null;
+                pointerId = null;
 
-                // Suppress accidental link click right after drag
-                suppressClick = true;
-                setTimeout(function () {
-                    suppressClick = false;
-                }, 200);
+                if (wasDragging) {
+                    // Suppress the click that follows the drag release
+                    suppressClick = true;
+                    setTimeout(function () {
+                        suppressClick = false;
+                    }, 250);
+                    saveCurrentOrder(menu);
+                }
+            }
 
-                saveCurrentOrder(menu);
-            });
+            document.addEventListener('pointerup', finishDrag);
+            document.addEventListener('pointercancel', finishDrag);
 
             // Prevent link navigation if drag just finished
             menu.addEventListener('click', function (e) {
                 if (suppressClick) {
                     e.preventDefault();
                     e.stopPropagation();
+                    e.stopImmediatePropagation();
                     return false;
                 }
             }, true);
