@@ -754,4 +754,51 @@ body.groups.directory a.bp-title-button[href*="/groups/create"] {
   display: none !important;
 }
 
+/* Global Header "Login with Google" button style (matches Home/Map header across Explore & all pages) */
+.buddypress-icons-wrapper .bp-icon-wrap a[data-provider="google"],
+.bp-icon-wrap a[data-provider="google"],
+.site-header a[href*="loginSocial=google"] {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 8px 16px !important;
+  min-height: 40px !important;
+  width: auto !important;
+  height: auto !important;
+  box-sizing: border-box !important;
+  color: #ffffff !important;
+  background: #111f31 !important;
+  border: 1px solid #5b7fa3 !important;
+  border-radius: 6px !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  line-height: 1 !important;
+  white-space: nowrap !important;
+  text-decoration: none !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 2px 6px rgba(0, 0, 0, 0.25) !important;
+  transition: all 0.2s ease !important;
+}
+
+.buddypress-icons-wrapper .bp-icon-wrap a[data-provider="google"]:hover,
+.bp-icon-wrap a[data-provider="google"]:hover,
+.site-header a[href*="loginSocial=google"]:hover {
+  color: #ffffff !important;
+  background: #162b43 !important;
+  border-color: #3da5ff !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 0 10px rgba(61, 165, 255, 0.3),
+    0 3px 8px rgba(0, 0, 0, 0.3) !important;
+  transform: translateY(-1px);
+}
+
+.buddypress-icons-wrapper .bp-icon-wrap a[data-provider="google"]:active,
+.bp-icon-wrap a[data-provider="google"]:active,
+.site-header a[href*="loginSocial=google"]:active {
+  transform: translateY(0);
+}
+
+
 
