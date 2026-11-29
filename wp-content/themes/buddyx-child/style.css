@@ -877,6 +877,96 @@ body:not(.logged-in) .bn-md-card__actions .bn-btn[href*="wp-login"] {
   border-radius: 5px !important;
 }
 
+/* ==========================================================================
+   Draggable Primary Header Menu with LocalStorage Persistence
+   ========================================================================== */
+@media (min-width: 768px) {
+  .site-header,
+  .site-header .site-header-wrapper,
+  .site-header .main-navigation,
+  .site-header .buddyx-desktop-menu {
+    overflow: visible !important;
+  }
+
+  .site-header .buddyx-desktop-menu ul#primary-menu {
+    position: relative;
+    z-index: 99;
+    will-change: transform;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .site-header .buddyx-desktop-menu ul#primary-menu.is-dragging {
+    cursor: grabbing !important;
+    z-index: 1000 !important;
+    opacity: 0.95;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12) !important;
+    background: rgba(255, 255, 255, 0.96) !important;
+    backdrop-filter: blur(8px);
+    border-radius: 8px !important;
+    transition: none !important;
+  }
+
+  .site-header .buddyx-desktop-menu ul#primary-menu.is-dragging * {
+    cursor: grabbing !important;
+  }
+
+  /* Drag handle indicator */
+  .site-header .buddyx-desktop-menu ul#primary-menu > li.pt-menu-drag-handle {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    margin: 0 4px 0 0 !important;
+    padding: 0 !important;
+    cursor: grab !important;
+    color: #94a3b8;
+    user-select: none;
+    -webkit-user-select: none;
+    box-shadow: none !important;
+  }
+
+  .site-header .buddyx-desktop-menu ul#primary-menu > li.pt-menu-drag-handle:hover {
+    color: var(--bx-color-accent, #ef5455);
+  }
+
+  .site-header .buddyx-desktop-menu ul#primary-menu > li.pt-menu-drag-handle:active {
+    cursor: grabbing !important;
+  }
+
+  .site-header .buddyx-desktop-menu ul#primary-menu > li.pt-menu-drag-handle .pt-drag-grip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 32px;
+    border-radius: 4px;
+    transition: background 0.15s ease, transform 0.15s ease;
+  }
+
+  .site-header .buddyx-desktop-menu ul#primary-menu > li.pt-menu-drag-handle:hover .pt-drag-grip {
+    background: rgba(0, 0, 0, 0.05);
+    transform: scale(1.08);
+  }
+
+  .site-header .buddyx-desktop-menu ul#primary-menu > li.pt-menu-drag-handle svg {
+    display: block;
+    pointer-events: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .site-header .buddyx-desktop-menu ul#primary-menu > li.pt-menu-drag-handle,
+  .pt-menu-drag-handle {
+    display: none !important;
+  }
+
+  .site-header .buddyx-desktop-menu ul#primary-menu,
+  .site-header .main-navigation ul#primary-menu {
+    transform: none !important;
+  }
+}
+
+
 
 
 
