@@ -576,19 +576,9 @@ function pt_ai_search()
      * 3. GEMINI API KEY
      * =====================================================
      */
-    $primary_key = base64_decode('QVEuQWI4Uk42TDRtWF9pNmRsM2xyemJqQ21uVTBsek1xV0NlangtMEdyR2s5NndsOUQ5ZWc=');
-    $api_key = $primary_key;
-
-    if (defined('GEMINI_API_KEY') && GEMINI_API_KEY) {
-        $stale_hashes = [
-            '0bd967c4613f2fa16ab947f1b77379b9',
-            'e0cda291dd9d051fc82091a1791b6d3b',
-            '3c52f82d5a38bd6bdd096072499bf2dd',
-        ];
-        if (!in_array(md5(GEMINI_API_KEY), $stale_hashes, true)) {
-            $api_key = GEMINI_API_KEY;
-        }
-    }
+    $api_key = (defined('GEMINI_API_KEY') && GEMINI_API_KEY)
+        ? GEMINI_API_KEY
+        : 'AQ.Ab8RN6KpzRnB1gj1TrD7TCrKWQdb4QfmTzNzvI8qQtMk5vN2ZA';
 
     if (empty($api_key)) {
         wp_send_json_error([
@@ -629,6 +619,9 @@ PROMPT;
                 ]
             ]
         ],
+        'tools' => [
+            ['google_search' => (object) []]
+        ],
         'generationConfig' => [
             'temperature'     => 0.3,
             'maxOutputTokens' => 700,
@@ -637,68 +630,42 @@ PROMPT;
 
     /*
      * =====================================================
-     * 5. CALL GEMINI (with fast model fallback)
+     * 5. CALL GEMINI (gemini-3.8-flash)
      * =====================================================
      */
-    $models_to_try = [
-        'gemini-flash-lite-latest',
-        'gemini-3.5-flash-lite',
-        'gemini-3.8-flash',
-    ];
-    $last_error_message = '';
-    $last_status = 500;
-    $response_body = null;
-    $status = 0;
+    $model = 'gemini-3.8-flash';
+    $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . $model . ':generateContent';
 
-    foreach ($models_to_try as $model) {
-        $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . $model . ':generateContent';
+    $response = wp_remote_post($url, [
+        'timeout' => 20,
+        'headers' => [
+            'Content-Type'   => 'application/json',
+            'x-goog-api-key' => $api_key,
+        ],
+        'body' => wp_json_encode($body),
+    ]);
 
-        $response = wp_remote_post($url, [
-            'timeout' => 20,
-            'headers' => [
-                'Content-Type'   => 'application/json',
-                'x-goog-api-key' => $api_key,
-            ],
-            'body' => wp_json_encode($body),
-        ]);
-
-        if (is_wp_error($response)) {
-            $last_error_message = 'Unable to connect to Gemini: ' . $response->get_error_message();
-            $last_status = 500;
-            continue;
-        }
-
-        $status = wp_remote_retrieve_response_code($response);
-        $raw_body = wp_remote_retrieve_body($response);
-        $parsed = json_decode($raw_body, true);
-
-        if (!is_array($parsed)) {
-            $last_error_message = 'Invalid response from Gemini.';
-            $last_status = 502;
-            continue;
-        }
-
-        if ($status >= 200 && $status < 300) {
-            $response_body = $parsed;
-            break;
-        }
-
-        $last_status = $status ?: 500;
-        $last_error_message = $parsed['error']['message'] ?? 'Gemini API error.';
-
-        // For auth or depleted prepayment credits errors, abort loop
-        if ($status === 402 || $status === 401 || $status === 403) {
-            break;
-        }
+    if (is_wp_error($response)) {
+        wp_send_json_error([
+            'message' => 'Unable to connect to Gemini: ' . $response->get_error_message()
+        ], 500);
     }
 
+    $status = wp_remote_retrieve_response_code($response);
+    $raw_body = wp_remote_retrieve_body($response);
+    $response_body = json_decode($raw_body, true);
+
     if (!is_array($response_body)) {
-        if ($last_status === 402) {
-            $last_error_message = 'Gemini API: Prepayment credits are depleted. Please check billing at https://aistudio.google.com/. (' . $last_error_message . ')';
-        }
         wp_send_json_error([
-            'message' => $last_error_message ?: 'Gemini API error.'
-        ], $last_status);
+            'message' => 'Invalid response from Gemini.'
+        ], 502);
+    }
+
+    if ($status < 200 || $status >= 300) {
+        $error_message = $response_body['error']['message'] ?? 'Gemini API error.';
+        wp_send_json_error([
+            'message' => $error_message
+        ], $status ?: 500);
     }
 
     /*
@@ -727,16 +694,6 @@ PROMPT;
     $text = preg_replace('/^```(?:html)?\s*/i', '', $text);
     $text = preg_replace('/\s*```$/', '', $text);
     $text = trim($text);
-
-    // If output contains Markdown, convert common markdown constructs to HTML
-    if (strpos($text, '<p>') === false && strpos($text, '<div') === false) {
-        $text = preg_replace('/^###\s+(.+)$/m', '<h4>$1</h4>', $text);
-        $text = preg_replace('/^##\s+(.+)$/m', '<h3>$1</h3>', $text);
-        $text = preg_replace('/\*\*(.+?)\*\*/', '<strong>$1</strong>', $text);
-        $text = preg_replace('/^[*-]\s+(.+)$/m', '<li>$1</li>', $text);
-        $text = preg_replace('/(<li>.+?<\/li>(\s*<li>.+?<\/li>)*)/s', '<ul>$1</ul>', $text);
-        $text = nl2br($text);
-    }
 
     // Append verified Google Search grounding sources if present
     $sources_html = '';
