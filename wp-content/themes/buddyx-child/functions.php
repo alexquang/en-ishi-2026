@@ -211,9 +211,19 @@ add_filter('show_admin_bar', '__return_false');
 add_filter('theme_mod_site_search', '__return_false');
 add_filter('theme_mod_site_color_mode_toggle_show', '__return_false');
 add_filter('theme_mod_site_color_mode', static fn() => 'light');
-add_filter('theme_mod_site_search', '__return_false');
-add_filter('theme_mod_site_color_mode_toggle_show', '__return_false');
-add_filter('theme_mod_site_color_mode', static fn() => 'light');
+
+// Ẩn mục Notifications trên menu dọc bên trái (BuddyNext left rail)
+add_filter('buddynext_rail_items', static function ($items) {
+    if (!is_array($items)) {
+        return $items;
+    }
+    foreach ($items as $idx => $item) {
+        if (is_array($item) && ($item['key'] ?? '') === 'notifications') {
+            $items[$idx]['show'] = false;
+        }
+    }
+    return $items;
+}, 999);
 
 add_action('rest_api_init', function () {
 
