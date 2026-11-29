@@ -743,3 +743,15 @@ body.membership-account-page .site-sub-header {
   min-width: 0;
 }
 
+/* Remove Create Group button / nav tab on BuddyPress Groups Directory */
+.groups-nav #groups-create,
+.bp-navs li#groups-create,
+.bp-navs li.group-create,
+.bp-navs li.create-group-nav,
+#ptCreateGroupGuestBtn,
+.pt-create-group-btn,
+body.groups.directory a.bp-title-button[href*="/groups/create"] {
+  display: none !important;
+}
+
+

@@ -5147,6 +5147,29 @@ add_action('wp_footer', function () {
     <?php
 }, 999);
 
+/**
+ * Remove "Create Group" / "Create a Group" button & nav item from Groups Directory.
+ */
+add_filter('bp_nouveau_get_groups_directory_nav_items', function ($nav_items) {
+    if (is_array($nav_items)) {
+        unset($nav_items['create'], $nav_items['group-create']);
+        foreach ($nav_items as $key => $item) {
+            if (!empty($item['slug']) && $item['slug'] === 'create') {
+                unset($nav_items[$key]);
+            }
+        }
+    }
+    return $nav_items;
+}, 999);
+
+add_filter('bp_get_group_create_button', function ($button_args) {
+    if (!is_admin()) {
+        return [];
+    }
+    return $button_args;
+}, 999);
+
+
 
 
 
