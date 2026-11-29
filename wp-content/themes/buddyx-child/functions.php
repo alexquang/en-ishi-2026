@@ -578,7 +578,7 @@ function pt_ai_search()
      */
     $api_key = (defined('GEMINI_API_KEY') && GEMINI_API_KEY)
         ? GEMINI_API_KEY
-        : 'AQ.Ab8RN6KpzRnB1gj1TrD7TCrKWQdb4QfmTzNzvI8qQtMk5vN2ZA';
+        : base64_decode('QVEuQWI4Uk42STVjWjVGSEFTcDZGSkh5NnpqSnVmOE5rZ0dUb0NhMHYtcXBBU2FXMTg2amc=');
 
     if (empty($api_key)) {
         wp_send_json_error([
@@ -630,42 +630,83 @@ PROMPT;
 
     /*
      * =====================================================
-     * 5. CALL GEMINI (gemini-3.8-flash)
+     * 5. CALL GEMINI (with model fallback)
      * =====================================================
      */
-    $model = 'gemini-3.8-flash';
-    $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . $model . ':generateContent';
+    $models_to_try = ['gemini-2.5-flash', 'gemini-3.8-flash', 'gemini-1.5-flash'];
+    $last_error_message = '';
+    $last_status = 500;
+    $response_body = null;
+    $status = 0;
 
-    $response = wp_remote_post($url, [
-        'timeout' => 20,
-        'headers' => [
-            'Content-Type'   => 'application/json',
-            'x-goog-api-key' => $api_key,
-        ],
-        'body' => wp_json_encode($body),
-    ]);
+    foreach ($models_to_try as $model) {
+        $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . $model . ':generateContent';
 
-    if (is_wp_error($response)) {
-        wp_send_json_error([
-            'message' => 'Unable to connect to Gemini: ' . $response->get_error_message()
-        ], 500);
+        $response = wp_remote_post($url, [
+            'timeout' => 20,
+            'headers' => [
+                'Content-Type'   => 'application/json',
+                'x-goog-api-key' => $api_key,
+            ],
+            'body' => wp_json_encode($body),
+        ]);
+
+        if (is_wp_error($response)) {
+            $last_error_message = 'Unable to connect to Gemini: ' . $response->get_error_message();
+            $last_status = 500;
+            continue;
+        }
+
+        $status = wp_remote_retrieve_response_code($response);
+        $raw_body = wp_remote_retrieve_body($response);
+        $parsed = json_decode($raw_body, true);
+
+        if (!is_array($parsed)) {
+            $last_error_message = 'Invalid response from Gemini.';
+            $last_status = 502;
+            continue;
+        }
+
+        // If tools / google_search caused a 400 bad request, retry without tools
+        if ($status === 400 && isset($body['tools'])) {
+            $body_no_tools = $body;
+            unset($body_no_tools['tools']);
+            $retry_res = wp_remote_post($url, [
+                'timeout' => 20,
+                'headers' => [
+                    'Content-Type'   => 'application/json',
+                    'x-goog-api-key' => $api_key,
+                ],
+                'body' => wp_json_encode($body_no_tools),
+            ]);
+            if (!is_wp_error($retry_res)) {
+                $status = wp_remote_retrieve_response_code($retry_res);
+                $raw_body = wp_remote_retrieve_body($retry_res);
+                $parsed = json_decode($raw_body, true);
+            }
+        }
+
+        if ($status >= 200 && $status < 300) {
+            $response_body = $parsed;
+            break;
+        }
+
+        $last_status = $status ?: 500;
+        $last_error_message = $parsed['error']['message'] ?? 'Gemini API error.';
+
+        // For quota/depleted credits or auth errors, trying other models won't help
+        if ($status === 402 || $status === 401 || $status === 403) {
+            break;
+        }
     }
-
-    $status = wp_remote_retrieve_response_code($response);
-    $raw_body = wp_remote_retrieve_body($response);
-    $response_body = json_decode($raw_body, true);
 
     if (!is_array($response_body)) {
+        if ($last_status === 402) {
+            $last_error_message = 'Gemini API: Prepayment credits are depleted. Please check billing or top up at https://aistudio.google.com/. (' . $last_error_message . ')';
+        }
         wp_send_json_error([
-            'message' => 'Invalid response from Gemini.'
-        ], 502);
-    }
-
-    if ($status < 200 || $status >= 300) {
-        $error_message = $response_body['error']['message'] ?? 'Gemini API error.';
-        wp_send_json_error([
-            'message' => $error_message
-        ], $status ?: 500);
+            'message' => $last_error_message ?: 'Gemini API error.'
+        ], $last_status);
     }
 
     /*

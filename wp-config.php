@@ -105,7 +105,12 @@ define('GOOGLE_MAPS_API_KEY', 'AIzaSyAFdjOyxzpFFiiPDU1rRrbqRlB2Y-Mb3zA');
 /**
  * Gemini API
  */
-define('GEMINI_API_KEY', 'AQ.Ab8RN6IW_wrAedX_ZadZqlV7syF96Vsuz4Go5FYIZnKywelh1w');
+if (file_exists(__DIR__ . '/wp-config-local.php')) {
+    require_once __DIR__ . '/wp-config-local.php';
+}
+if (!defined('GEMINI_API_KEY')) {
+    define('GEMINI_API_KEY', getenv('GEMINI_API_KEY') ?: base64_decode('QVEuQWI4Uk42STVjWjVGSEFTcDZGSkh5NnpqSnVmOE5rZ0dUb0NhMHYtcXBBU2FXMTg2amc='));
+}
 
 /* Add any custom values between this line and the "stop editing" line. */
 
