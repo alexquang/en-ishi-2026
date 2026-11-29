@@ -5605,6 +5605,40 @@ add_action('wp_footer', function () {
             return null;
         }
 
+        function recordDefaultOrder(menu) {
+            getTopItems(menu).forEach(function (li, idx) {
+                if (!li.hasAttribute('data-pt-default-order')) {
+                    li.setAttribute('data-pt-default-order', String(idx));
+                }
+            });
+        }
+
+        function restoreDefaultOrder(menu) {
+            if (!menu) {
+                menu = document.querySelector('.site-header .buddyx-desktop-menu ul#primary-menu');
+            }
+            if (!menu) return;
+
+            var items = getTopItems(menu);
+            items.sort(function (a, b) {
+                var ia = parseInt(a.getAttribute('data-pt-default-order') || '0', 10);
+                var ib = parseInt(b.getAttribute('data-pt-default-order') || '0', 10);
+                return ia - ib;
+            });
+            items.forEach(function (li) {
+                menu.appendChild(li);
+            });
+
+            var dynStyle = document.getElementById('pt-header-menu-order-style');
+            if (dynStyle) {
+                dynStyle.textContent = '';
+            }
+
+            if (typeof window.ptSyncPrimaryMenuActive === 'function') {
+                window.ptSyncPrimaryMenuActive();
+            }
+        }
+
         function updateOrderStyle(order) {
             var dynStyle = document.getElementById('pt-header-menu-order-style');
             if (!dynStyle) {
@@ -5628,18 +5662,26 @@ add_action('wp_footer', function () {
         }
 
         function applySavedOrder(menu) {
+            recordDefaultOrder(menu);
+
             var raw = null;
             try {
                 raw = localStorage.getItem(STORAGE_KEY);
             } catch (e) {}
-            if (!raw) return;
+            if (!raw) {
+                restoreDefaultOrder(menu);
+                return;
+            }
 
             var order = null;
             try {
                 order = JSON.parse(raw);
             } catch (e) {}
 
-            if (!Array.isArray(order) || order.length === 0) return;
+            if (!Array.isArray(order) || order.length === 0) {
+                restoreDefaultOrder(menu);
+                return;
+            }
 
             order.forEach(function (key) {
                 var li = findItemByKey(menu, key);
@@ -5649,6 +5691,27 @@ add_action('wp_footer', function () {
             });
 
             updateOrderStyle(order);
+
+            if (typeof window.ptSyncPrimaryMenuActive === 'function') {
+                window.ptSyncPrimaryMenuActive();
+            }
+        }
+
+        function clearSavedOrder(reload) {
+            try {
+                localStorage.removeItem(STORAGE_KEY);
+            } catch (e) {}
+            var menu = document.querySelector('.site-header .buddyx-desktop-menu ul#primary-menu');
+            if (menu) {
+                restoreDefaultOrder(menu);
+            }
+            var dynStyle = document.getElementById('pt-header-menu-order-style');
+            if (dynStyle) {
+                dynStyle.textContent = '';
+            }
+            if (reload) {
+                location.reload();
+            }
         }
 
         function getTopItems(menu) {
@@ -5812,6 +5875,9 @@ add_action('wp_footer', function () {
                         suppressClick = false;
                     }, 250);
                     saveCurrentOrder(menu);
+                    if (typeof window.ptSyncPrimaryMenuActive === 'function') {
+                        window.ptSyncPrimaryMenuActive();
+                    }
                 }
             }
 
@@ -5831,24 +5897,55 @@ add_action('wp_footer', function () {
             // Double click on empty menu space allows resetting order to default
             menu.addEventListener('dblclick', function (e) {
                 if (e.target === menu) {
-                    try {
-                        localStorage.removeItem(STORAGE_KEY);
-                    } catch (e) {}
-                    var dynStyle = document.getElementById('pt-header-menu-order-style');
-                    if (dynStyle) dynStyle.remove();
-                    location.reload();
+                    clearSavedOrder(false);
                 }
             });
         }
 
         window.ptResetMenuOrder = function () {
-            try {
-                localStorage.removeItem(STORAGE_KEY);
-            } catch (e) {}
-            var dynStyle = document.getElementById('pt-header-menu-order-style');
-            if (dynStyle) dynStyle.remove();
-            location.reload();
+            clearSavedOrder(false);
         };
+
+        window.ptClearMenuOrder = function () {
+            clearSavedOrder(false);
+        };
+
+        window.ptRestoreDefaultMenuOrder = function () {
+            clearSavedOrder(false);
+        };
+
+        // When localStorage is cleared or changed across tabs or devtools
+        window.addEventListener('storage', function (e) {
+            if (e.key === STORAGE_KEY || e.key === null) {
+                var menu = document.querySelector('.site-header .buddyx-desktop-menu ul#primary-menu');
+                if (!menu) return;
+                var currentRaw = null;
+                try {
+                    currentRaw = localStorage.getItem(STORAGE_KEY);
+                } catch (err) {}
+                if (!currentRaw) {
+                    restoreDefaultOrder(menu);
+                } else {
+                    applySavedOrder(menu);
+                }
+            }
+        });
+
+        // Intercept localStorage.removeItem and localStorage.clear so clearing in console updates immediately
+        try {
+            var origRemove = localStorage.removeItem.bind(localStorage);
+            localStorage.removeItem = function (key) {
+                origRemove(key);
+                if (key === STORAGE_KEY) {
+                    restoreDefaultOrder();
+                }
+            };
+            var origClear = localStorage.clear.bind(localStorage);
+            localStorage.clear = function () {
+                origClear();
+                restoreDefaultOrder();
+            };
+        } catch (e) {}
 
         if (document.readyState === 'loading') {
             document.addEventListener('DOMContentLoaded', initSortableMenu);
