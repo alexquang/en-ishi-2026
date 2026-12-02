@@ -4035,6 +4035,26 @@ require_once get_stylesheet_directory() . '/inc/stream-gifting.php';
  * Fix BuddyPress Cover Image upload HTTP error on PHP 8.5+ (suppresses stray deprecation output
  * and provides a safe wp_handle_upload + Throwable-guarded image resize fallback).
  */
+if (function_exists('wp_doing_ajax') && wp_doing_ajax() && (($_REQUEST['action'] ?? '') === 'bp_cover_image_upload')) {
+    @ini_set('display_errors', '0');
+    register_shutdown_function(static function () {
+        $err = error_get_last();
+        if ($err && in_array($err['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR], true)) {
+            if (!headers_sent()) {
+                status_header(200);
+                header('Content-Type: application/json; charset=utf-8');
+            }
+            echo wp_json_encode([
+                'success' => false,
+                'data'    => [
+                    'type'    => 'upload_error',
+                    'message' => sprintf('Server Error: %s (%s:%d)', $err['message'], basename($err['file']), $err['line']),
+                ],
+            ]);
+        }
+    });
+}
+
 add_action('wp_ajax_bp_cover_image_upload', function () {
     @ini_set('display_errors', '0');
 }, 1);
@@ -4042,6 +4062,7 @@ add_action('wp_ajax_bp_cover_image_upload', function () {
 add_filter('bp_attachments_pre_cover_image_ajax_upload', 'pt_safe_bp_cover_image_ajax_upload', 10, 4);
 function pt_safe_bp_cover_image_ajax_upload($pre_filter, $bp_params, $needs_reset, $object_data)
 {
+    try {
     if (empty($_FILES['file']) || !is_array($_FILES['file'])) {
         return [
             'result'  => false,
@@ -4183,6 +4204,13 @@ function pt_safe_bp_cover_image_ajax_upload($pre_filter, $bp_params, $needs_rese
         'url'           => $final_url,
         'feedback_code' => $feedback_code,
     ];
+    } catch (\Throwable $e) {
+        return [
+            'result'  => false,
+            'type'    => 'upload_error',
+            'message' => sprintf('Upload Exception: %s (%s:%d)', $e->getMessage(), basename($e->getFile()), $e->getLine()),
+        ];
+    }
 }
 
 /**
