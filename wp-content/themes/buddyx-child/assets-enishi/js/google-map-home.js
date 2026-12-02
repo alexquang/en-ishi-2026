@@ -3695,3 +3695,13 @@ document.addEventListener("DOMContentLoaded", () => {
     }, 900);
   } catch (e) {}
 });
+
+// Auto-focus search input after page finishes loading
+window.addEventListener("load", () => {
+  const pacInput = document.getElementById("pac-input");
+  if (!pacInput) return;
+  const active = document.activeElement;
+  if (!active || active === document.body || active === document.documentElement) {
+    pacInput.focus({ preventScroll: true });
+  }
+});

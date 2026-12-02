@@ -918,6 +918,33 @@ body:not(.logged-in) .bn-md-card__actions .bn-btn[href*="wp-login"] {
   }
 }
 
+/* ==========================================================================
+   BuddyNext Hub Left Rail: allow position:sticky inside BuddyX .site wrapper
+   ========================================================================== */
+body.bn-page .site {
+  overflow: clip;
+}
+
+body.bn-page.sticky-header.has-sticky-header .bn-app__rail {
+  top: var(--bn-sticky-header-h, 74px);
+  height: calc(100vh - var(--bn-sticky-header-h, 74px));
+  height: calc(100dvh - var(--bn-sticky-header-h, 74px));
+}
+
+body.bn-page.admin-bar.sticky-header.has-sticky-header .bn-app__rail {
+  top: calc(32px + var(--bn-sticky-header-h, 74px));
+  height: calc(100vh - 32px - var(--bn-sticky-header-h, 74px));
+  height: calc(100dvh - 32px - var(--bn-sticky-header-h, 74px));
+}
+
+@media screen and (max-width: 782px) {
+  body.bn-page.admin-bar.sticky-header.has-sticky-header .bn-app__rail {
+    top: calc(46px + var(--bn-sticky-header-h, 74px));
+    height: calc(100vh - 46px - var(--bn-sticky-header-h, 74px));
+    height: calc(100dvh - 46px - var(--bn-sticky-header-h, 74px));
+  }
+}
+
 
 
 
