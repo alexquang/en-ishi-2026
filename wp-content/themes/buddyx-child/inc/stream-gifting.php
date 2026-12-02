@@ -342,6 +342,85 @@ function pt_pmpro_credit_flowers_on_order_update($morder)
 }
 
 /**
+ * Capture and validate pt_live_return URL when user visits PMPro levels/checkout.
+ */
+function pt_get_validated_live_return_url($raw_url = '')
+{
+    if ($raw_url === '') {
+        return '';
+    }
+    $clean = esc_url_raw((string) $raw_url);
+    $valid = wp_validate_redirect($clean, '');
+    return $valid ?: '';
+}
+
+add_action('template_redirect', 'pt_capture_live_return_url', 5);
+function pt_capture_live_return_url()
+{
+    if (empty($_REQUEST['pt_live_return'])) {
+        return;
+    }
+    $return_url = pt_get_validated_live_return_url(wp_unslash($_REQUEST['pt_live_return']));
+    if ($return_url === '') {
+        return;
+    }
+
+    if (is_user_logged_in()) {
+        set_transient('pt_live_return_' . get_current_user_id(), $return_url, 30 * MINUTE_IN_SECONDS);
+    }
+    if (!headers_sent()) {
+        setcookie('pt_live_return', $return_url, time() + (30 * MINUTE_IN_SECONDS), COOKIEPATH ?: '/', COOKIE_DOMAIN ?: '', is_ssl(), true);
+    }
+}
+
+add_action('pmpro_checkout_after_user_fields', 'pt_pmpro_render_live_return_hidden_input');
+function pt_pmpro_render_live_return_hidden_input()
+{
+    $return_url = '';
+    if (!empty($_REQUEST['pt_live_return'])) {
+        $return_url = pt_get_validated_live_return_url(wp_unslash($_REQUEST['pt_live_return']));
+    } elseif (is_user_logged_in()) {
+        $return_url = pt_get_validated_live_return_url((string) get_transient('pt_live_return_' . get_current_user_id()));
+    } elseif (!empty($_COOKIE['pt_live_return'])) {
+        $return_url = pt_get_validated_live_return_url(wp_unslash($_COOKIE['pt_live_return']));
+    }
+
+    if ($return_url !== '') {
+        echo '<input type="hidden" name="pt_live_return" value="' . esc_attr($return_url) . '" />';
+    }
+}
+
+add_filter('pmpro_confirmation_url', 'pt_pmpro_redirect_back_to_livestream', 20, 3);
+function pt_pmpro_redirect_back_to_livestream($rurl, $user_id = 0, $pmpro_level = null)
+{
+    $uid        = (int) $user_id ?: get_current_user_id();
+    $return_url = '';
+
+    if (!empty($_REQUEST['pt_live_return'])) {
+        $return_url = pt_get_validated_live_return_url(wp_unslash($_REQUEST['pt_live_return']));
+    }
+    if ($return_url === '' && $uid > 0) {
+        $return_url = pt_get_validated_live_return_url((string) get_transient('pt_live_return_' . $uid));
+    }
+    if ($return_url === '' && !empty($_COOKIE['pt_live_return'])) {
+        $return_url = pt_get_validated_live_return_url(wp_unslash($_COOKIE['pt_live_return']));
+    }
+
+    if ($return_url === '') {
+        return $rurl;
+    }
+
+    if ($uid > 0) {
+        delete_transient('pt_live_return_' . $uid);
+    }
+    if (!headers_sent()) {
+        setcookie('pt_live_return', '', time() - 3600, COOKIEPATH ?: '/', COOKIE_DOMAIN ?: '', is_ssl(), true);
+    }
+
+    return add_query_arg('topup_success', '1', $return_url);
+}
+
+/**
  * Credit flower coins into wp_stream_wallets.coins_balance for a successful PMPro order.
  */
 function pt_pmpro_credit_flowers_for_order($user_id, $morder)

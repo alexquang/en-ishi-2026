@@ -394,8 +394,12 @@ if (!$initial_host) {
             Chọn gói nạp hoa bên dưới để thanh toán nhanh qua Paid Memberships Pro.
         </p>
         <div id="ptlive-topup-packages" class="ptlive-topup-packages">
-            <?php foreach ($topup_packages as $pkg) : ?>
-                <a class="ptlive-topup-pkg" href="<?php echo esc_url($pkg['checkout_url']); ?>" target="_blank" rel="noopener">
+            <?php
+            $current_live_return = add_query_arg('room', $requested_room, get_permalink() ?: home_url('/live-stream/'));
+            foreach ($topup_packages as $pkg) :
+                $pkg_url = add_query_arg('pt_live_return', $current_live_return, $pkg['checkout_url']);
+            ?>
+                <a class="ptlive-topup-pkg" href="<?php echo esc_url($pkg_url); ?>" data-base-url="<?php echo esc_attr($pkg['checkout_url']); ?>">
                     <div class="ptlive-topup-pkg-left">
                         <span class="ptlive-topup-pkg-emoji">🌸</span>
                         <div>
@@ -410,7 +414,7 @@ if (!$initial_host) {
             <?php endforeach; ?>
         </div>
         <div class="ptlive-modal-foot">
-            <a href="<?php echo esc_url($pmpro_levels_url); ?>" class="ptlive-btn" target="_blank" rel="noopener">
+            <a id="ptlive-topup-all-levels" href="<?php echo esc_url(add_query_arg('pt_live_return', $current_live_return, $pmpro_levels_url)); ?>" data-base-url="<?php echo esc_attr($pmpro_levels_url); ?>" class="ptlive-btn">
                 Xem tất cả gói nạp
             </a>
         </div>

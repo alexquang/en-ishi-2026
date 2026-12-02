@@ -1392,8 +1392,31 @@
         }
     }
 
+    function syncTopupReturnUrls() {
+        const returnUrl = new URL(window.location.href);
+        if (state.roomName) {
+            returnUrl.searchParams.set('room', state.roomName);
+        }
+        if (state.mode === 'host') {
+            returnUrl.searchParams.set('mode', 'host');
+        }
+        returnUrl.searchParams.delete('topup_success');
+        const returnStr = returnUrl.toString();
+
+        document.querySelectorAll('#ptlive-topup-packages .ptlive-topup-pkg, #ptlive-topup-all-levels').forEach((link) => {
+            const base = link.getAttribute('data-base-url') || link.getAttribute('href');
+            if (!base) return;
+            try {
+                const u = new URL(base, window.location.origin);
+                u.searchParams.set('pt_live_return', returnStr);
+                link.setAttribute('href', u.toString());
+            } catch (e) {}
+        });
+    }
+
     function openTopupModal(customMessage) {
         if (!els.topupModal) return;
+        syncTopupReturnUrls();
         if (els.topupDesc && customMessage) {
             els.topupDesc.textContent = customMessage;
         }
@@ -1943,6 +1966,16 @@
         renderStreamsDirectory();
         switchMode(state.mode);
         fetchChatMessages(true);
+
+        // Show top-up confirmation toast when returning from PMPro Checkout
+        try {
+            const curUrl = new URL(window.location.href);
+            if (curUrl.searchParams.get('topup_success') === '1') {
+                showToast(`🌸 Nạp hoa thành công! Số dư hiện tại: ${state.flowerBalance.toLocaleString('vi-VN')} Hoa`);
+                curUrl.searchParams.delete('topup_success');
+                window.history.replaceState({}, '', curUrl.toString());
+            }
+        } catch (e) {}
 
         if (state.mode === 'watch') {
             const initialStream = state.streams.find((s) => s.room === state.roomName) || state.streams[0];
