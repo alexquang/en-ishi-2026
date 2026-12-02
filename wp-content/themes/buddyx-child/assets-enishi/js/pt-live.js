@@ -416,6 +416,10 @@
             state.chunkPollTimer = null;
         }
         state.lastChunkSeq = -1;
+        if (state.viewerPeer) {
+            try { state.viewerPeer.destroy(); } catch (e) {}
+            state.viewerPeer = null;
+        }
     }
 
     function startChunkViewer(roomName) {
@@ -904,6 +908,13 @@
             }
         }, 1500);
 
+        peer.on('error', () => {
+            if (!gotStream && state.roomName === roomName) {
+                clearTimeout(fallbackTimer);
+                startFrameViewer(roomName);
+            }
+        });
+
         peer.on('open', () => {
             const attemptCall = () => {
                 if (gotStream || state.roomName !== roomName) return;
@@ -911,9 +922,17 @@
                 if (!call) return;
                 call.on('stream', (remoteStream) => {
                     if (state.roomName !== roomName) return;
+                    if (!remoteStream || remoteStream.getVideoTracks().length === 0) {
+                        clearTimeout(fallbackTimer);
+                        startFrameViewer(roomName);
+                        return;
+                    }
                     gotStream = true;
                     clearTimeout(fallbackTimer);
-                    stopChunkViewer();
+                    if (state.chunkPollTimer) {
+                        clearInterval(state.chunkPollTimer);
+                        state.chunkPollTimer = null;
+                    }
                     const video = createVideoElement(false);
                     if (!video) return;
                     video.muted = true;
@@ -921,6 +940,13 @@
                     video.play().catch(() => {});
                     if (els.standbyOverlay) els.standbyOverlay.classList.add('is-hidden');
                     if (typeof setStatusBadge === 'function') setStatusBadge(true);
+
+                    // Watchdog: if PeerJS WebRTC delivers no actual video frames (black screen), fall back to frame viewer
+                    setTimeout(() => {
+                        if (state.roomName === roomName && (!video.videoWidth || video.videoWidth === 0)) {
+                            startFrameViewer(roomName);
+                        }
+                    }, 2500);
                 });
             };
             attemptCall();
