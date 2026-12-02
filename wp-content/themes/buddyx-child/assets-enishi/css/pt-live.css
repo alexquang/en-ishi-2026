@@ -1340,6 +1340,19 @@
     font-weight: 600;
 }
 
+/* Hide live-only interaction sections when stream is not live */
+.ptlive-wrapper:not(.is-room-live) .ptlive-reaction-bar,
+.ptlive-wrapper:not(.is-room-live) .ptlive-gift-bar,
+.ptlive-wrapper:not(.is-room-live) .ptlive-info-bar,
+.ptlive-wrapper:not(.is-room-live) .ptlive-chat-footer,
+.ptlive-wrapper:not(.is-room-live):not(.has-active-streams) .ptlive-directory-section {
+    display: none !important;
+}
+
+.ptlive-wrapper:not(.is-room-live):not(.is-host-mode) .ptlive-controls-bar {
+    display: none !important;
+}
+
 /* Responsive */
 @media (max-width: 1100px) {
     .ptlive-main-grid {

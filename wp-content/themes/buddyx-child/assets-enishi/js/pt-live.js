@@ -151,6 +151,10 @@
     }
 
     function updateStatusUI(isLive, statusText) {
+        const wrapper = document.querySelector('.ptlive-wrapper');
+        if (wrapper) {
+            wrapper.classList.toggle('is-room-live', !!isLive);
+        }
         if (!els.statusBadge) return;
         if (isLive) {
             els.statusBadge.classList.add('is-live');
@@ -159,6 +163,10 @@
             els.statusBadge.classList.remove('is-live');
             els.statusBadge.innerHTML = `<i class="fa-solid fa-circle-pause"></i> ${statusText || 'OFFLINE'}`;
         }
+    }
+
+    function setStatusBadge(isLive, statusText) {
+        updateStatusUI(isLive, statusText);
     }
 
     /* ----------------------------------------------------------------------
@@ -1210,6 +1218,10 @@
        ---------------------------------------------------------------------- */
     function switchMode(mode) {
         state.mode = mode === 'host' ? 'host' : 'watch';
+        const wrapper = document.querySelector('.ptlive-wrapper');
+        if (wrapper) {
+            wrapper.classList.toggle('is-host-mode', state.mode === 'host');
+        }
 
         if (els.modeWatchBtn) els.modeWatchBtn.classList.toggle('is-active', state.mode === 'watch');
         if (els.modeHostBtn) els.modeHostBtn.classList.toggle('is-active', state.mode === 'host');
@@ -1658,6 +1670,10 @@
         });
 
         const liveCount = state.streams.filter((s) => s.is_live).length;
+        const wrapper = document.querySelector('.ptlive-wrapper');
+        if (wrapper) {
+            wrapper.classList.toggle('has-active-streams', liveCount > 0);
+        }
         if (els.activeTotalCount) {
             els.activeTotalCount.textContent = liveCount;
         }
