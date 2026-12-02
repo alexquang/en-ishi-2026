@@ -2942,6 +2942,10 @@ function pt_live_get_state_ajax()
         ? pt_get_stream_session_total_gifts($room)
         : 0;
 
+    $frame_paths = function_exists('pt_live_get_chunks_dir') ? pt_live_get_chunks_dir($room) : null;
+    $frame_file  = $frame_paths ? ($frame_paths['dir'] . '/latest.jpg') : '';
+    $has_frame   = ($frame_file !== '' && file_exists($frame_file) && (time() - (int) @filemtime($frame_file) <= 15));
+
     wp_send_json_success([
         'room'                => $room,
         'messages'            => $messages,
@@ -2950,6 +2954,8 @@ function pt_live_get_state_ajax()
         'top_donors'          => $top_donors,
         'flower_balance'      => $flower_balance,
         'session_total_gifts' => $session_total_gifts,
+        'has_frame'           => $has_frame,
+        'frame_url'           => $has_frame ? ($frame_paths['url'] . '/latest.jpg') : '',
     ]);
 }
 

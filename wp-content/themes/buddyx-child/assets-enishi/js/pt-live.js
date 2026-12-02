@@ -23,6 +23,8 @@
         chunkSeq: 0,
         chunkPollTimer: null,
         lastChunkSeq: -1,
+        frameViewerSeq: 0,
+        roomHasFrame: false,
         localStream: null,
         screenStream: null,
         uptimeSeconds: 0,
@@ -416,6 +418,7 @@
             state.chunkPollTimer = null;
         }
         state.lastChunkSeq = -1;
+        state.frameViewerSeq += 1;
         if (state.viewerPeer) {
             try { state.viewerPeer.destroy(); } catch (e) {}
             state.viewerPeer = null;
@@ -1009,6 +1012,7 @@
         const existingVid = els.videoMount.querySelector('video');
         if (existingVid && existingVid.videoWidth > 0) return;
         stopChunkViewer();
+        const mySeq = ++state.frameViewerSeq;
         const safeRoom = String(roomName || '').toLowerCase().replace(/[^a-z0-9_-]/g, '');
         const baseFrameUrl = `/wp-content/uploads/pt-live-chunks/${safeRoom}/latest.jpg`;
 
@@ -1028,7 +1032,7 @@
             try { sessionStorage.setItem('pt_live_vid', viewerId); } catch (e) {}
         }
         const pingViewer = async () => {
-            if (stopped || state.roomName !== roomName || (state.isLive && state.mode === 'host')) return;
+            if (mySeq !== state.frameViewerSeq || state.roomName !== roomName || (state.isLive && state.mode === 'host')) return;
             try {
                 const body = new URLSearchParams({
                     action: 'pt_live_viewer_ping',
@@ -1049,33 +1053,37 @@
         };
         pingViewer();
         const pingTimer = setInterval(() => {
-            if (stopped || state.roomName !== roomName) {
+            if (mySeq !== state.frameViewerSeq || state.roomName !== roomName) {
                 clearInterval(pingTimer);
                 return;
             }
             pingViewer();
         }, 2500);
 
-        let stopped = false;
         const loadNext = () => {
-            if (stopped || state.roomName !== roomName || (state.isLive && state.mode === 'host')) return;
+            if (mySeq !== state.frameViewerSeq || state.roomName !== roomName || (state.isLive && state.mode === 'host')) return;
             if (document.visibilityState === 'hidden') {
                 setTimeout(loadNext, 600);
                 return;
             }
+            if (!state.roomHasFrame) {
+                setTimeout(loadNext, 1000);
+                return;
+            }
             const nextImg = new Image();
             nextImg.onload = () => {
-                if (stopped || state.roomName !== roomName) return;
+                if (mySeq !== state.frameViewerSeq || state.roomName !== roomName) return;
                 img.src = nextImg.src;
                 if (img.style.display !== 'block') {
                     img.style.display = 'block';
                 }
                 if (els.standbyOverlay) els.standbyOverlay.classList.add('is-hidden');
                 if (typeof setStatusBadge === 'function') setStatusBadge(true);
-                setTimeout(loadNext, 60);
+                setTimeout(loadNext, 120);
             };
             nextImg.onerror = () => {
-                if (stopped || state.roomName !== roomName) return;
+                if (mySeq !== state.frameViewerSeq || state.roomName !== roomName) return;
+                state.roomHasFrame = false;
                 if (!img.getAttribute('src')) {
                     img.style.display = 'none';
                     const stillLive = state.streams.some((s) => s && s.room === roomName && s.is_live);
@@ -1084,7 +1092,7 @@
                         if (typeof setStatusBadge === 'function') setStatusBadge(false);
                     }
                 }
-                setTimeout(loadNext, 1200);
+                setTimeout(loadNext, 1500);
             };
             nextImg.src = `${baseFrameUrl}?t=${Date.now()}`;
         };
@@ -1446,6 +1454,8 @@
             if (typeof data.session_total_gifts === 'number') {
                 updateSessionGiftsDisplay(data.session_total_gifts);
             }
+
+            state.roomHasFrame = !!data.has_frame;
         } catch (e) {}
     }
 
