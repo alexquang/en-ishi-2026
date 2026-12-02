@@ -95,6 +95,7 @@
 
         // Virtual Gifting & Top Donate
         els.flowerBalance = document.getElementById('ptlive-flower-balance');
+        els.sessionGifts = document.getElementById('ptlive-session-gifts');
         els.sendGiftBtn = document.getElementById('ptlive-btn-send-gift');
         els.openTopupBtn = document.getElementById('ptlive-btn-open-topup');
         els.topupModal = document.getElementById('ptlive-topup-modal');
@@ -1079,6 +1080,9 @@
                     if (Array.isArray(data.top_donors)) {
                         renderTopDonors(data.top_donors);
                     }
+                    if (typeof data.session_total_gifts === 'number') {
+                        updateSessionGiftsDisplay(data.session_total_gifts);
+                    }
                 } else if (data.type === 'chat' && data.text) {
                     if (data.id && state.seenChatIds.has(String(data.id))) return;
                     if (data.id) state.seenChatIds.add(String(data.id));
@@ -1365,12 +1369,22 @@
             if (typeof data.flower_balance === 'number' && cfg.isLoggedIn) {
                 updateFlowerBalanceDisplay(data.flower_balance);
             }
+
+            if (typeof data.session_total_gifts === 'number') {
+                updateSessionGiftsDisplay(data.session_total_gifts);
+            }
         } catch (e) {}
     }
 
     /* ----------------------------------------------------------------------
        VIRTUAL GIFTING & TOP DONATE LEADERBOARD
        ---------------------------------------------------------------------- */
+    function updateSessionGiftsDisplay(total) {
+        if (els.sessionGifts) {
+            els.sessionGifts.textContent = Math.max(0, Number(total || 0)).toLocaleString('vi-VN');
+        }
+    }
+
     function updateFlowerBalanceDisplay(balance) {
         state.flowerBalance = Math.max(0, Number(balance || 0));
         if (els.flowerBalance) {
@@ -1516,6 +1530,9 @@
             if (typeof json.balance === 'number') {
                 updateFlowerBalanceDisplay(json.balance);
             }
+            if (typeof json.session_total_gifts === 'number') {
+                updateSessionGiftsDisplay(json.session_total_gifts);
+            }
             if (json.gift_event) {
                 handleIncomingGiftEvent(json.gift_event, false);
             }
@@ -1531,6 +1548,7 @@
                             type: 'gift',
                             event: json.gift_event,
                             top_donors: json.top_donors || [],
+                            session_total_gifts: json.session_total_gifts || 0,
                         })),
                         { reliable: true }
                     );

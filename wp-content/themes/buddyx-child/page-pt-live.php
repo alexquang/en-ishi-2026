@@ -133,6 +133,10 @@ if (!$initial_host) {
                                 <i class="fa-regular fa-clock"></i>
                                 <span id="ptlive-uptime">00:00</span>
                             </span>
+                            <span class="ptlive-hud-pill ptlive-hud-gifts" title="Tổng quà nhận trong phiên Live">
+                                <i class="fa-solid fa-gem" style="color:#fbbf24;"></i>
+                                <span id="ptlive-session-gifts">0</span>
+                            </span>
                         </div>
                         <div class="ptlive-hud-right">
                             <button type="button" id="ptlive-btn-fullscreen" class="ptlive-hud-pill" style="cursor:pointer;" title="Fullscreen">

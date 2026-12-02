@@ -1,23 +1,27 @@
 <?php
 /**
- * Livestream Virtual Gifting & PMPro Flower Wallet Integration
+ * Livestream Virtual Gifting, Dual Wallets & Host Revenue System
  *
- * 1. Top-up Flow: Maps PMPro Membership Levels to flower points via pmpro_after_checkout
+ * 1. Dual Wallets (wp_stream_wallets):
+ *    - coins_balance    : Spendable flower/coin balance topped up via PMPro.
+ *    - earnings_balance : Host earnings/diamonds accumulated from viewer gifts.
+ * 2. Top-up Flow: Maps PMPro Membership Levels to coins via pmpro_after_checkout
  *    and pmpro_updated_order (idempotent per order_id, supports repeat purchases).
- * 2. In-Stream Gifting Flow: REST API POST /wp-json/stream/v1/send-gift with atomic
- *    MySQL check-and-deduct on wp_usermeta (_user_flower_balance).
- * 3. Broadcast & Leaderboard: Stores logs in wp_stream_gift_logs and pushes real-time
- *    events for polling + LiveKit DataChannel broadcast.
+ * 3. In-Stream Gifting Flow: REST API POST /wp-json/stream/v1/send-gift using
+ *    MySQL START TRANSACTION / COMMIT / ROLLBACK for atomic viewer deduction,
+ *    host earnings credit (with configurable revenue share), and audit logging.
+ * 4. Host Dashboard: Shortcode [streamer_gift_dashboard] with earnings stats,
+ *    detailed gift history, and Payout Request form.
  */
 
 defined('ABSPATH') || exit;
 
 define('PT_FLOWER_BALANCE_META_KEY', '_user_flower_balance');
 define('PT_FLOWER_EARNED_META_KEY', '_user_flower_earned');
-define('PT_STREAM_GIFT_LOGS_DB_VERSION', '1.0.0');
+define('PT_STREAM_GIFT_LOGS_DB_VERSION', '1.1.0');
 
 /**
- * Get the full table name for stream gift logs.
+ * Table names.
  */
 function pt_stream_gift_logs_table_name()
 {
@@ -25,8 +29,20 @@ function pt_stream_gift_logs_table_name()
     return $wpdb->prefix . 'stream_gift_logs';
 }
 
+function pt_stream_wallets_table_name()
+{
+    global $wpdb;
+    return $wpdb->prefix . 'stream_wallets';
+}
+
+function pt_stream_payout_requests_table_name()
+{
+    global $wpdb;
+    return $wpdb->prefix . 'stream_payout_requests';
+}
+
 /**
- * Create or upgrade the wp_stream_gift_logs table using dbDelta.
+ * Create or upgrade wp_stream_wallets, wp_stream_gift_logs, and wp_stream_payout_requests.
  */
 add_action('init', 'pt_maybe_create_stream_gift_logs_table', 5);
 function pt_maybe_create_stream_gift_logs_table()
@@ -36,20 +52,32 @@ function pt_maybe_create_stream_gift_logs_table()
     }
 
     global $wpdb;
-    $table_name      = pt_stream_gift_logs_table_name();
-    $charset_collate = $wpdb->get_charset_collate();
+    $wallets_table = pt_stream_wallets_table_name();
+    $logs_table    = pt_stream_gift_logs_table_name();
+    $payout_table  = pt_stream_payout_requests_table_name();
+    $charset       = $wpdb->get_charset_collate();
 
     require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 
-    $sql = "CREATE TABLE {$table_name} (
+    $sql_wallets = "CREATE TABLE {$wallets_table} (
+        user_id bigint(20) unsigned NOT NULL,
+        coins_balance bigint(20) NOT NULL DEFAULT 0,
+        earnings_balance bigint(20) NOT NULL DEFAULT 0,
+        updated_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY  (user_id)
+    ) {$charset};";
+
+    $sql_logs = "CREATE TABLE {$logs_table} (
         id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
         type varchar(20) NOT NULL DEFAULT 'gift',
         stream_id varchar(100) NOT NULL DEFAULT '',
         sender_id bigint(20) unsigned NOT NULL,
-        recipient_id bigint(20) unsigned NOT NULL DEFAULT 0,
+        receiver_id bigint(20) unsigned NOT NULL DEFAULT 0,
         gift_id varchar(50) NOT NULL DEFAULT '',
         gift_name varchar(100) NOT NULL DEFAULT '',
         quantity int(11) unsigned NOT NULL DEFAULT 1,
+        coins_spent bigint(20) NOT NULL DEFAULT 0,
+        host_earned bigint(20) NOT NULL DEFAULT 0,
         points bigint(20) NOT NULL DEFAULT 0,
         balance_after bigint(20) NOT NULL DEFAULT 0,
         pmpro_order_id bigint(20) unsigned DEFAULT NULL,
@@ -59,12 +87,39 @@ function pt_maybe_create_stream_gift_logs_table()
         PRIMARY KEY  (id),
         KEY idx_stream_type_created (stream_id,type,created_at),
         KEY idx_sender_created (sender_id,created_at),
-        KEY idx_recipient_created (recipient_id,created_at),
+        KEY idx_receiver_created (receiver_id,created_at),
         UNIQUE KEY uniq_pmpro_order (pmpro_order_id)
-    ) {$charset_collate};";
+    ) {$charset};";
 
-    dbDelta($sql);
+    $sql_payouts = "CREATE TABLE {$payout_table} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        user_id bigint(20) unsigned NOT NULL,
+        amount bigint(20) unsigned NOT NULL,
+        method varchar(60) NOT NULL DEFAULT 'bank_transfer',
+        account_info varchar(255) NOT NULL DEFAULT '',
+        status varchar(20) NOT NULL DEFAULT 'pending',
+        note varchar(255) NOT NULL DEFAULT '',
+        created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        processed_at datetime DEFAULT NULL,
+        PRIMARY KEY  (id),
+        KEY idx_user_status (user_id,status,created_at)
+    ) {$charset};";
+
+    dbDelta($sql_wallets);
+    dbDelta($sql_logs);
+    dbDelta($sql_payouts);
+
     update_option('pt_stream_gift_logs_db_version', PT_STREAM_GIFT_LOGS_DB_VERSION, true);
+}
+
+/**
+ * Revenue share ratio for hosts (e.g. 0.70 = 70%, 1.0 = 100%).
+ */
+function pt_get_stream_revenue_share_rate()
+{
+    $rate = (float) get_option('pt_stream_revenue_share_rate', 0.70);
+    $rate = max(0.0, min(1.0, $rate));
+    return (float) apply_filters('pt_stream_revenue_share_rate', $rate);
 }
 
 /**
@@ -102,8 +157,7 @@ function pt_get_stream_gift_catalog()
 }
 
 /**
- * Map PMPro Membership Level ID => Flower points credited on checkout.
- * Customize via option 'pt_pmpro_flower_packages' or filter 'pt_pmpro_flower_packages'.
+ * Map PMPro Membership Level ID => Flower coins credited on checkout.
  *
  * @return array<int, int>
  */
@@ -122,7 +176,6 @@ function pt_get_pmpro_flower_packages()
         }
     }
 
-    // Default mapping: Level ID => Flower Points
     $defaults = [
         1 => 100,
         2 => 500,
@@ -172,121 +225,97 @@ function pt_get_pmpro_topup_packages_for_ui()
 }
 
 /**
- * Get current flower balance for a user.
+ * Ensure a wallet row exists in wp_stream_wallets (seeding from legacy usermeta if present).
  */
-function pt_get_user_flower_balance($user_id)
-{
-    $user_id = (int) $user_id;
-    if ($user_id <= 0) {
-        return 0;
-    }
-    return max(0, (int) get_user_meta($user_id, PT_FLOWER_BALANCE_META_KEY, true));
-}
-
-/**
- * Get total flowers earned by a host user.
- */
-function pt_get_user_flower_earned($user_id)
-{
-    $user_id = (int) $user_id;
-    if ($user_id <= 0) {
-        return 0;
-    }
-    return max(0, (int) get_user_meta($user_id, PT_FLOWER_EARNED_META_KEY, true));
-}
-
-/**
- * Ensure a numeric usermeta row exists before performing atomic SQL updates.
- */
-function pt_ensure_numeric_usermeta_row($user_id, $meta_key)
-{
-    global $wpdb;
-
-    $exists = $wpdb->get_var(
-        $wpdb->prepare(
-            "SELECT umeta_id FROM {$wpdb->usermeta} WHERE user_id = %d AND meta_key = %s LIMIT 1",
-            $user_id,
-            $meta_key
-        )
-    );
-
-    if (!$exists) {
-        add_user_meta($user_id, $meta_key, 0, true);
-    }
-}
-
-/**
- * Atomically add points to a usermeta integer counter.
- *
- * @return int Updated balance.
- */
-function pt_atomic_add_user_meta_int($user_id, $meta_key, $amount)
+function pt_ensure_stream_wallet_row($user_id)
 {
     global $wpdb;
 
     $user_id = (int) $user_id;
-    $amount  = (int) $amount;
-    if ($user_id <= 0 || $amount <= 0) {
-        return 0;
+    if ($user_id <= 0) {
+        return false;
     }
 
-    pt_ensure_numeric_usermeta_row($user_id, $meta_key);
+    pt_maybe_create_stream_gift_logs_table();
+
+    $table        = pt_stream_wallets_table_name();
+    $seed_coins   = max(0, (int) get_user_meta($user_id, PT_FLOWER_BALANCE_META_KEY, true));
+    $seed_earning = max(0, (int) get_user_meta($user_id, PT_FLOWER_EARNED_META_KEY, true));
 
     $wpdb->query(
         $wpdb->prepare(
-            "UPDATE {$wpdb->usermeta}
-             SET meta_value = CAST(meta_value AS SIGNED) + %d
-             WHERE user_id = %d AND meta_key = %s",
-            $amount,
+            "INSERT IGNORE INTO {$table} (user_id, coins_balance, earnings_balance)
+             VALUES (%d, %d, %d)",
             $user_id,
-            $meta_key
+            $seed_coins,
+            $seed_earning
         )
     );
 
-    wp_cache_delete($user_id, 'user_meta');
-
-    return max(0, (int) get_user_meta($user_id, $meta_key, true));
+    return true;
 }
 
 /**
- * Atomically check and deduct flower balance from wp_usermeta.
- * Prevents negative balances under concurrent spam clicks.
+ * Get both wallet balances for a user.
  *
- * @return array{ok:bool, balance:int}
+ * @return array{coins_balance:int, earnings_balance:int}
  */
-function pt_atomic_deduct_user_flowers($user_id, $cost)
+function pt_get_user_stream_wallet($user_id)
 {
     global $wpdb;
 
     $user_id = (int) $user_id;
-    $cost    = (int) $cost;
-    if ($user_id <= 0 || $cost <= 0) {
-        return ['ok' => false, 'balance' => 0];
+    if ($user_id <= 0) {
+        return ['coins_balance' => 0, 'earnings_balance' => 0];
     }
 
-    pt_ensure_numeric_usermeta_row($user_id, PT_FLOWER_BALANCE_META_KEY);
+    pt_ensure_stream_wallet_row($user_id);
 
-    $affected = $wpdb->query(
+    $table = pt_stream_wallets_table_name();
+    $row   = $wpdb->get_row(
         $wpdb->prepare(
-            "UPDATE {$wpdb->usermeta}
-             SET meta_value = CAST(meta_value AS SIGNED) - %d
-             WHERE user_id = %d
-               AND meta_key = %s
-               AND CAST(meta_value AS SIGNED) >= %d",
-            $cost,
-            $user_id,
-            PT_FLOWER_BALANCE_META_KEY,
-            $cost
-        )
+            "SELECT coins_balance, earnings_balance FROM {$table} WHERE user_id = %d LIMIT 1",
+            $user_id
+        ),
+        ARRAY_A
     );
 
-    wp_cache_delete($user_id, 'user_meta');
-    $new_balance = pt_get_user_flower_balance($user_id);
-
     return [
-        'ok'      => ($affected !== false && $affected > 0),
-        'balance' => $new_balance,
+        'coins_balance'    => max(0, (int) ($row['coins_balance'] ?? 0)),
+        'earnings_balance' => max(0, (int) ($row['earnings_balance'] ?? 0)),
     ];
+}
+
+/**
+ * Get current spendable flower/coin balance for a user.
+ */
+function pt_get_user_flower_balance($user_id)
+{
+    $wallet = pt_get_user_stream_wallet($user_id);
+    return $wallet['coins_balance'];
+}
+
+/**
+ * Get current accumulated host earnings balance for a user.
+ */
+function pt_get_user_flower_earned($user_id)
+{
+    $wallet = pt_get_user_stream_wallet($user_id);
+    return $wallet['earnings_balance'];
+}
+
+/**
+ * Sync legacy usermeta keys with wp_stream_wallets values.
+ */
+function pt_sync_wallet_usermeta_cache($user_id)
+{
+    $user_id = (int) $user_id;
+    if ($user_id <= 0) {
+        return;
+    }
+    $wallet = pt_get_user_stream_wallet($user_id);
+    update_user_meta($user_id, PT_FLOWER_BALANCE_META_KEY, $wallet['coins_balance']);
+    update_user_meta($user_id, PT_FLOWER_EARNED_META_KEY, $wallet['earnings_balance']);
 }
 
 /**
@@ -313,7 +342,7 @@ function pt_pmpro_credit_flowers_on_order_update($morder)
 }
 
 /**
- * Credit flowers for a successful PMPro order (idempotent by order_id).
+ * Credit flower coins into wp_stream_wallets.coins_balance for a successful PMPro order.
  */
 function pt_pmpro_credit_flowers_for_order($user_id, $morder)
 {
@@ -323,7 +352,7 @@ function pt_pmpro_credit_flowers_for_order($user_id, $morder)
         return false;
     }
 
-    $status = strtolower((string) ($morder->status ?? ''));
+    $status           = strtolower((string) ($morder->status ?? ''));
     $invalid_statuses = ['refunded', 'review', 'token', 'error', 'pending', 'cancelled'];
     if ($status !== '' && in_array($status, $invalid_statuses, true)) {
         return false;
@@ -342,17 +371,18 @@ function pt_pmpro_credit_flowers_for_order($user_id, $morder)
         return false;
     }
 
-    $flowers  = (int) $packages[$level_id];
-    $order_id = (int) ($morder->id ?? 0);
-    $table    = pt_stream_gift_logs_table_name();
+    $flowers       = (int) $packages[$level_id];
+    $order_id      = (int) ($morder->id ?? 0);
+    $logs_table    = pt_stream_gift_logs_table_name();
+    $wallets_table = pt_stream_wallets_table_name();
 
-    pt_maybe_create_stream_gift_logs_table();
+    pt_ensure_stream_wallet_row($user_id);
 
     // Idempotency guard: never credit the same PMPro order twice
     if ($order_id > 0) {
         $already_logged = (int) $wpdb->get_var(
             $wpdb->prepare(
-                "SELECT id FROM {$table} WHERE pmpro_order_id = %d LIMIT 1",
+                "SELECT id FROM {$logs_table} WHERE pmpro_order_id = %d LIMIT 1",
                 $order_id
             )
         );
@@ -361,18 +391,42 @@ function pt_pmpro_credit_flowers_for_order($user_id, $morder)
         }
     }
 
-    $new_balance = pt_atomic_add_user_meta_int($user_id, PT_FLOWER_BALANCE_META_KEY, $flowers);
+    $wpdb->query('START TRANSACTION');
+
+    $updated = $wpdb->query(
+        $wpdb->prepare(
+            "UPDATE {$wallets_table}
+             SET coins_balance = coins_balance + %d
+             WHERE user_id = %d",
+            $flowers,
+            $user_id
+        )
+    );
+
+    if ($updated === false) {
+        $wpdb->query('ROLLBACK');
+        return false;
+    }
+
+    $new_balance = (int) $wpdb->get_var(
+        $wpdb->prepare(
+            "SELECT coins_balance FROM {$wallets_table} WHERE user_id = %d LIMIT 1",
+            $user_id
+        )
+    );
 
     $inserted = $wpdb->insert(
-        $table,
+        $logs_table,
         [
             'type'           => 'topup',
             'stream_id'      => '',
             'sender_id'      => $user_id,
-            'recipient_id'   => 0,
+            'receiver_id'    => 0,
             'gift_id'        => 'pmpro_level_' . $level_id,
             'gift_name'      => sprintf('Nạp gói #%d (%d Hoa)', $level_id, $flowers),
             'quantity'       => 1,
+            'coins_spent'    => 0,
+            'host_earned'    => 0,
             'points'         => $flowers,
             'balance_after'  => $new_balance,
             'pmpro_order_id' => $order_id > 0 ? $order_id : null,
@@ -380,16 +434,16 @@ function pt_pmpro_credit_flowers_for_order($user_id, $morder)
             'note'           => !empty($morder->code) ? ('PMPro Order #' . sanitize_text_field((string) $morder->code)) : 'PMPro Checkout',
             'created_at'     => current_time('mysql'),
         ],
-        ['%s', '%s', '%d', '%d', '%s', '%s', '%d', '%d', '%d', $order_id > 0 ? '%d' : null, '%d', '%s', '%s']
+        ['%s', '%s', '%d', '%d', '%s', '%s', '%d', '%d', '%d', '%d', '%d', $order_id > 0 ? '%d' : null, '%d', '%s', '%s']
     );
 
     if ($inserted === false) {
-        // If unique constraint on pmpro_order_id triggered concurrently, rollback balance
-        if ($order_id > 0) {
-            pt_atomic_deduct_user_flowers($user_id, $flowers);
-        }
+        $wpdb->query('ROLLBACK');
         return false;
     }
+
+    $wpdb->query('COMMIT');
+    pt_sync_wallet_usermeta_cache($user_id);
 
     do_action('pt_pmpro_flowers_credited', $user_id, $flowers, $level_id, $order_id, $new_balance);
 
@@ -455,7 +509,6 @@ function pt_rest_stream_send_gift_permission(WP_REST_Request $request)
         );
     }
 
-    // Standard WP REST header nonce OR explicit body 'nonce' param
     $header_nonce = $request->get_header('X-WP-Nonce');
     $body_nonce   = sanitize_text_field((string) $request->get_param('nonce'));
 
@@ -474,7 +527,10 @@ function pt_rest_stream_send_gift_permission(WP_REST_Request $request)
 }
 
 /**
- * Handle POST /wp-json/stream/v1/send-gift.
+ * Handle POST /wp-json/stream/v1/send-gift using MySQL Transaction.
+ * Step 1: Atomically check & deduct coins_balance from Viewer (sender_id).
+ * Step 2: Credit host_earned (with revenue share) into Host earnings_balance (receiver_id).
+ * Step 3: Insert full audit record into wp_stream_gift_logs.
  */
 function pt_rest_stream_send_gift(WP_REST_Request $request)
 {
@@ -496,65 +552,145 @@ function pt_rest_stream_send_gift(WP_REST_Request $request)
         return new WP_Error('INVALID_GIFT', __('Loại quà tặng không hợp lệ.', 'buddyx-child'), ['status' => 400]);
     }
 
-    $gift       = $catalog[$gift_id];
-    $total_cost = (int) $gift['cost'] * $quantity;
+    $gift        = $catalog[$gift_id];
+    $coins_spent = (int) $gift['cost'] * $quantity;
 
-    // Resolve host_id from active livestreams registry
-    $host_id = 0;
+    // Resolve Host ID (receiver_id) from active livestreams registry
+    $receiver_id    = 0;
     $active_streams = get_option('pt_active_livestreams', []);
     if (is_array($active_streams) && isset($active_streams[$stream_id]['host_id'])) {
-        $host_id = (int) $active_streams[$stream_id]['host_id'];
+        $receiver_id = (int) $active_streams[$stream_id]['host_id'];
     }
 
-    // Atomic check & deduct on _user_flower_balance
-    $deduct = pt_atomic_deduct_user_flowers($sender_id, $total_cost);
-    if (!$deduct['ok']) {
-        $levels_url = function_exists('pmpro_url') ? pmpro_url('levels') : home_url('/membership-levels/');
+    // Calculate host earnings with configurable revenue share rate
+    $share_rate  = pt_get_stream_revenue_share_rate();
+    $host_earned = ($receiver_id > 0 && $receiver_id !== $sender_id)
+        ? max(0, (int) round($coins_spent * $share_rate))
+        : 0;
+
+    $wallets_table = pt_stream_wallets_table_name();
+    $logs_table    = pt_stream_gift_logs_table_name();
+
+    pt_ensure_stream_wallet_row($sender_id);
+    if ($receiver_id > 0 && $receiver_id !== $sender_id) {
+        pt_ensure_stream_wallet_row($receiver_id);
+    }
+
+    // Begin atomic database transaction
+    $wpdb->query('START TRANSACTION');
+
+    // Step 1: Check & deduct viewer coins_balance atomically
+    $deducted = $wpdb->query(
+        $wpdb->prepare(
+            "UPDATE {$wallets_table}
+             SET coins_balance = coins_balance - %d
+             WHERE user_id = %d AND coins_balance >= %d",
+            $coins_spent,
+            $sender_id,
+            $coins_spent
+        )
+    );
+
+    if ($deducted === false || (int) $wpdb->rows_affected !== 1) {
+        $wpdb->query('ROLLBACK');
+        $current_balance = pt_get_user_flower_balance($sender_id);
+        $levels_url      = function_exists('pmpro_url') ? pmpro_url('levels') : home_url('/membership-levels/');
+
         return new WP_Error(
             'INSUFFICIENT_BALANCE',
             __('Số dư hoa không đủ. Vui lòng nạp thêm để tiếp tục tặng quà!', 'buddyx-child'),
             [
                 'status'     => 400,
                 'code'       => 'INSUFFICIENT_BALANCE',
-                'balance'    => $deduct['balance'],
-                'required'   => $total_cost,
+                'balance'    => $current_balance,
+                'required'   => $coins_spent,
                 'levels_url' => $levels_url,
                 'packages'   => pt_get_pmpro_topup_packages_for_ui(),
             ]
         );
     }
 
-    $new_balance = (int) $deduct['balance'];
-    $host_earned = 0;
-    if ($host_id > 0 && $host_id !== $sender_id) {
-        $host_earned = pt_atomic_add_user_meta_int($host_id, PT_FLOWER_EARNED_META_KEY, $total_cost);
-    } elseif ($host_id > 0) {
-        $host_earned = pt_get_user_flower_earned($host_id);
+    // Step 2: Credit host earnings_balance
+    $host_earnings = 0;
+    if ($receiver_id > 0 && $receiver_id !== $sender_id && $host_earned > 0) {
+        $credited = $wpdb->query(
+            $wpdb->prepare(
+                "UPDATE {$wallets_table}
+                 SET earnings_balance = earnings_balance + %d
+                 WHERE user_id = %d",
+                $host_earned,
+                $receiver_id
+            )
+        );
+
+        if ($credited === false || (int) $wpdb->rows_affected !== 1) {
+            $wpdb->query('ROLLBACK');
+            return new WP_Error(
+                'HOST_CREDIT_FAILED',
+                __('Không thể cộng điểm cho người livestream. Giao dịch đã được hoàn lại.', 'buddyx-child'),
+                ['status' => 500]
+            );
+        }
+
+        $host_earnings = (int) $wpdb->get_var(
+            $wpdb->prepare(
+                "SELECT earnings_balance FROM {$wallets_table} WHERE user_id = %d LIMIT 1",
+                $receiver_id
+            )
+        );
+    } elseif ($receiver_id > 0) {
+        $host_earnings = pt_get_user_flower_earned($receiver_id);
     }
 
-    // Log transaction to wp_stream_gift_logs
-    $table = pt_stream_gift_logs_table_name();
-    $wpdb->insert(
-        $table,
+    $new_balance = (int) $wpdb->get_var(
+        $wpdb->prepare(
+            "SELECT coins_balance FROM {$wallets_table} WHERE user_id = %d LIMIT 1",
+            $sender_id
+        )
+    );
+
+    // Step 3: Insert log into wp_stream_gift_logs
+    $logged = $wpdb->insert(
+        $logs_table,
         [
             'type'           => 'gift',
             'stream_id'      => $stream_id,
             'sender_id'      => $sender_id,
-            'recipient_id'   => $host_id,
+            'receiver_id'    => $receiver_id,
             'gift_id'        => $gift_id,
             'gift_name'      => (string) $gift['name'],
             'quantity'       => $quantity,
-            'points'         => $total_cost,
+            'coins_spent'    => $coins_spent,
+            'host_earned'    => $host_earned,
+            'points'         => $coins_spent,
             'balance_after'  => $new_balance,
             'pmpro_order_id' => null,
             'pmpro_level_id' => null,
             'note'           => '',
             'created_at'     => current_time('mysql'),
         ],
-        ['%s', '%s', '%d', '%d', '%s', '%s', '%d', '%d', '%d', null, null, '%s', '%s']
+        ['%s', '%s', '%d', '%d', '%s', '%s', '%d', '%d', '%d', '%d', '%d', null, null, '%s', '%s']
     );
 
-    $log_id      = (int) $wpdb->insert_id;
+    if ($logged === false) {
+        $wpdb->query('ROLLBACK');
+        return new WP_Error(
+            'LOG_INSERT_FAILED',
+            __('Không thể ghi nhận lịch sử tặng quà. Giao dịch đã được hoàn lại.', 'buddyx-child'),
+            ['status' => 500]
+        );
+    }
+
+    $log_id = (int) $wpdb->insert_id;
+
+    // Commit atomic transaction
+    $wpdb->query('COMMIT');
+
+    pt_sync_wallet_usermeta_cache($sender_id);
+    if ($receiver_id > 0 && $receiver_id !== $sender_id) {
+        pt_sync_wallet_usermeta_cache($receiver_id);
+    }
+
     $sender_user = wp_get_current_user();
     $sender_name = $sender_user->display_name ?: $sender_user->user_login;
 
@@ -563,6 +699,7 @@ function pt_rest_stream_send_gift(WP_REST_Request $request)
         'type'        => 'gift',
         'stream_id'   => $stream_id,
         'sender_id'   => $sender_id,
+        'receiver_id' => $receiver_id,
         'sender_name' => $sender_name,
         'avatar'      => get_avatar_url($sender_id, ['size' => 64]),
         'gift_id'     => $gift_id,
@@ -570,28 +707,73 @@ function pt_rest_stream_send_gift(WP_REST_Request $request)
         'emoji'       => (string) $gift['emoji'],
         'animation'   => (string) ($gift['animation'] ?? 'float'),
         'quantity'    => $quantity,
-        'points'      => $total_cost,
+        'coins_spent' => $coins_spent,
+        'host_earned' => $host_earned,
+        'points'      => $coins_spent,
         'time'        => wp_date('H:i'),
         'created_ts'  => time(),
     ];
 
-    // Broadcast Layer (Polling Queue + Chat Feed)
     pt_push_stream_gift_event($stream_id, $gift_event);
 
-    $top_donors = pt_get_stream_top_donors($stream_id, 5);
+    $top_donors          = pt_get_stream_top_donors($stream_id, 5);
+    $session_total_gifts = pt_get_stream_session_total_gifts($stream_id);
 
-    /**
-     * Action hook for external real-time broadcasters (WebSocket / Pusher / LiveKit server).
-     */
     do_action('pt_stream_gift_sent', $stream_id, $gift_event, $top_donors);
 
     return rest_ensure_response([
-        'success'     => true,
-        'balance'     => $new_balance,
-        'host_earned' => $host_earned,
-        'gift_event'  => $gift_event,
-        'top_donors'  => $top_donors,
+        'success'             => true,
+        'balance'             => $new_balance,
+        'host_earned'         => $host_earned,
+        'host_earnings'       => $host_earnings,
+        'session_total_gifts' => $session_total_gifts,
+        'gift_event'          => $gift_event,
+        'top_donors'          => $top_donors,
     ]);
+}
+
+/**
+ * Get total gift points/earnings received in the current live session for a room.
+ */
+function pt_get_stream_session_total_gifts($stream_id)
+{
+    global $wpdb;
+
+    $stream_id = sanitize_text_field((string) $stream_id);
+    if ($stream_id === '') {
+        return 0;
+    }
+
+    $logs_table     = pt_stream_gift_logs_table_name();
+    $active_streams = get_option('pt_active_livestreams', []);
+    $started_at     = 0;
+    if (is_array($active_streams) && !empty($active_streams[$stream_id]['started_at'])) {
+        $started_at = (int) $active_streams[$stream_id]['started_at'];
+    }
+
+    if ($started_at > 0) {
+        $started_mysql = wp_date('Y-m-d H:i:s', $started_at);
+        $total = $wpdb->get_var(
+            $wpdb->prepare(
+                "SELECT COALESCE(SUM(CASE WHEN host_earned > 0 THEN host_earned ELSE coins_spent END), 0)
+                 FROM {$logs_table}
+                 WHERE stream_id = %s AND type = 'gift' AND created_at >= %s",
+                $stream_id,
+                $started_mysql
+            )
+        );
+    } else {
+        $total = $wpdb->get_var(
+            $wpdb->prepare(
+                "SELECT COALESCE(SUM(CASE WHEN host_earned > 0 THEN host_earned ELSE coins_spent END), 0)
+                 FROM {$logs_table}
+                 WHERE stream_id = %s AND type = 'gift'",
+                $stream_id
+            )
+        );
+    }
+
+    return max(0, (int) $total);
 }
 
 /**
@@ -643,7 +825,7 @@ function pt_get_stream_top_donors($stream_id, $limit = 5)
     $table = pt_stream_gift_logs_table_name();
     $rows  = $wpdb->get_results(
         $wpdb->prepare(
-            "SELECT sender_id, SUM(points) AS total_points
+            "SELECT sender_id, SUM(CASE WHEN coins_spent > 0 THEN coins_spent ELSE points END) AS total_points
              FROM {$table}
              WHERE stream_id = %s
                AND type = 'gift'
@@ -688,9 +870,287 @@ function pt_rest_stream_leaderboard(WP_REST_Request $request)
     $user_id   = get_current_user_id();
 
     return rest_ensure_response([
-        'stream_id'    => $stream_id,
-        'balance'      => $user_id > 0 ? pt_get_user_flower_balance($user_id) : 0,
-        'top_donors'   => pt_get_stream_top_donors($stream_id, 5),
-        'recent_gifts' => pt_get_stream_recent_gift_events($stream_id),
+        'stream_id'           => $stream_id,
+        'balance'             => $user_id > 0 ? pt_get_user_flower_balance($user_id) : 0,
+        'session_total_gifts' => pt_get_stream_session_total_gifts($stream_id),
+        'top_donors'          => pt_get_stream_top_donors($stream_id, 5),
+        'recent_gifts'        => pt_get_stream_recent_gift_events($stream_id),
     ]);
+}
+
+/**
+ * --------------------------------------------------------------------------
+ * 3. Host Dashboard Shortcode: [streamer_gift_dashboard] & Payout Requests
+ * --------------------------------------------------------------------------
+ */
+add_action('init', 'pt_handle_streamer_payout_request_submit');
+function pt_handle_streamer_payout_request_submit()
+{
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST' || empty($_POST['pt_stream_payout_submit'])) {
+        return;
+    }
+    if (!is_user_logged_in()) {
+        return;
+    }
+
+    $nonce = isset($_POST['pt_stream_payout_nonce']) ? sanitize_text_field(wp_unslash($_POST['pt_stream_payout_nonce'])) : '';
+    if (!wp_verify_nonce($nonce, 'pt_stream_payout_action')) {
+        set_transient('pt_payout_notice_' . get_current_user_id(), ['type' => 'error', 'msg' => 'Phiên bảo mật không hợp lệ.'], 60);
+        return;
+    }
+
+    global $wpdb;
+    $user_id      = get_current_user_id();
+    $amount       = isset($_POST['payout_amount']) ? absint($_POST['payout_amount']) : 0;
+    $method       = isset($_POST['payout_method']) ? sanitize_key(wp_unslash($_POST['payout_method'])) : 'bank_transfer';
+    $account_info = isset($_POST['payout_account']) ? sanitize_text_field(wp_unslash($_POST['payout_account'])) : '';
+
+    if ($amount < 10) {
+        set_transient('pt_payout_notice_' . $user_id, ['type' => 'error', 'msg' => 'Số điểm rút tối thiểu là 10 💎.'], 60);
+        return;
+    }
+    if ($account_info === '') {
+        set_transient('pt_payout_notice_' . $user_id, ['type' => 'error', 'msg' => 'Vui lòng nhập thông tin tài khoản nhận thanh toán.'], 60);
+        return;
+    }
+
+    pt_ensure_stream_wallet_row($user_id);
+    $wallets_table = pt_stream_wallets_table_name();
+    $payout_table  = pt_stream_payout_requests_table_name();
+
+    $wpdb->query('START TRANSACTION');
+
+    $deducted = $wpdb->query(
+        $wpdb->prepare(
+            "UPDATE {$wallets_table}
+             SET earnings_balance = earnings_balance - %d
+             WHERE user_id = %d AND earnings_balance >= %d",
+            $amount,
+            $user_id,
+            $amount
+        )
+    );
+
+    if ($deducted === false || (int) $wpdb->rows_affected !== 1) {
+        $wpdb->query('ROLLBACK');
+        set_transient('pt_payout_notice_' . $user_id, ['type' => 'error', 'msg' => 'Số dư quà tích lũy không đủ để tạo yêu cầu rút.'], 60);
+        return;
+    }
+
+    $inserted = $wpdb->insert(
+        $payout_table,
+        [
+            'user_id'      => $user_id,
+            'amount'       => $amount,
+            'method'       => $method,
+            'account_info' => $account_info,
+            'status'       => 'pending',
+            'note'         => '',
+            'created_at'   => current_time('mysql'),
+        ],
+        ['%d', '%d', '%s', '%s', '%s', '%s', '%s']
+    );
+
+    if ($inserted === false) {
+        $wpdb->query('ROLLBACK');
+        set_transient('pt_payout_notice_' . $user_id, ['type' => 'error', 'msg' => 'Không thể lưu yêu cầu rút tiền. Vui lòng thử lại.'], 60);
+        return;
+    }
+
+    $wpdb->query('COMMIT');
+    pt_sync_wallet_usermeta_cache($user_id);
+
+    set_transient('pt_payout_notice_' . $user_id, ['type' => 'success', 'msg' => sprintf('Đã gửi yêu cầu quy đổi %s 💎 thành công!', number_format_i18n($amount))], 60);
+}
+
+add_shortcode('streamer_gift_dashboard', 'pt_render_streamer_gift_dashboard_shortcode');
+function pt_render_streamer_gift_dashboard_shortcode()
+{
+    if (!is_user_logged_in()) {
+        return '<div class="pt-sgd-notice">Vui lòng đăng nhập để xem bảng thống kê quà tặng Livestream.</div>';
+    }
+
+    global $wpdb;
+    pt_maybe_create_stream_gift_logs_table();
+
+    $user_id       = get_current_user_id();
+    $wallet        = pt_get_user_stream_wallet($user_id);
+    $logs_table    = pt_stream_gift_logs_table_name();
+    $payout_table  = pt_stream_payout_requests_table_name();
+    $share_percent = (int) round(pt_get_stream_revenue_share_rate() * 100);
+
+    $total_received = (int) $wpdb->get_var(
+        $wpdb->prepare(
+            "SELECT COALESCE(SUM(host_earned), 0)
+             FROM {$logs_table}
+             WHERE receiver_id = %d AND type = 'gift'",
+            $user_id
+        )
+    );
+
+    $gift_logs = $wpdb->get_results(
+        $wpdb->prepare(
+            "SELECT l.*, u.display_name AS sender_name, u.user_login AS sender_login
+             FROM {$logs_table} l
+             LEFT JOIN {$wpdb->users} u ON l.sender_id = u.ID
+             WHERE l.receiver_id = %d AND l.type = 'gift'
+             ORDER BY l.id DESC
+             LIMIT 50",
+            $user_id
+        ),
+        ARRAY_A
+    );
+
+    $payouts = $wpdb->get_results(
+        $wpdb->prepare(
+            "SELECT * FROM {$payout_table} WHERE user_id = %d ORDER BY id DESC LIMIT 20",
+            $user_id
+        ),
+        ARRAY_A
+    );
+
+    $notice = get_transient('pt_payout_notice_' . $user_id);
+    if ($notice) {
+        delete_transient('pt_payout_notice_' . $user_id);
+    }
+
+    ob_start();
+    ?>
+    <div class="pt-sgd-wrap">
+        <style>
+            .pt-sgd-wrap { max-width: 980px; margin: 20px auto; font-family: inherit; color: #1e293b; }
+            .pt-sgd-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 22px; }
+            .pt-sgd-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 16px 18px; box-shadow: 0 4px 12px rgba(15,23,42,.04); }
+            .pt-sgd-card-label { font-size: 12px; font-weight: 700; text-transform: uppercase; color: #64748b; margin-bottom: 6px; }
+            .pt-sgd-card-val { font-size: 24px; font-weight: 800; color: #0f172a; }
+            .pt-sgd-card--earn { background: linear-gradient(135deg, #fffbeb, #fef3c7); border-color: #fde68a; }
+            .pt-sgd-panel { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 18px 20px; margin-bottom: 20px; }
+            .pt-sgd-panel h3 { margin: 0 0 12px; font-size: 16px; font-weight: 800; }
+            .pt-sgd-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; align-items: end; }
+            .pt-sgd-field label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; color: #475569; }
+            .pt-sgd-field input, .pt-sgd-field select { width: 100%; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 9px; font-size: 14px; }
+            .pt-sgd-btn { padding: 10px 18px; border: none; border-radius: 9px; background: #012068; color: #fff; font-weight: 700; cursor: pointer; }
+            .pt-sgd-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+            .pt-sgd-table th, .pt-sgd-table td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #f1f5f9; }
+            .pt-sgd-table th { font-size: 11px; text-transform: uppercase; color: #64748b; background: #f8fafc; }
+            .pt-sgd-alert { padding: 12px 14px; border-radius: 10px; margin-bottom: 16px; font-size: 13px; font-weight: 600; }
+            .pt-sgd-alert.success { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+            .pt-sgd-alert.error { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+            .pt-sgd-badge { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: #fef3c7; color: #92400e; }
+        </style>
+
+        <?php if (!empty($notice['msg'])) : ?>
+            <div class="pt-sgd-alert <?php echo esc_attr($notice['type'] === 'success' ? 'success' : 'error'); ?>">
+                <?php echo esc_html($notice['msg']); ?>
+            </div>
+        <?php endif; ?>
+
+        <div class="pt-sgd-cards">
+            <div class="pt-sgd-card pt-sgd-card--earn">
+                <div class="pt-sgd-card-label">Số dư Quà tích lũy (Có thể rút)</div>
+                <div class="pt-sgd-card-val"><?php echo esc_html(number_format_i18n($wallet['earnings_balance'])); ?> 💎</div>
+            </div>
+            <div class="pt-sgd-card">
+                <div class="pt-sgd-card-label">Tổng doanh thu quà đã nhận</div>
+                <div class="pt-sgd-card-val"><?php echo esc_html(number_format_i18n($total_received)); ?> 💎</div>
+            </div>
+            <div class="pt-sgd-card">
+                <div class="pt-sgd-card-label">Ví Xu chi tiêu (Tặng quà)</div>
+                <div class="pt-sgd-card-val"><?php echo esc_html(number_format_i18n($wallet['coins_balance'])); ?> 🌸</div>
+            </div>
+            <div class="pt-sgd-card">
+                <div class="pt-sgd-card-label">Tỷ lệ chia sẻ Host</div>
+                <div class="pt-sgd-card-val"><?php echo esc_html((string) $share_percent); ?>%</div>
+            </div>
+        </div>
+
+        <div class="pt-sgd-panel">
+            <h3>💸 Yêu cầu rút tiền / quy đổi (Payout Request)</h3>
+            <form method="post" class="pt-sgd-form">
+                <?php wp_nonce_field('pt_stream_payout_action', 'pt_stream_payout_nonce'); ?>
+                <div class="pt-sgd-field">
+                    <label for="pt-sgd-amount">Số điểm quy đổi (💎)</label>
+                    <input type="number" id="pt-sgd-amount" name="payout_amount" min="10" max="<?php echo esc_attr((string) max(10, $wallet['earnings_balance'])); ?>" required placeholder="Tối thiểu 10" />
+                </div>
+                <div class="pt-sgd-field">
+                    <label for="pt-sgd-method">Hình thức nhận</label>
+                    <select id="pt-sgd-method" name="payout_method">
+                        <option value="bank_transfer">Chuyển khoản Ngân hàng</option>
+                        <option value="paypal">PayPal</option>
+                        <option value="momo">Ví MoMo</option>
+                    </select>
+                </div>
+                <div class="pt-sgd-field">
+                    <label for="pt-sgd-account">Thông tin tài khoản nhận</label>
+                    <input type="text" id="pt-sgd-account" name="payout_account" required placeholder="STK - Ngân hàng - Tên chủ TK" />
+                </div>
+                <div class="pt-sgd-field">
+                    <button type="submit" name="pt_stream_payout_submit" value="1" class="pt-sgd-btn">Gửi yêu cầu</button>
+                </div>
+            </form>
+
+            <?php if (!empty($payouts)) : ?>
+                <table class="pt-sgd-table" style="margin-top:16px;">
+                    <thead>
+                        <tr>
+                            <th>Thời gian</th>
+                            <th>Số điểm</th>
+                            <th>Phương thức</th>
+                            <th>Tài khoản</th>
+                            <th>Trạng thái</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($payouts as $p) : ?>
+                            <tr>
+                                <td><?php echo esc_html((string) $p['created_at']); ?></td>
+                                <td><strong><?php echo esc_html(number_format_i18n((int) $p['amount'])); ?> 💎</strong></td>
+                                <td><?php echo esc_html((string) $p['method']); ?></td>
+                                <td><?php echo esc_html((string) $p['account_info']); ?></td>
+                                <td><span class="pt-sgd-badge"><?php echo esc_html(strtoupper((string) $p['status'])); ?></span></td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            <?php endif; ?>
+        </div>
+
+        <div class="pt-sgd-panel">
+            <h3>🎁 Lịch sử quà tặng đã nhận</h3>
+            <?php if (empty($gift_logs)) : ?>
+                <p style="margin:0;color:#64748b;font-size:13px;">Chưa có giao dịch tặng quà nào.</p>
+            <?php else : ?>
+                <div style="overflow-x:auto;">
+                    <table class="pt-sgd-table">
+                        <thead>
+                            <tr>
+                                <th>Thời gian</th>
+                                <th>Phiên Live</th>
+                                <th>Người tặng</th>
+                                <th>Quà tặng</th>
+                                <th>Xu đã chi</th>
+                                <th>Host nhận</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($gift_logs as $row) :
+                                $sender_label = !empty($row['sender_name']) ? $row['sender_name'] : (!empty($row['sender_login']) ? $row['sender_login'] : ('User #' . (int) $row['sender_id']));
+                            ?>
+                                <tr>
+                                    <td><?php echo esc_html((string) $row['created_at']); ?></td>
+                                    <td>#<?php echo esc_html((string) $row['stream_id']); ?></td>
+                                    <td><strong><?php echo esc_html($sender_label); ?></strong></td>
+                                    <td><?php echo esc_html((string) $row['gift_name']); ?> (x<?php echo esc_html((string) $row['quantity']); ?>)</td>
+                                    <td><?php echo esc_html(number_format_i18n((int) $row['coins_spent'])); ?> 🌸</td>
+                                    <td><strong style="color:#d97706;">+<?php echo esc_html(number_format_i18n((int) $row['host_earned'])); ?> 💎</strong></td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php endif; ?>
+        </div>
+    </div>
+    <?php
+    return ob_get_clean();
 }
