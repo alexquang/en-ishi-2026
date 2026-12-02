@@ -635,10 +635,13 @@
         startUptimeClock(0);
         if (els.standbyOverlay) els.standbyOverlay.classList.add('is-hidden');
 
-        if (!hlsUrl && !connectedToLiveKit) {
-            startChunkRecorder();
-            startPeerHost(state.roomName);
-            startFrameBroadcaster();
+        if (!hlsUrl) {
+            if (!connectedToLiveKit) {
+                startChunkRecorder();
+                startPeerHost(state.roomName);
+            }
+            // Always push lightweight frame snapshots so viewers behind strict NAT/firewalls still see video
+            startFrameBroadcaster(connectedToLiveKit ? 250 : 90);
         }
 
         if (els.startLiveBtn) {
@@ -807,12 +810,13 @@
                 if (els.standbyOverlay) els.standbyOverlay.classList.add('is-hidden');
                 if (typeof setStatusBadge === 'function') setStatusBadge(true);
 
-                // If host isn't publishing via LiveKit, fall back to PeerJS / Frame viewer
+                // If host isn't publishing via LiveKit within 2.5s, fall back to PeerJS / Frame viewer
                 setTimeout(() => {
-                    if (!receivedLiveKitTrack && state.roomName === roomName && !state.hlsInstance) {
+                    const hasPlayingVideo = els.videoMount && els.videoMount.querySelector('video') && els.videoMount.querySelector('video').videoWidth > 0;
+                    if (!receivedLiveKitTrack && !hasPlayingVideo && state.roomName === roomName && !state.hlsInstance) {
                         startPeerViewer(roomName);
                     }
-                }, 800);
+                }, 2500);
                 return;
             } catch (err) {
                 console.warn('Viewer LiveKit fallback to Peer/Frame relay:', err.message);
@@ -954,7 +958,7 @@
         });
     }
 
-    function startFrameBroadcaster() {
+    function startFrameBroadcaster(intervalMs = 90) {
         if (state.framePushTimer) {
             clearInterval(state.framePushTimer);
             state.framePushTimer = null;
@@ -997,13 +1001,15 @@
             } catch (e) {
                 pushing = false;
             }
-        }, 90);
+        }, intervalMs);
     }
 
     function startFrameViewer(roomName) {
         if (!els.videoMount || state.roomName !== roomName) return;
+        const existingVid = els.videoMount.querySelector('video');
+        if (existingVid && existingVid.videoWidth > 0) return;
         stopChunkViewer();
-        const safeRoom = String(roomName || '').replace(/[^a-zA-Z0-9_-]/g, '');
+        const safeRoom = String(roomName || '').toLowerCase().replace(/[^a-z0-9_-]/g, '');
         const baseFrameUrl = `/wp-content/uploads/pt-live-chunks/${safeRoom}/latest.jpg`;
 
         els.videoMount.innerHTML = '';
@@ -1091,12 +1097,15 @@
 
         lkRoom.on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
             if (track.kind === 'video') {
+                stopChunkViewer();
                 if (els.videoMount) {
                     els.videoMount.innerHTML = '';
                     const el = track.attach();
                     el.autoplay = true;
                     el.playsInline = true;
+                    el.muted = true;
                     els.videoMount.appendChild(el);
+                    el.play().catch(() => {});
                 }
                 if (els.standbyOverlay) els.standbyOverlay.classList.add('is-hidden');
                 updateStatusUI(true, '🔴 LIVE');
