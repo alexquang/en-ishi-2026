@@ -2997,9 +2997,23 @@ function pt_get_user_pmpro_deposit_summary($user_id = 0)
             : get_current_user_id();
     }
 
-    $level_name = function_exists('pt_get_user_membership_level')
-        ? (pt_get_user_membership_level($user_id) ?: 'Free')
-        : 'Free';
+    $level_name = 'Free';
+    if ($user_id > 0) {
+        if (function_exists('pmpro_getMembershipLevelsForUser')) {
+            $levels = pmpro_getMembershipLevelsForUser($user_id);
+            if (!empty($levels) && is_array($levels)) {
+                $names = array_filter(array_map(function ($lvl) {
+                    return !empty($lvl->name) ? (string) $lvl->name : '';
+                }, $levels));
+                if (!empty($names)) {
+                    $level_name = implode(', ', $names);
+                }
+            }
+        }
+        if ($level_name === 'Free' && function_exists('pt_get_member_level_name')) {
+            $level_name = pt_get_member_level_name($user_id) ?: 'Free';
+        }
+    }
 
     $summary = [
         'total'        => 0.0,
