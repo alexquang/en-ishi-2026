@@ -813,6 +813,33 @@
                 state.lkRoom = lkRoom;
                 updateRemoteViewerCount();
 
+                // Attach any already-subscribed tracks from remote participants
+                if (lkRoom.remoteParticipants) {
+                    lkRoom.remoteParticipants.forEach((participant) => {
+                        if (!participant || !participant.trackPublications) return;
+                        participant.trackPublications.forEach((pub) => {
+                            if (pub && pub.isSubscribed && pub.track) {
+                                if (pub.track.kind === 'video' && els.videoMount && !els.videoMount.querySelector('video')) {
+                                    receivedLiveKitTrack = true;
+                                    stopChunkViewer();
+                                    els.videoMount.innerHTML = '';
+                                    const el = pub.track.attach();
+                                    el.autoplay = true;
+                                    el.playsInline = true;
+                                    el.muted = true;
+                                    els.videoMount.appendChild(el);
+                                    el.play().catch(() => {});
+                                } else if (pub.track.kind === 'audio') {
+                                    const audioEl = pub.track.attach();
+                                    audioEl.autoplay = true;
+                                    document.body.appendChild(audioEl);
+                                    audioEl.play().catch(() => {});
+                                }
+                            }
+                        });
+                    });
+                }
+
                 if (els.standbyOverlay) els.standbyOverlay.classList.add('is-hidden');
                 if (typeof setStatusBadge === 'function') setStatusBadge(true);
 
@@ -1124,7 +1151,9 @@
                 startUptimeClock(0);
             } else if (track.kind === 'audio') {
                 const audioEl = track.attach();
+                audioEl.autoplay = true;
                 document.body.appendChild(audioEl);
+                audioEl.play().catch(() => {});
             }
             updateRemoteViewerCount();
         });
