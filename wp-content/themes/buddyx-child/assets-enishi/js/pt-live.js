@@ -529,7 +529,12 @@
         url.searchParams.set('room', roomName);
         url.searchParams.set('role', asHost ? 'host' : 'viewer');
 
-        const res = await fetch(url.toString(), { credentials: 'same-origin' });
+        const res = await fetch(url.toString(), {
+            credentials: 'same-origin',
+            headers: {
+                'X-WP-Nonce': cfg.restNonce || '',
+            },
+        });
         if (!res.ok) {
             throw new Error('Failed to fetch LiveKit token (' + res.status + ')');
         }
