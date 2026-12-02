@@ -32,6 +32,19 @@ $active_streams = function_exists('pt_get_active_livestreams_list')
     ? pt_get_active_livestreams_list()
     : [];
 
+$flower_balance = ($is_logged_in && function_exists('pt_get_user_flower_balance'))
+    ? pt_get_user_flower_balance($user_id)
+    : 0;
+$gift_catalog = function_exists('pt_get_stream_gift_catalog')
+    ? pt_get_stream_gift_catalog()
+    : [];
+$topup_packages = function_exists('pt_get_pmpro_topup_packages_for_ui')
+    ? pt_get_pmpro_topup_packages_for_ui()
+    : [];
+$pmpro_levels_url = function_exists('pmpro_url')
+    ? pmpro_url('levels')
+    : home_url('/membership-levels/');
+
 if ($requested_room === '') {
     $requested_room = !empty($active_streams[0]['room']) ? $active_streams[0]['room'] : 'enishi-main';
 }
@@ -149,6 +162,9 @@ if (!$initial_host) {
 
                     <!-- Floating Reactions -->
                     <div id="ptlive-reactions-layer" class="ptlive-reactions-layer"></div>
+
+                    <!-- Real-time Gift Toast / Animation Overlay -->
+                    <div id="ptlive-gift-banner-layer" class="ptlive-gift-banner-layer" aria-live="polite"></div>
                 </div>
 
                 <!-- CONTROLS BAR -->
@@ -189,6 +205,47 @@ if (!$initial_host) {
                         <button type="button" class="ptlive-react-btn" data-emoji="👏" title="Clap">👏</button>
                         <button type="button" class="ptlive-react-btn" data-emoji="🎉" title="Party">🎉</button>
                         <button type="button" class="ptlive-react-btn" data-emoji="☕" title="Coffee">☕</button>
+                    </div>
+                </div>
+
+                <!-- VIRTUAL GIFTING BAR (Flower Wallet & Gift Selector) -->
+                <div class="ptlive-gift-bar" id="ptlive-gift-bar">
+                    <div class="ptlive-gift-wallet">
+                        <span class="ptlive-wallet-pill">
+                            <span class="ptlive-wallet-icon">🌸</span>
+                            <span>Số dư: <strong id="ptlive-flower-balance"><?php echo esc_html(number_format_i18n($flower_balance)); ?></strong> Hoa</span>
+                        </span>
+                        <button type="button" id="ptlive-btn-open-topup" class="ptlive-btn-topup">
+                            <i class="fa-solid fa-plus"></i> Nạp Hoa
+                        </button>
+                    </div>
+
+                    <div class="ptlive-gift-selector" role="group" aria-label="Chọn quà tặng">
+                        <?php
+                        $first_gift = true;
+                        foreach ($gift_catalog as $gift_item) :
+                            $gid = (string) ($gift_item['id'] ?? '');
+                        ?>
+                            <button
+                                type="button"
+                                class="ptlive-gift-option <?php echo $first_gift ? 'is-selected' : ''; ?>"
+                                data-gift-id="<?php echo esc_attr($gid); ?>"
+                                data-gift-cost="<?php echo esc_attr((string) ($gift_item['cost'] ?? 1)); ?>"
+                            >
+                                <span class="ptlive-gift-emoji"><?php echo esc_html((string) ($gift_item['emoji'] ?? '🌹')); ?></span>
+                                <span class="ptlive-gift-meta">
+                                    <span class="ptlive-gift-name"><?php echo esc_html((string) ($gift_item['name'] ?? '')); ?></span>
+                                    <span class="ptlive-gift-cost"><?php echo esc_html((string) ($gift_item['cost'] ?? 1)); ?> 🌸</span>
+                                </span>
+                            </button>
+                        <?php
+                            $first_gift = false;
+                        endforeach;
+                        ?>
+                        <button type="button" id="ptlive-btn-send-gift" class="ptlive-btn btn-gift-send">
+                            <i class="fa-solid fa-gift"></i>
+                            <span>Tặng</span>
+                        </button>
                     </div>
                 </div>
 
@@ -257,11 +314,22 @@ if (!$initial_host) {
                 </div>
             </div>
 
-            <!-- RIGHT: REAL-TIME LIVE CHAT -->
+            <!-- RIGHT: REAL-TIME LIVE CHAT & TOP DONATE -->
             <aside class="ptlive-chat-card">
                 <div class="ptlive-chat-header">
                     <h3><i class="fa-regular fa-comments"></i> Live Chat</h3>
                     <span id="ptlive-chat-room-tag" class="ptlive-chat-room-tag">#<?php echo esc_html($requested_room); ?></span>
+                </div>
+
+                <!-- TOP DONATE LEADERBOARD -->
+                <div class="ptlive-top-donors" id="ptlive-top-donors-box">
+                    <div class="ptlive-top-donors-head">
+                        <span><i class="fa-solid fa-crown" style="color:var(--ptlive-amber);"></i> Top Donate</span>
+                        <small>Phiên Live</small>
+                    </div>
+                    <div id="ptlive-top-donors-list" class="ptlive-top-donors-list">
+                        <div class="ptlive-top-donors-empty">Chưa có lượt tặng hoa nào.</div>
+                    </div>
                 </div>
 
                 <div id="ptlive-chat-messages" class="ptlive-chat-messages">
@@ -310,23 +378,65 @@ if (!$initial_host) {
 
 <div id="ptlive-toast" class="ptlive-toast"></div>
 
+<!-- TOP-UP FLOWERS MODAL (PMPro Checkout) -->
+<div id="ptlive-topup-modal" class="ptlive-modal" hidden>
+    <div class="ptlive-modal-backdrop" data-close-topup></div>
+    <div class="ptlive-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="ptlive-topup-title">
+        <div class="ptlive-modal-head">
+            <h3 id="ptlive-topup-title">🌸 Nạp thêm Hoa để tặng Streamer</h3>
+            <button type="button" class="ptlive-modal-close" data-close-topup aria-label="Đóng">&times;</button>
+        </div>
+        <p class="ptlive-modal-desc" id="ptlive-topup-desc">
+            Chọn gói nạp hoa bên dưới để thanh toán nhanh qua Paid Memberships Pro.
+        </p>
+        <div id="ptlive-topup-packages" class="ptlive-topup-packages">
+            <?php foreach ($topup_packages as $pkg) : ?>
+                <a class="ptlive-topup-pkg" href="<?php echo esc_url($pkg['checkout_url']); ?>" target="_blank" rel="noopener">
+                    <div class="ptlive-topup-pkg-left">
+                        <span class="ptlive-topup-pkg-emoji">🌸</span>
+                        <div>
+                            <strong><?php echo esc_html($pkg['name']); ?></strong>
+                            <small>+<?php echo esc_html(number_format_i18n((int) $pkg['flowers'])); ?> Hoa</small>
+                        </div>
+                    </div>
+                    <span class="ptlive-topup-pkg-cta">
+                        <?php echo !empty($pkg['price']) ? esc_html($pkg['price']) : 'Nạp ngay'; ?>
+                    </span>
+                </a>
+            <?php endforeach; ?>
+        </div>
+        <div class="ptlive-modal-foot">
+            <a href="<?php echo esc_url($pmpro_levels_url); ?>" class="ptlive-btn" target="_blank" rel="noopener">
+                Xem tất cả gói nạp
+            </a>
+        </div>
+    </div>
+</div>
+
 <script>
     window.ptLiveConfig = <?php echo wp_json_encode([
-        'ajaxUrl'         => admin_url('admin-ajax.php'),
-        'restTokenUrl'    => rest_url('enishi/v1/livekit-token'),
-        'nonce'           => wp_create_nonce('pt_live_nonce'),
-        'isLoggedIn'      => $is_logged_in,
-        'userId'          => $user_id,
-        'userName'        => $user_name,
-        'userAvatar'      => $user_avatar,
-        'userRoom'        => $user_room,
-        'initialRoom'     => $requested_room,
-        'initialMode'     => $requested_mode === 'host' ? 'host' : 'watch',
-        'placeId'         => $place_id,
-        'placeName'       => $place_name,
-        'placeAddress'    => $place_address,
-        'initialStreams'  => $active_streams,
-        'initialHostInfo' => $initial_host,
+        'ajaxUrl'            => admin_url('admin-ajax.php'),
+        'restTokenUrl'       => rest_url('enishi/v1/livekit-token'),
+        'restSendGiftUrl'    => rest_url('stream/v1/send-gift'),
+        'restLeaderboardUrl' => rest_url('stream/v1/leaderboard'),
+        'restNonce'          => wp_create_nonce('wp_rest'),
+        'nonce'              => wp_create_nonce('pt_live_nonce'),
+        'isLoggedIn'         => $is_logged_in,
+        'userId'             => $user_id,
+        'userName'           => $user_name,
+        'userAvatar'         => $user_avatar,
+        'userRoom'           => $user_room,
+        'initialRoom'        => $requested_room,
+        'initialMode'        => $requested_mode === 'host' ? 'host' : 'watch',
+        'placeId'            => $place_id,
+        'placeName'          => $place_name,
+        'placeAddress'       => $place_address,
+        'initialStreams'     => $active_streams,
+        'initialHostInfo'    => $initial_host,
+        'flowerBalance'      => $flower_balance,
+        'giftCatalog'        => array_values($gift_catalog),
+        'topupPackages'      => $topup_packages,
+        'levelsUrl'          => $pmpro_levels_url,
     ]); ?>;
 </script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>

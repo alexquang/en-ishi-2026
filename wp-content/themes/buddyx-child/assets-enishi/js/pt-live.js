@@ -31,6 +31,10 @@
         chatPollTimer: null,
         lastChatId: 0,
         seenChatIds: new Set(),
+        seenGiftIds: new Set(),
+        selectedGiftId: (Array.isArray(cfg.giftCatalog) && cfg.giftCatalog[0] ? cfg.giftCatalog[0].id : 'rose'),
+        flowerBalance: Number(cfg.flowerBalance || 0),
+        isSendingGift: false,
         activeCategoryFilter: 'all',
         streams: Array.isArray(cfg.initialStreams) ? cfg.initialStreams : [],
         currentHostInfo: cfg.initialHostInfo || null,
@@ -88,6 +92,15 @@
         els.streamsGrid = document.getElementById('ptlive-streams-grid');
         els.activeTotalCount = document.getElementById('ptlive-active-total-count');
         els.toast = document.getElementById('ptlive-toast');
+
+        // Virtual Gifting & Top Donate
+        els.flowerBalance = document.getElementById('ptlive-flower-balance');
+        els.sendGiftBtn = document.getElementById('ptlive-btn-send-gift');
+        els.openTopupBtn = document.getElementById('ptlive-btn-open-topup');
+        els.topupModal = document.getElementById('ptlive-topup-modal');
+        els.topupDesc = document.getElementById('ptlive-topup-desc');
+        els.giftBannerLayer = document.getElementById('ptlive-gift-banner-layer');
+        els.topDonorsList = document.getElementById('ptlive-top-donors-list');
     }
 
     function showToast(msg) {
@@ -1061,6 +1074,11 @@
 
                 if (data.type === 'reaction') {
                     spawnFloatingReaction(data.emoji || '❤️');
+                } else if (data.type === 'gift' && data.event) {
+                    handleIncomingGiftEvent(data.event, false);
+                    if (Array.isArray(data.top_donors)) {
+                        renderTopDonors(data.top_donors);
+                    }
                 } else if (data.type === 'chat' && data.text) {
                     if (data.id && state.seenChatIds.has(String(data.id))) return;
                     if (data.id) state.seenChatIds.add(String(data.id));
@@ -1333,7 +1351,201 @@
                 state.streams = data.streams;
                 renderStreamsDirectory();
             }
+
+            if (Array.isArray(data.gift_events)) {
+                data.gift_events.forEach((ev) => {
+                    handleIncomingGiftEvent(ev, initial);
+                });
+            }
+
+            if (Array.isArray(data.top_donors)) {
+                renderTopDonors(data.top_donors);
+            }
+
+            if (typeof data.flower_balance === 'number' && cfg.isLoggedIn) {
+                updateFlowerBalanceDisplay(data.flower_balance);
+            }
         } catch (e) {}
+    }
+
+    /* ----------------------------------------------------------------------
+       VIRTUAL GIFTING & TOP DONATE LEADERBOARD
+       ---------------------------------------------------------------------- */
+    function updateFlowerBalanceDisplay(balance) {
+        state.flowerBalance = Math.max(0, Number(balance || 0));
+        if (els.flowerBalance) {
+            els.flowerBalance.textContent = state.flowerBalance.toLocaleString('vi-VN');
+        }
+    }
+
+    function openTopupModal(customMessage) {
+        if (!els.topupModal) return;
+        if (els.topupDesc && customMessage) {
+            els.topupDesc.textContent = customMessage;
+        }
+        els.topupModal.hidden = false;
+        document.body.classList.add('ptlive-modal-open');
+    }
+
+    function closeTopupModal() {
+        if (!els.topupModal) return;
+        els.topupModal.hidden = true;
+        document.body.classList.remove('ptlive-modal-open');
+    }
+
+    function renderTopDonors(donors) {
+        if (!els.topDonorsList) return;
+        if (!Array.isArray(donors) || donors.length === 0) {
+            els.topDonorsList.innerHTML = '<div class="ptlive-top-donors-empty">Chưa có lượt tặng hoa nào.</div>';
+            return;
+        }
+
+        els.topDonorsList.innerHTML = donors.map((d, idx) => {
+            const rank = Number(d.rank || idx + 1);
+            const medal = rank === 1 ? '🥇' : (rank === 2 ? '🥈' : (rank === 3 ? '🥉' : `#${rank}`));
+            const name = escapeHtml(d.name || 'Viewer');
+            const pts = Number(d.total_points || 0).toLocaleString('vi-VN');
+            const avatar = escapeHtml(d.avatar || '');
+            return `
+                <div class="ptlive-donor-row rank-${rank}">
+                    <span class="ptlive-donor-rank">${medal}</span>
+                    ${avatar ? `<img class="ptlive-donor-avatar" src="${avatar}" alt="${name}" />` : ''}
+                    <span class="ptlive-donor-name">${name}</span>
+                    <span class="ptlive-donor-points">${pts} 🌸</span>
+                </div>
+            `;
+        }).join('');
+    }
+
+    function showGiftBannerAnimation(event) {
+        if (!els.giftBannerLayer || !event) return;
+        const sender = escapeHtml(event.sender_name || 'Viewer');
+        const giftName = escapeHtml(event.gift_name || 'Quà tặng');
+        const emoji = escapeHtml(event.emoji || '🌹');
+        const qty = Number(event.quantity || 1);
+        const animClass = event.animation === 'grand' ? 'is-grand' : (event.animation === 'burst' ? 'is-burst' : 'is-float');
+
+        const banner = document.createElement('div');
+        banner.className = `ptlive-gift-banner ${animClass}`;
+        banner.innerHTML = `
+            <span class="ptlive-gift-banner-emoji">${emoji}</span>
+            <span class="ptlive-gift-banner-text">
+                <strong>${sender}</strong> vừa tặng <strong>${qty > 1 ? qty + 'x ' : ''}${giftName}</strong>
+            </span>
+        `;
+        els.giftBannerLayer.appendChild(banner);
+
+        // Spawn extra floating emojis for visual impact
+        const burstCount = event.animation === 'grand' ? 10 : (event.animation === 'burst' ? 5 : 2);
+        for (let i = 0; i < burstCount; i++) {
+            setTimeout(() => spawnFloatingReaction(event.emoji || '🌹'), i * 110);
+        }
+
+        setTimeout(() => {
+            banner.classList.add('is-leaving');
+            setTimeout(() => banner.remove(), 350);
+        }, 3400);
+    }
+
+    function handleIncomingGiftEvent(event, silent = false) {
+        if (!event || !event.id) return;
+        const idKey = String(event.id);
+        if (state.seenGiftIds.has(idKey)) return;
+        state.seenGiftIds.add(idKey);
+
+        if (!silent) {
+            showGiftBannerAnimation(event);
+            if (els.chatMessages) {
+                const sys = document.createElement('div');
+                sys.className = 'ptlive-chat-system ptlive-chat-gift';
+                const qty = Number(event.quantity || 1);
+                sys.textContent = `${event.emoji || '🌹'} ${event.sender_name || 'Viewer'} vừa tặng ${qty > 1 ? qty + 'x ' : ''}${event.gift_name || 'Hoa'}`;
+                els.chatMessages.appendChild(sys);
+                els.chatMessages.scrollTop = els.chatMessages.scrollHeight;
+            }
+        }
+    }
+
+    async function sendSelectedGift() {
+        if (!cfg.isLoggedIn) {
+            showToast('Vui lòng đăng nhập để tặng hoa cho streamer!');
+            return;
+        }
+        if (state.isSendingGift) return;
+
+        const giftId = state.selectedGiftId || 'rose';
+        const restUrl = cfg.restSendGiftUrl || '/wp-json/stream/v1/send-gift';
+
+        state.isSendingGift = true;
+        if (els.sendGiftBtn) {
+            els.sendGiftBtn.disabled = true;
+            els.sendGiftBtn.classList.add('is-loading');
+        }
+
+        try {
+            const res = await fetch(restUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-WP-Nonce': cfg.restNonce || '',
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify({
+                    stream_id: state.roomName,
+                    gift_id: giftId,
+                    quantity: 1,
+                    nonce: cfg.restNonce || '',
+                }),
+            });
+
+            const json = await res.json();
+
+            if (!res.ok || !json.success) {
+                const errCode = json.code || (json.data && json.data.code);
+                if (errCode === 'INSUFFICIENT_BALANCE') {
+                    if (json.data && typeof json.data.balance === 'number') {
+                        updateFlowerBalanceDisplay(json.data.balance);
+                    }
+                    openTopupModal(json.message || 'Số dư hoa không đủ. Vui lòng nạp thêm qua Paid Memberships Pro!');
+                    return;
+                }
+                showToast(json.message || 'Không thể gửi quà lúc này.');
+                return;
+            }
+
+            if (typeof json.balance === 'number') {
+                updateFlowerBalanceDisplay(json.balance);
+            }
+            if (json.gift_event) {
+                handleIncomingGiftEvent(json.gift_event, false);
+            }
+            if (Array.isArray(json.top_donors)) {
+                renderTopDonors(json.top_donors);
+            }
+
+            // Broadcast immediately over LiveKit DataChannel to host & all viewers
+            if (state.lkRoom && state.lkRoom.localParticipant && json.gift_event) {
+                try {
+                    await state.lkRoom.localParticipant.publishData(
+                        new TextEncoder().encode(JSON.stringify({
+                            type: 'gift',
+                            event: json.gift_event,
+                            top_donors: json.top_donors || [],
+                        })),
+                        { reliable: true }
+                    );
+                } catch (e) {}
+            }
+        } catch (err) {
+            console.error('sendSelectedGift error:', err);
+            showToast('Lỗi kết nối khi gửi quà.');
+        } finally {
+            state.isSendingGift = false;
+            if (els.sendGiftBtn) {
+                els.sendGiftBtn.disabled = false;
+                els.sendGiftBtn.classList.remove('is-loading');
+            }
+        }
     }
 
     function spawnFloatingReaction(emoji = '❤️') {
@@ -1663,6 +1875,29 @@
             btn.addEventListener('click', () => {
                 sendReaction(btn.dataset.emoji || '❤️');
             });
+        });
+
+        // Virtual Gifting
+        document.querySelectorAll('.ptlive-gift-option').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.ptlive-gift-option').forEach((b) => b.classList.remove('is-selected'));
+                btn.classList.add('is-selected');
+                state.selectedGiftId = btn.dataset.giftId || 'rose';
+            });
+        });
+
+        if (els.sendGiftBtn) {
+            els.sendGiftBtn.addEventListener('click', sendSelectedGift);
+        }
+
+        if (els.openTopupBtn) {
+            els.openTopupBtn.addEventListener('click', () => {
+                openTopupModal('Chọn gói nạp hoa bên dưới để thanh toán nhanh qua Paid Memberships Pro.');
+            });
+        }
+
+        document.querySelectorAll('[data-close-topup]').forEach((el) => {
+            el.addEventListener('click', closeTopupModal);
         });
 
         // Chat submit

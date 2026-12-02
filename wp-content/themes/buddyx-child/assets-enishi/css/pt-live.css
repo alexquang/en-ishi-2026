@@ -946,6 +946,387 @@
     transform: translateY(0);
 }
 
+/* --------------------------------------------------------------------------
+   VIRTUAL GIFTING, TOP DONATE & TOP-UP MODAL
+   -------------------------------------------------------------------------- */
+.ptlive-gift-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 16px;
+    background: var(--ptlive-panel-2);
+    border-top: 1px solid var(--ptlive-border);
+}
+
+.ptlive-gift-wallet {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.ptlive-wallet-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: rgba(245, 158, 11, 0.14);
+    border: 1px solid rgba(245, 158, 11, 0.32);
+    color: #fde68a;
+    font-size: 13px;
+}
+
+.ptlive-btn-topup {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 11px;
+    border-radius: 999px;
+    border: 1px solid rgba(99, 102, 241, 0.45);
+    background: rgba(99, 102, 241, 0.2);
+    color: #c7d2fe;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.18s ease;
+}
+
+.ptlive-btn-topup:hover {
+    background: var(--ptlive-accent);
+    color: #fff;
+}
+
+.ptlive-gift-selector {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.ptlive-gift-option {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 11px;
+    border-radius: 10px;
+    border: 1px solid var(--ptlive-border);
+    background: var(--ptlive-panel);
+    color: var(--ptlive-text);
+    cursor: pointer;
+    transition: all 0.18s ease;
+}
+
+.ptlive-gift-option:hover {
+    border-color: rgba(255, 255, 255, 0.25);
+    transform: translateY(-1px);
+}
+
+.ptlive-gift-option.is-selected {
+    border-color: var(--ptlive-amber);
+    background: rgba(245, 158, 11, 0.14);
+    box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.35);
+}
+
+.ptlive-gift-emoji {
+    font-size: 18px;
+    line-height: 1;
+}
+
+.ptlive-gift-meta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    line-height: 1.2;
+}
+
+.ptlive-gift-name {
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.ptlive-gift-cost {
+    font-size: 11px;
+    color: #fcd34d;
+    font-weight: 600;
+}
+
+.btn-gift-send {
+    background: linear-gradient(135deg, #f59e0b, #ec4899) !important;
+    color: #fff !important;
+    border: none !important;
+    font-weight: 700 !important;
+    padding: 9px 16px !important;
+    border-radius: 10px !important;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(236, 72, 153, 0.35);
+}
+
+.btn-gift-send:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+/* Gift Banner Animation Overlay */
+.ptlive-gift-banner-layer {
+    position: absolute;
+    left: 16px;
+    bottom: 68px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    z-index: 25;
+    pointer-events: none;
+    max-width: calc(100% - 32px);
+}
+
+.ptlive-gift-banner {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, rgba(15, 17, 26, 0.88), rgba(99, 102, 241, 0.85));
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    color: #fff;
+    font-size: 13px;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+    animation: ptlive-gift-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.ptlive-gift-banner.is-burst {
+    background: linear-gradient(135deg, rgba(236, 72, 153, 0.92), rgba(99, 102, 241, 0.9));
+}
+
+.ptlive-gift-banner.is-grand {
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.95), rgba(239, 68, 68, 0.92));
+    border-color: #fde68a;
+    transform: scale(1.04);
+}
+
+.ptlive-gift-banner.is-leaving {
+    opacity: 0;
+    transform: translateX(-18px);
+    transition: all 0.3s ease;
+}
+
+.ptlive-gift-banner-emoji {
+    font-size: 22px;
+    line-height: 1;
+}
+
+@keyframes ptlive-gift-in {
+    from { opacity: 0; transform: translateX(-24px) scale(0.92); }
+    to { opacity: 1; transform: translateX(0) scale(1); }
+}
+
+/* Top Donate Leaderboard */
+.ptlive-top-donors {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--ptlive-border);
+    background: rgba(255, 255, 255, 0.02);
+}
+
+.ptlive-top-donors-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ptlive-text);
+    margin-bottom: 8px;
+}
+
+.ptlive-top-donors-head small {
+    color: var(--ptlive-muted);
+    font-weight: 500;
+}
+
+.ptlive-top-donors-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.ptlive-top-donors-empty {
+    font-size: 12px;
+    color: var(--ptlive-muted);
+    padding: 4px 0;
+}
+
+.ptlive-donor-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    padding: 5px 8px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.ptlive-donor-row.rank-1 {
+    background: rgba(245, 158, 11, 0.14);
+    border: 1px solid rgba(245, 158, 11, 0.25);
+}
+
+.ptlive-donor-rank {
+    width: 22px;
+    text-align: center;
+    font-weight: 700;
+}
+
+.ptlive-donor-avatar {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.ptlive-donor-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+}
+
+.ptlive-donor-points {
+    color: #fcd34d;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.ptlive-chat-gift {
+    background: rgba(245, 158, 11, 0.12) !important;
+    border: 1px solid rgba(245, 158, 11, 0.25);
+    color: #fde68a !important;
+    font-weight: 600;
+}
+
+/* Top-up Modal */
+.ptlive-modal[hidden] {
+    display: none;
+}
+
+.ptlive-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 10050;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+
+.ptlive-modal-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(5, 7, 14, 0.72);
+    backdrop-filter: blur(4px);
+}
+
+.ptlive-modal-dialog {
+    position: relative;
+    width: 100%;
+    max-width: 440px;
+    background: var(--ptlive-panel);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 16px;
+    padding: 20px;
+    color: var(--ptlive-text);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+.ptlive-modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 8px;
+}
+
+.ptlive-modal-head h3 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 800;
+}
+
+.ptlive-modal-close {
+    background: transparent;
+    border: none;
+    color: var(--ptlive-muted);
+    font-size: 24px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.ptlive-modal-desc {
+    margin: 0 0 14px;
+    font-size: 13px;
+    color: var(--ptlive-muted);
+}
+
+.ptlive-topup-packages {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+.ptlive-topup-pkg {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--ptlive-panel-2);
+    border: 1px solid var(--ptlive-border);
+    color: var(--ptlive-text);
+    text-decoration: none;
+    transition: all 0.18s ease;
+}
+
+.ptlive-topup-pkg:hover {
+    border-color: var(--ptlive-amber);
+    transform: translateY(-1px);
+}
+
+.ptlive-topup-pkg-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.ptlive-topup-pkg-emoji {
+    font-size: 22px;
+}
+
+.ptlive-topup-pkg-left strong {
+    display: block;
+    font-size: 14px;
+}
+
+.ptlive-topup-pkg-left small {
+    color: #fcd34d;
+    font-weight: 600;
+}
+
+.ptlive-topup-pkg-cta {
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #f59e0b, #ec4899);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.ptlive-modal-foot {
+    display: flex;
+    justify-content: flex-end;
+}
+
 /* Responsive */
 @media (max-width: 1100px) {
     .ptlive-main-grid {

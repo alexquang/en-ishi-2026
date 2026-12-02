@@ -2914,10 +2914,23 @@ function pt_live_get_state_ajax()
         $messages = [];
     }
 
+    $gift_events = function_exists('pt_get_stream_recent_gift_events')
+        ? pt_get_stream_recent_gift_events($room)
+        : [];
+    $top_donors = function_exists('pt_get_stream_top_donors')
+        ? pt_get_stream_top_donors($room, 5)
+        : [];
+    $flower_balance = (is_user_logged_in() && function_exists('pt_get_user_flower_balance'))
+        ? pt_get_user_flower_balance(get_current_user_id())
+        : 0;
+
     wp_send_json_success([
-        'room'     => $room,
-        'messages' => $messages,
-        'streams'  => pt_get_active_livestreams_list(),
+        'room'           => $room,
+        'messages'       => $messages,
+        'streams'        => pt_get_active_livestreams_list(),
+        'gift_events'    => $gift_events,
+        'top_donors'     => $top_donors,
+        'flower_balance' => $flower_balance,
     ]);
 }
 
@@ -3973,6 +3986,11 @@ add_action('wp_footer', function () {
  * Tab Chat kế bên tab Balance trong My Profile
  */
 require_once get_stylesheet_directory() . '/inc/profile-chat.php';
+
+/**
+ * Livestream Virtual Gifting & PMPro Flower Wallet
+ */
+require_once get_stylesheet_directory() . '/inc/stream-gifting.php';
 
 /**
  * =========================================================================
