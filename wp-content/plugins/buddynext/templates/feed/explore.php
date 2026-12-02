@@ -29,7 +29,6 @@ use BuddyNext\Feed\ExploreService;
 
 // ── Current user context ───────────────────────────────────────────────────
 $current_user_id = get_current_user_id();
-$is_guest        = ( 0 === $current_user_id );
 
 // ── Active filter facet ────────────────────────────────────────────────────
 $explore_filter = isset( $_GET['filter'] ) ? sanitize_key( wp_unslash( $_GET['filter'] ) ) : 'all'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
@@ -133,20 +132,6 @@ $bn_explore_filters = array(
 				>
 			</div>
 		</section>
-
-		<!-- Guest join banner -->
-		<?php if ( $is_guest ) : ?>
-			<div class="bn-guest-banner" role="banner">
-				<h3><?php esc_html_e( 'Join the community', 'buddynext' ); ?></h3>
-				<p>
-					<?php esc_html_e( "You're browsing as a guest. Create an account to post, follow people, and join spaces.", 'buddynext' ); ?>
-				</p>
-				<div class="bn-banner-btns">
-					<a href="<?php echo esc_url( wp_registration_url() ); ?>" class="bn-btn" data-variant="primary"><?php esc_html_e( 'Sign up free', 'buddynext' ); ?></a>
-					<a href="<?php echo esc_url( wp_login_url( get_permalink() ) ); ?>" class="bn-btn" data-variant="ghost"><?php esc_html_e( 'Log in', 'buddynext' ); ?></a>
-				</div>
-			</div>
-		<?php endif; ?>
 
 		<!-- Filter row: in-page entity-type filters -->
 		<div class="bn-explore-filters" role="group" aria-label="<?php esc_attr_e( 'Filter what to explore', 'buddynext' ); ?>">
