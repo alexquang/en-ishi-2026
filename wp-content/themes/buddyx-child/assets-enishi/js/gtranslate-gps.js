@@ -704,9 +704,27 @@
     }
   };
 
+  // Prevent BuddyPress livestamp.js from overwriting GTranslate-translated text
+  // every second when moment.fromNow() hasn't actually changed.
+  function installLivestampGTranslateGuard() {
+    if (typeof window.jQuery !== "function") return;
+    window.jQuery(document).on("change.livestamp", function (e, from, to) {
+      const $el = window.jQuery(e.target);
+      if ($el.data("ptLivestampLast") === to) {
+        e.preventDefault();
+        return;
+      }
+      $el.data("ptLivestampLast", to);
+    });
+  }
+
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", initAutoLanguage);
+    document.addEventListener("DOMContentLoaded", function () {
+      installLivestampGTranslateGuard();
+      initAutoLanguage();
+    });
   } else {
+    installLivestampGTranslateGuard();
     initAutoLanguage();
   }
 })();
