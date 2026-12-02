@@ -39,7 +39,7 @@ class ExploreService {
 	 *
 	 * @var string[]
 	 */
-	public const FILTERS = array( 'all', 'members', 'spaces', 'posts', 'discussions', 'media' );
+	public const FILTERS = array( 'all', 'members', 'spaces', 'posts', 'discussions', 'media', 'groups' );
 
 	/**
 	 * How many new members to weave into the blended "all" first page.
@@ -50,6 +50,11 @@ class ExploreService {
 	 * How many new spaces to weave into the blended "all" first page.
 	 */
 	private const DISCOVERY_SPACES = 2;
+
+	/**
+	 * How many BuddyPress groups to weave into the blended "all" first page.
+	 */
+	private const DISCOVERY_GROUPS = 2;
 
 	/**
 	 * Post-feed engine (delegated for all post querying).
@@ -100,6 +105,9 @@ class ExploreService {
 				break;
 			case 'spaces':
 				$result = $this->spaces_deck( $cursor, $per_page );
+				break;
+			case 'groups':
+				$result = $this->groups_deck( $cursor, $per_page );
 				break;
 			case 'posts':
 			case 'discussions':
@@ -199,6 +207,9 @@ class ExploreService {
 		foreach ( $this->newest_spaces( self::DISCOVERY_SPACES, null )['items'] as $space_card ) {
 			$discovery[] = $space_card;
 		}
+		foreach ( $this->newest_groups( self::DISCOVERY_GROUPS, null )['items'] as $group_card ) {
+			$discovery[] = $group_card;
+		}
 		foreach ( $this->newest_members( self::DISCOVERY_MEMBERS, null )['items'] as $member_card ) {
 			$discovery[] = $member_card;
 		}
@@ -270,6 +281,122 @@ class ExploreService {
 	 */
 	private function spaces_deck( ?string $cursor, int $per_page ): array {
 		return $this->newest_spaces( $per_page, $cursor );
+	}
+
+	/**
+	 * BuddyPress groups deck (offset paginated).
+	 *
+	 * @param string|null $cursor   Offset cursor ("off:N").
+	 * @param int         $per_page Groups per page.
+	 * @return array{items: array<int,array<string,mixed>>, next_cursor: string|null}
+	 */
+	private function groups_deck( ?string $cursor, int $per_page ): array {
+		return $this->newest_groups( $per_page, $cursor );
+	}
+
+	/**
+	 * Resolve BuddyPress groups (public + private) as Explore card payloads.
+	 *
+	 * @param int         $limit  Maximum groups.
+	 * @param string|null $cursor Offset cursor (null = first page).
+	 * @return array{items: array<int,array<string,mixed>>, next_cursor: string|null}
+	 */
+	private function newest_groups( int $limit, ?string $cursor ): array {
+		global $wpdb;
+
+		$offset    = $this->decode_offset( $cursor );
+		$bp_prefix = function_exists( 'bp_core_get_table_prefix' ) ? bp_core_get_table_prefix() : $wpdb->prefix;
+		$table     = ( function_exists( 'buddypress' ) && ! empty( buddypress()->groups->table_name ) )
+			? buddypress()->groups->table_name
+			: $bp_prefix . 'bp_groups';
+
+		// Bail cleanly if BuddyPress Groups table does not exist.
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) {
+			return array(
+				'items'       => array(),
+				'next_cursor' => null,
+			);
+		}
+
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT id, name, slug, description, status, date_created
+				   FROM {$table}
+				  WHERE status IN ('public', 'private')
+				  ORDER BY date_created DESC, id DESC
+				  LIMIT %d OFFSET %d",
+				$limit + 1,
+				$offset
+			),
+			ARRAY_A
+		);
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+		$rows     = (array) $rows;
+		$has_more = count( $rows ) > $limit;
+		if ( $has_more ) {
+			array_pop( $rows );
+		}
+
+		$items = array();
+		foreach ( $rows as $row ) {
+			$gid  = (int) ( $row['id'] ?? 0 );
+			$slug = (string) ( $row['slug'] ?? '' );
+			if ( $gid <= 0 ) {
+				continue;
+			}
+
+			$group_url = '';
+			if ( function_exists( 'bp_get_group_url' ) ) {
+				$group_url = (string) bp_get_group_url( (object) $row );
+			}
+			if ( '' === $group_url ) {
+				$base_url  = function_exists( 'bp_get_groups_directory_permalink' )
+					? trailingslashit( bp_get_groups_directory_permalink() )
+					: home_url( '/groups/' );
+				$group_url = '' !== $slug ? trailingslashit( $base_url . $slug ) : $base_url;
+			}
+
+			$avatar_url = '';
+			if ( function_exists( 'bp_core_fetch_avatar' ) ) {
+				$avatar_url = (string) bp_core_fetch_avatar(
+					array(
+						'item_id' => $gid,
+						'object'  => 'group',
+						'type'    => 'full',
+						'html'    => false,
+					)
+				);
+			}
+
+			$member_count = 0;
+			if ( function_exists( 'groups_get_total_member_count' ) ) {
+				$member_count = (int) groups_get_total_member_count( $gid );
+			} elseif ( function_exists( 'groups_get_groupmeta' ) ) {
+				$member_count = (int) groups_get_groupmeta( $gid, 'total_member_count', true );
+			}
+
+			$items[] = array(
+				'kind'  => 'group',
+				'group' => array(
+					'id'           => $gid,
+					'name'         => (string) ( $row['name'] ?? '' ),
+					'slug'         => $slug,
+					'description'  => (string) ( $row['description'] ?? '' ),
+					'avatar_url'   => $avatar_url,
+					'member_count' => $member_count,
+					'status'       => (string) ( $row['status'] ?? 'public' ),
+					'url'          => $group_url,
+					'created_at'   => (string) ( $row['date_created'] ?? '' ),
+				),
+			);
+		}
+
+		return array(
+			'items'       => $items,
+			'next_cursor' => $has_more ? $this->encode_offset( $offset + $limit ) : null,
+		);
 	}
 
 	/**

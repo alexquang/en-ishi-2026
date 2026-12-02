@@ -6,7 +6,7 @@
  * @version 3.0.0
  */
 ?>
-<style> 
+<style>
 
 .component-navigation{
     display:flex;
@@ -56,8 +56,8 @@
 
 <?php if ( bp_is_groups_directory() && ! is_user_logged_in() ) : ?>
 
-    <li class="create-group-nav">
-        <a href="<?php echo esc_url( wp_login_url( bp_get_groups_directory_permalink() . 'create/' ) ); ?>">
+    <li class="create-group-nav no-ajax">
+        <a href="<?php echo esc_url( trailingslashit( bp_get_groups_directory_permalink() ) . 'create/' ); ?>" data-requires-login="1">
             <?php esc_html_e( 'Create Group', 'buddypress' ); ?>
         </a>
     </li>
