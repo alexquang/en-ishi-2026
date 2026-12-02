@@ -25,6 +25,7 @@
         lastChunkSeq: -1,
         frameViewerSeq: 0,
         roomHasFrame: false,
+        livekitFailed: false,
         localStream: null,
         screenStream: null,
         uptimeSeconds: 0,
@@ -241,6 +242,7 @@
         if (isScreen) video.className = 'ptlive-screen-video';
         video.srcObject = stream;
         els.videoMount.appendChild(video);
+        video.play().catch(() => {});
     }
 
     function stopLocalStreams() {
@@ -570,7 +572,7 @@
             }
 
             // Try connecting to LiveKit server if available
-            if (window.LivekitClient) {
+            if (window.LivekitClient && !state.livekitFailed) {
                 try {
                     const tokenData = await fetchLivekitToken(state.roomName, true);
                     if (state.lkRoom) {
@@ -587,7 +589,7 @@
 
                     await Promise.race([
                         lkRoom.connect(tokenData.url, tokenData.token),
-                        new Promise((_, reject) => setTimeout(() => reject(new Error('LiveKit connect timeout')), 5000)),
+                        new Promise((_, reject) => setTimeout(() => reject(new Error('LiveKit connect timeout')), 2500)),
                     ]);
 
                     // Publish tracks from localStream
@@ -600,7 +602,8 @@
                     state.lkRoom = lkRoom;
                     connectedToLiveKit = true;
                 } catch (lkErr) {
-                    console.warn('LiveKit server fallback to chunk relay:', lkErr.message);
+                    state.livekitFailed = true;
+                    console.warn('LiveKit server fallback to Peer/Frame relay:', lkErr.message);
                 }
             }
         }
@@ -785,7 +788,7 @@
 
         // 2. Fallback: LiveKit WebRTC if available, else PeerJS + Frame relay
         let receivedLiveKitTrack = false;
-        if (window.LivekitClient) {
+        if (window.LivekitClient && !state.livekitFailed) {
             try {
                 const tokenData = await fetchLivekitToken(roomName, false);
                 const lkRoom = new window.LivekitClient.Room({
@@ -804,7 +807,7 @@
 
                 await Promise.race([
                     lkRoom.connect(tokenData.url, tokenData.token),
-                    new Promise((_, reject) => setTimeout(() => reject(new Error('LiveKit timeout')), 4500)),
+                    new Promise((_, reject) => setTimeout(() => reject(new Error('LiveKit timeout')), 2500)),
                 ]);
 
                 state.lkRoom = lkRoom;
@@ -822,6 +825,7 @@
                 }, 2500);
                 return;
             } catch (err) {
+                state.livekitFailed = true;
                 console.warn('Viewer LiveKit fallback to Peer/Frame relay:', err.message);
             }
         }
