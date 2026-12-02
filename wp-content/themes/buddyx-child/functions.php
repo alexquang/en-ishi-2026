@@ -107,12 +107,81 @@ add_action('wp_enqueue_scripts', function () {
 
 function buddyx_child_enqueue_styles()
 {
-    wp_enqueue_style('buddyx-style', get_template_directory_uri() . '/style.css');
+    wp_enqueue_style('dashicons');
+
+    $parent_style_path = get_template_directory() . '/style.css';
+    $child_style_path  = get_stylesheet_directory() . '/style.css';
+
+    wp_enqueue_style(
+        'buddyx-style',
+        get_template_directory_uri() . '/style.css',
+        array(),
+        file_exists($parent_style_path) ? filemtime($parent_style_path) : null
+    );
     wp_enqueue_style(
         'buddyx-child-style',
         get_stylesheet_directory_uri() . '/style.css',
-        array('buddyx-style'),
-        wp_get_theme()->get('Version')
+        array('buddyx-style', 'dashicons'),
+        file_exists($child_style_path) ? filemtime($child_style_path) : wp_get_theme()->get('Version')
+    );
+
+    $pmpro_css_path = get_stylesheet_directory() . '/assets-enishi/css/pt-pmpro.css';
+    if (file_exists($pmpro_css_path)) {
+        wp_enqueue_style(
+            'pt-pmpro-style',
+            get_stylesheet_directory_uri() . '/assets-enishi/css/pt-pmpro.css',
+            array('buddyx-child-style'),
+            filemtime($pmpro_css_path)
+        );
+    }
+
+    // Load Tailwind CSS (with preflight disabled so existing BuddyX/BuddyNext styles remain intact)
+    $req_uri = $_SERVER['REQUEST_URI'] ?? '';
+    $is_profile_or_pmpro = (function_exists('pmpro_is_plugin_page') && pmpro_is_plugin_page())
+        || (function_exists('bp_is_user') && bp_is_user())
+        || (function_exists('buddynext_is_profile') && buddynext_is_profile())
+        || is_page([
+            'membership-account',
+            'membership-levels',
+            'membership-checkout',
+            'membership-confirmation',
+            'your-profile',
+        ])
+        || (bool) get_query_var('bn_profile_action', false)
+        || (bool) get_query_var('bn_user', false)
+        || (strpos($req_uri, '/members/') !== false)
+        || (strpos($req_uri, '/profile') !== false)
+        || (strpos($req_uri, '/@') !== false)
+        || (strpos($req_uri, '/membership-') !== false);
+
+    if ($is_profile_or_pmpro) {
+        wp_enqueue_script(
+            'pt-tailwind-cdn',
+            'https://cdn.tailwindcss.com',
+            array(),
+            null,
+            false
+        );
+        wp_add_inline_script(
+            'pt-tailwind-cdn',
+            'if (typeof tailwind !== "undefined") { tailwind.config = { corePlugins: { preflight: false } }; }',
+            'after'
+        );
+    }
+
+    wp_enqueue_script(
+        'pt-google-login',
+        get_stylesheet_directory_uri() . '/assets-enishi/js/pt-google-login.js',
+        array(),
+        filemtime(get_stylesheet_directory() . '/assets-enishi/js/pt-google-login.js'),
+        true
+    );
+    wp_localize_script(
+        'pt-google-login',
+        'ptGoogleLoginData',
+        array(
+            'ajaxUrl' => admin_url('admin-ajax.php'),
+        )
     );
 }
 
@@ -139,6 +208,22 @@ if (get_stylesheet() !== get_template()) {
 }
 
 add_filter('show_admin_bar', '__return_false');
+add_filter('theme_mod_site_search', '__return_false');
+add_filter('theme_mod_site_color_mode_toggle_show', '__return_false');
+add_filter('theme_mod_site_color_mode', static fn() => 'light');
+
+// Ẩn mục Notifications trên menu dọc bên trái (BuddyNext left rail)
+add_filter('buddynext_rail_items', static function ($items) {
+    if (!is_array($items)) {
+        return $items;
+    }
+    foreach ($items as $idx => $item) {
+        if (is_array($item) && ($item['key'] ?? '') === 'notifications') {
+            $items[$idx]['show'] = false;
+        }
+    }
+    return $items;
+}, 999);
 
 add_action('rest_api_init', function () {
 
@@ -148,23 +233,41 @@ add_action('rest_api_init', function () {
         'callback' => function ($request) {
 
             $room = sanitize_text_field(
-                $request->get_param('room')
+                $request->get_param('room') ?: 'enishi-main'
+            );
+            $role = sanitize_text_field(
+                $request->get_param('role') ?: 'viewer'
             );
 
             $user = wp_get_current_user();
+            if ($user && $user->ID > 0) {
+                $identity = 'user_' . $user->ID . '_' . sanitize_key($user->user_login ?: $user->ID);
+                $name     = $user->display_name ?: $user->user_login;
+            } else {
+                $guest_suffix = substr(md5((string) wp_rand() . ($_SERVER['REMOTE_ADDR'] ?? '')), 0, 6);
+                $identity     = 'guest_' . $guest_suffix;
+                $name         = 'Guest ' . strtoupper($guest_suffix);
+            }
+
+            $can_publish = ($role === 'host' && $user && $user->ID > 0);
 
             return [
-                'url' => 'wss://live.pt-solution.vn',
-                'token' => enishi_generate_livekit_token(
+                'url'      => 'wss://live.pt-solution.vn',
+                'room'     => $room,
+                'identity' => $identity,
+                'name'     => $name,
+                'token'    => enishi_generate_livekit_token(
                     $room,
-                    (string)$user->ID
+                    $identity,
+                    $can_publish,
+                    $name
                 )
             ];
         }
     ]);
 });
 
-function enishi_generate_livekit_token($room, $identity)
+function enishi_generate_livekit_token($room, $identity, $can_publish = true, $name = '')
 {
     $apiKey = 'ENISHI';
     $apiSecret = 'd8f8d3f9a2f4a3c8e7b1d5f6a9c2e4b7d1f8c3a6e9b2f5d7a4c1e8f6b3d9a2';
@@ -175,15 +278,17 @@ function enishi_generate_livekit_token($room, $identity)
     ];
 
     $payload = [
-        'iss' => $apiKey,
-        'sub' => $identity,
-        'nbf' => time(),
-        'exp' => time() + 3600,
+        'iss'  => $apiKey,
+        'sub'  => (string) $identity,
+        'name' => $name !== '' ? $name : (string) $identity,
+        'nbf'  => time() - 10,
+        'exp'  => time() + 7200,
         'video' => [
             'roomJoin'     => true,
             'room'         => $room,
-            'canPublish'   => true,
-            'canSubscribe' => true
+            'canPublish'   => (bool) $can_publish,
+            'canSubscribe' => true,
+            'canPublishData' => true,
         ]
     ];
 
@@ -426,408 +531,229 @@ add_action(
 
 function pt_ai_search()
 {
-
     /*
      * =====================================================
-     * 1. GET SEARCH QUERY
+     * 1. GET SEARCH QUERY & LANGUAGE
      * =====================================================
      */
-
     $query = isset($_POST['query'])
-        ? sanitize_text_field(
-            wp_unslash($_POST['query'])
-        )
+        ? trim(sanitize_text_field(wp_unslash($_POST['query'])))
         : '';
 
-
     if ($query === '') {
-
         wp_send_json_error([
             'message' => 'Search content is empty.'
         ], 400);
     }
 
+    if (function_exists('mb_substr')) {
+        $query = mb_substr($query, 0, 500, 'UTF-8');
+    } else {
+        $query = substr($query, 0, 500);
+    }
+
+    $lang = isset($_POST['lang'])
+        ? sanitize_text_field(wp_unslash($_POST['lang']))
+        : '';
 
     /*
      * =====================================================
-     * 2. GEMINI API KEY
+     * 2. TRANSIENT CACHE (FAST REPEAT SEARCHES)
      * =====================================================
-     *
-     * TEST ONLY
      */
+    $cache_key = 'pt_ai_search_' . md5($query . '|' . $lang);
+    $cached_html = get_transient($cache_key);
+    if (is_string($cached_html) && $cached_html !== '') {
+        wp_send_json_success([
+            'html'   => $cached_html,
+            'query'  => $query,
+            'cached' => true,
+        ]);
+    }
 
-    $api_key = 'AQ.Ab8RN6KpzRnB1gj1TrD7TCrKWQdb4QfmTzNzvI8qQtMk5vN2ZA';
-
+    /*
+     * =====================================================
+     * 3. GEMINI API KEY
+     * =====================================================
+     */
+    $api_key = (defined('GEMINI_API_KEY') && GEMINI_API_KEY)
+        ? GEMINI_API_KEY
+        : 'AQ.Ab8RN6KpzRnB1gj1TrD7TCrKWQdb4QfmTzNzvI8qQtMk5vN2ZA';
 
     if (empty($api_key)) {
-
         wp_send_json_error([
             'message' => 'Gemini API key is empty.'
         ], 500);
     }
 
-
     /*
      * =====================================================
-     * 3. PROMPT
+     * 4. SYSTEM INSTRUCTION & REQUEST BODY
      * =====================================================
      */
+    $lang_hint = $lang !== ''
+        ? "Preferred response language code: {$lang} (or match the language of the user's query if clearly written in another language)."
+        : "Match the language of the user's query (respond in Vietnamese when appropriate).";
 
-    $prompt = <<<PROMPT
-You are a general AI search assistant.
-
-Search and understand the user's entire input.
-
-The user may ask about ANYTHING, including:
-- places
-- businesses
-- restaurants
-- cafes
-- hotels
-- hospitals
-- schools
-- companies
-- people
-- products
-- services
-- prices
-- news
-- events
-- travel
-- geography
-- technology
-- general knowledge
-- current information
-- or any other topic.
-
-Do not restrict the search to places or categories.
-
-Use Google Search when current or factual web information is useful.
-
-Answer the user's actual query directly.
-
-Do not invent information.
-
-Respond in Vietnamese when appropriate.
-
-Keep the answer concise.
-
-Return HTML only.
-
-Allowed HTML:
-<p>
-<strong>
-<ul>
-<li>
-<br>
-
-Do not use Markdown.
-Do not use <html>, <head>, or <body>.
-
-User query:
-{$query}
+    $system_instruction = <<<PROMPT
+You are a fast, accurate AI search assistant.
+Search and understand the user's entire input. The user may ask about anything: places, businesses, restaurants, cafes, hotels, hospitals, schools, companies, people, products, services, prices, news, events, travel, geography, technology, or general knowledge.
+Use Google Search grounding when current, local, or factual web information is needed.
+Answer the user's actual query directly, accurately, and concisely. Do not invent facts or addresses.
+{$lang_hint}
+Return clean HTML only using only: <p>, <strong>, <ul>, <li>, <br>.
+Do not use Markdown, code fences, <html>, <head>, or <body>.
 PROMPT;
-    /*
-     * =====================================================
-     * 4. GEMINI REQUEST BODY
-     * =====================================================
-     */
 
     $body = [
-
-        'contents' => [
-
-            [
-
-                'role' => 'user',
-
-                'parts' => [
-
-                    [
-                        'text' => $prompt
-                    ]
-
-                ]
-
+        'systemInstruction' => [
+            'parts' => [
+                ['text' => $system_instruction]
             ]
-
+        ],
+        'contents' => [
+            [
+                'role'  => 'user',
+                'parts' => [
+                    ['text' => $query]
+                ]
+            ]
+        ],
+        'tools' => [
+            ['google_search' => (object) []]
+        ],
+        'generationConfig' => [
+            'temperature'     => 0.3,
+            'maxOutputTokens' => 700,
         ]
-
     ];
 
-
     /*
      * =====================================================
-     * 5. GEMINI MODEL
+     * 5. CALL GEMINI (gemini-3.8-flash)
      * =====================================================
      */
+    $model = 'gemini-3.8-flash';
+    $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . $model . ':generateContent';
 
-    $model = 'gemini-3.6-flash';
-
-
-    /*
-     * =====================================================
-     * 6. GEMINI API URL
-     * =====================================================
-     */
-
-    $url =
-        'https://generativelanguage.googleapis.com/v1beta/models/'
-        . $model
-        . ':generateContent';
-
-
-    /*
-     * =====================================================
-     * 7. CALL GEMINI
-     * =====================================================
-     */
-
-    $response = wp_remote_post(
-
-        $url,
-
-        [
-
-            'timeout' => 60,
-
-            'headers' => [
-
-                'Content-Type' => 'application/json',
-
-                'x-goog-api-key' => $api_key
-
-            ],
-
-            'body' => wp_json_encode($body)
-
-        ]
-
-    );
-
-
-    /*
-     * =====================================================
-     * 8. CONNECTION ERROR
-     * =====================================================
-     */
+    $response = wp_remote_post($url, [
+        'timeout' => 20,
+        'headers' => [
+            'Content-Type'   => 'application/json',
+            'x-goog-api-key' => $api_key,
+        ],
+        'body' => wp_json_encode($body),
+    ]);
 
     if (is_wp_error($response)) {
-
         wp_send_json_error([
-
-            'message' =>
-            'Unable to connect to Gemini: '
-                . $response->get_error_message()
-
+            'message' => 'Unable to connect to Gemini: ' . $response->get_error_message()
         ], 500);
     }
 
-
-    /*
-     * =====================================================
-     * 9. HTTP STATUS
-     * =====================================================
-     */
-
-    $status =
-        wp_remote_retrieve_response_code(
-            $response
-        );
-
-
-    /*
-     * =====================================================
-     * 10. RESPONSE BODY
-     * =====================================================
-     */
-
-    $raw_body =
-        wp_remote_retrieve_body(
-            $response
-        );
-
-
-    $response_body =
-        json_decode(
-            $raw_body,
-            true
-        );
-
-
-    /*
-     * =====================================================
-     * 11. INVALID JSON
-     * =====================================================
-     */
+    $status = wp_remote_retrieve_response_code($response);
+    $raw_body = wp_remote_retrieve_body($response);
+    $response_body = json_decode($raw_body, true);
 
     if (!is_array($response_body)) {
-
         wp_send_json_error([
-
-            'message' =>
-            'Invalid response from Gemini.'
-
+            'message' => 'Invalid response from Gemini.'
         ], 502);
     }
 
-
-    /*
-     * =====================================================
-     * 12. GEMINI API ERROR
-     * =====================================================
-     */
-
-    if (
-        $status < 200 ||
-        $status >= 300
-    ) {
-
-        $error_message =
-            $response_body['error']['message']
-            ?? 'Gemini API error.';
-
-
+    if ($status < 200 || $status >= 300) {
+        $error_message = $response_body['error']['message'] ?? 'Gemini API error.';
         wp_send_json_error([
-
             'message' => $error_message
-
         ], $status ?: 500);
     }
 
-
     /*
      * =====================================================
-     * 13. GET GEMINI TEXT
+     * 6. EXTRACT TEXT & GROUNDING SOURCES
      * =====================================================
      */
-
     $text = '';
+    $candidate = $response_body['candidates'][0] ?? [];
 
-
-    if (
-        isset(
-            $response_body['candidates'][0]['content']['parts']
-        )
-        &&
-        is_array(
-            $response_body['candidates'][0]['content']['parts']
-        )
-    ) {
-
-        foreach (
-            $response_body['candidates'][0]['content']['parts']
-            as $part
-        ) {
-
-            if (
-                isset($part['text']) &&
-                is_string($part['text'])
-            ) {
-
+    if (!empty($candidate['content']['parts']) && is_array($candidate['content']['parts'])) {
+        foreach ($candidate['content']['parts'] as $part) {
+            if (isset($part['text']) && is_string($part['text'])) {
                 $text .= $part['text'];
             }
         }
     }
 
-
-    /*
-     * =====================================================
-     * 14. NO RESULT
-     * =====================================================
-     */
-
-    if (trim($text) === '') {
-
+    $text = trim($text);
+    if ($text === '') {
         wp_send_json_error([
-
-            'message' =>
-            'Gemini returned no content.'
-
+            'message' => 'Gemini returned no content.'
         ], 502);
     }
 
-
-    /*
-     * =====================================================
-     * 15. CLEAN MARKDOWN CODE BLOCK
-     * =====================================================
-     */
-
+    $text = preg_replace('/^```(?:html)?\s*/i', '', $text);
+    $text = preg_replace('/\s*```$/', '', $text);
     $text = trim($text);
 
-    $text = preg_replace(
-        '/^```(?:html)?\s*/i',
-        '',
-        $text
-    );
-
-    $text = preg_replace(
-        '/\s*```$/',
-        '',
-        $text
-    );
-
-    $text = trim($text);
-
-
-    /*
-     * =====================================================
-     * 16. ALLOW SAFE HTML
-     * =====================================================
-     */
-
-    $html = wp_kses(
-
-        $text,
-
-        [
-
-            'p' => [],
-
-            'strong' => [],
-
-            'b' => [],
-
-            'em' => [],
-
-            'i' => [],
-
-            'br' => [],
-
-            'ul' => [],
-
-            'ol' => [],
-
-            'li' => [],
-
-            'h3' => [],
-
-            'h4' => [],
-
-            'span' => [
-
-                'class' => true
-
-            ]
-
-        ]
-
-    );
-
+    // Append verified Google Search grounding sources if present
+    $sources_html = '';
+    $chunks = $candidate['groundingMetadata']['groundingChunks'] ?? [];
+    if (is_array($chunks) && !empty($chunks)) {
+        $links = [];
+        $seen_urls = [];
+        foreach ($chunks as $chunk) {
+            $web = $chunk['web'] ?? null;
+            if (!is_array($web) || empty($web['uri'])) {
+                continue;
+            }
+            $uri = esc_url_raw($web['uri']);
+            if ($uri === '' || isset($seen_urls[$uri])) {
+                continue;
+            }
+            $seen_urls[$uri] = true;
+            $title = !empty($web['title']) ? esc_html($web['title']) : esc_html($uri);
+            $links[] = '<li><a href="' . esc_url($uri) . '" target="_blank" rel="noopener noreferrer">' . $title . '</a></li>';
+            if (count($links) >= 4) {
+                break;
+            }
+        }
+        if (!empty($links)) {
+            $sources_html = '<div class="ai-sources"><strong>Sources:</strong><ul>' . implode('', $links) . '</ul></div>';
+        }
+    }
 
     /*
      * =====================================================
-     * 17. RETURN TO JAVASCRIPT
+     * 7. SANITIZE HTML & CACHE
      * =====================================================
      */
+    $html = wp_kses($text . $sources_html, [
+        'p'      => [],
+        'strong' => [],
+        'b'      => [],
+        'em'     => [],
+        'i'      => [],
+        'br'     => [],
+        'ul'     => [],
+        'ol'     => [],
+        'li'     => [],
+        'h3'     => [],
+        'h4'     => [],
+        'div'    => ['class' => true],
+        'span'   => ['class' => true],
+        'a'      => [
+            'href'   => true,
+            'target' => true,
+            'rel'    => true,
+        ],
+    ]);
+
+    set_transient($cache_key, $html, 10 * MINUTE_IN_SECONDS);
 
     wp_send_json_success([
-
-        'html' => $html,
-
-        'query' => $query
-
+        'html'   => $html,
+        'query'  => $query,
+        'cached' => false,
     ]);
 }
 // End Search GEMINI
@@ -1433,8 +1359,42 @@ add_filter('body_class', function ($classes) {
         $classes[] = 'my-wallet-page';
     }
 
-    if (is_page('membership-account')) {
+    $is_pmpro_page = (function_exists('pmpro_is_plugin_page') && pmpro_is_plugin_page())
+        || is_page([
+            'membership-account',
+            'membership-levels',
+            'membership-checkout',
+            'membership-confirmation',
+            'confirmation',
+            'membership-billing',
+            'membership-cancel',
+            'membership-invoice',
+            'your-profile',
+            'member-profile-edit',
+            'invoice',
+            'levels',
+            'checkout',
+        ]);
+
+    if (!$is_pmpro_page && function_exists('pmpro_getOption')) {
+        $pmpro_page_ids = array_filter([
+            (int) pmpro_getOption('account_page_id'),
+            (int) pmpro_getOption('billing_page_id'),
+            (int) pmpro_getOption('cancel_page_id'),
+            (int) pmpro_getOption('checkout_page_id'),
+            (int) pmpro_getOption('confirmation_page_id'),
+            (int) pmpro_getOption('invoice_page_id'),
+            (int) pmpro_getOption('levels_page_id'),
+            (int) pmpro_getOption('member_profile_edit_page_id'),
+        ]);
+        if (!empty($pmpro_page_ids) && is_page($pmpro_page_ids)) {
+            $is_pmpro_page = true;
+        }
+    }
+
+    if ($is_pmpro_page) {
         $classes[] = 'membership-account-page';
+        $classes[] = 'pmpro-page';
     }
 
     return $classes;
@@ -1469,7 +1429,7 @@ function pt_gtranslate_scripts() {
         get_stylesheet_directory_uri() .
         '/assets-enishi/js/dropdown.js',
         array(),
-        null,
+        filemtime(get_stylesheet_directory() . '/assets-enishi/js/dropdown.js'),
         true
     );
 
@@ -1492,6 +1452,19 @@ function pt_gtranslate_scripts() {
         'before'
     );
 
+    $server_country = '';
+    if (!empty($_SERVER['HTTP_CF_IPCOUNTRY'])) {
+        $server_country = strtoupper(sanitize_text_field(wp_unslash($_SERVER['HTTP_CF_IPCOUNTRY'])));
+    }
+
+    wp_localize_script(
+        'gtranslate-dropdown',
+        'ptGTranslateData',
+        [
+            'serverCountry' => $server_country,
+            'ajaxUrl'       => admin_url('admin-ajax.php')
+        ]
+    );
 
     /*
      * =====================================================
@@ -1503,7 +1476,7 @@ function pt_gtranslate_scripts() {
         get_stylesheet_directory_uri() .
         '/assets-enishi/js/gtranslate-gps.js',
         array('gtranslate-dropdown'),
-        null,
+        filemtime(get_stylesheet_directory() . '/assets-enishi/js/gtranslate-gps.js'),
         true
     );
 }
@@ -1512,3 +1485,4485 @@ add_action(
     'wp_enqueue_scripts',
     'pt_gtranslate_scripts'
 );
+
+/**
+ * =========================================================
+ * PLACE OWNER LOOKUP & BUDDYPRESS / BUDDYX MESSAGING
+ * =========================================================
+ */
+
+/**
+ * Tìm chủ quán cafe / địa điểm trong hệ thống dựa theo:
+ * 1. User Meta (place_id, gm_place_id, google_place_id, cafe_place_id, business_place_id)
+ * 2. Option mapping (pt_place_owners)
+ * 3. BuddyPress XProfile data khớp place_id, tên quán, số điện thoại hoặc website
+ * 4. BuddyPress Groups (groupmeta place_id hoặc tên group trùng tên quán -> creator_id)
+ * 5. Media / bài đăng đã upload cho place_id đó (post_author của attachment có meta place_id)
+ * 6. Thông tin user (display_name / user_url / phone trong usermeta) khớp với thông tin quán
+ */
+function pt_find_place_owner($place_id, $place_name = '', $phone = '', $website = '')
+{
+    global $wpdb;
+
+    $place_id   = sanitize_text_field($place_id);
+    $place_name = sanitize_text_field($place_name);
+    $phone      = sanitize_text_field($phone);
+    $website    = esc_url_raw($website);
+
+    $owner_id     = 0;
+    $match_source = '';
+
+    // 1. Kiểm tra trong option mapping pt_place_owners
+    if ($place_id !== '') {
+        $owners_map = get_option('pt_place_owners', []);
+        if (is_array($owners_map) && !empty($owners_map[$place_id])) {
+            $candidate_id = intval($owners_map[$place_id]);
+            if ($candidate_id > 0 && get_userdata($candidate_id)) {
+                $owner_id     = $candidate_id;
+                $match_source = 'place_owners_option';
+            }
+        }
+    }
+
+    // 2. Kiểm tra User Meta theo place_id
+    if (!$owner_id && $place_id !== '') {
+        $meta_keys = ['place_id', 'gm_place_id', 'google_place_id', 'cafe_place_id', 'business_place_id'];
+        $placeholders = implode(',', array_fill(0, count($meta_keys), '%s'));
+        $sql = $wpdb->prepare(
+            "SELECT user_id FROM {$wpdb->usermeta}
+             WHERE meta_key IN ($placeholders)
+               AND (meta_value = %s OR meta_value LIKE %s)
+             ORDER BY umeta_id DESC LIMIT 1",
+            array_merge(
+                $meta_keys,
+                [$place_id, '%' . $wpdb->esc_like($place_id) . '%']
+            )
+        );
+        $candidate_id = intval($wpdb->get_var($sql));
+        if ($candidate_id > 0 && get_userdata($candidate_id)) {
+            $owner_id     = $candidate_id;
+            $match_source = 'user_meta_place_id';
+        }
+    }
+
+    // 3. Kiểm tra BuddyPress XProfile theo place_id
+    $bp_xprofile_table = $wpdb->prefix . 'bp_xprofile_data';
+    $has_xprofile_table = ($wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s", $bp_xprofile_table)) === $bp_xprofile_table);
+
+    if (!$owner_id && $place_id !== '' && $has_xprofile_table) {
+        $candidate_id = intval($wpdb->get_var($wpdb->prepare(
+            "SELECT user_id FROM {$bp_xprofile_table}
+             WHERE value = %s OR value LIKE %s
+             ORDER BY id DESC LIMIT 1",
+            $place_id,
+            '%' . $wpdb->esc_like($place_id) . '%'
+        )));
+        if ($candidate_id > 0 && get_userdata($candidate_id)) {
+            $owner_id     = $candidate_id;
+            $match_source = 'bp_xprofile_place_id';
+        }
+    }
+
+    // 4. Kiểm tra BuddyPress Groups (groupmeta place_id hoặc tên Group trùng tên quán)
+    $bp_groups_table    = $wpdb->prefix . 'bp_groups';
+    $bp_groupmeta_table = $wpdb->prefix . 'bp_groups_groupmeta';
+    $has_groups_table   = ($wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s", $bp_groups_table)) === $bp_groups_table);
+
+    if (!$owner_id && $has_groups_table) {
+        if ($place_id !== '' && ($wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s", $bp_groupmeta_table)) === $bp_groupmeta_table)) {
+            $candidate_id = intval($wpdb->get_var($wpdb->prepare(
+                "SELECT g.creator_id
+                 FROM {$bp_groups_table} g
+                 INNER JOIN {$bp_groupmeta_table} gm ON g.id = gm.group_id
+                 WHERE gm.meta_key IN ('place_id', 'gm_place_id', 'google_place_id')
+                   AND gm.meta_value = %s
+                 ORDER BY g.id DESC LIMIT 1",
+                $place_id
+            )));
+            if ($candidate_id > 0 && get_userdata($candidate_id)) {
+                $owner_id     = $candidate_id;
+                $match_source = 'bp_group_place_id';
+            }
+        }
+
+        if (!$owner_id && $place_name !== '') {
+            $candidate_id = intval($wpdb->get_var($wpdb->prepare(
+                "SELECT creator_id FROM {$bp_groups_table}
+                 WHERE LOWER(name) = LOWER(%s)
+                 ORDER BY id DESC LIMIT 1",
+                $place_name
+            )));
+            if ($candidate_id > 0 && get_userdata($candidate_id)) {
+                $owner_id     = $candidate_id;
+                $match_source = 'bp_group_name';
+            }
+        }
+    }
+
+    // 5. Kiểm tra theo Số điện thoại hoặc Website hoặc Tên quán trong User / UserMeta / XProfile
+    if (!$owner_id && $phone !== '') {
+        $digits = preg_replace('/\D+/', '', $phone);
+        if (strlen($digits) >= 8) {
+            $tail = substr($digits, -8);
+            if ($has_xprofile_table) {
+                $candidate_id = intval($wpdb->get_var($wpdb->prepare(
+                    "SELECT user_id FROM {$bp_xprofile_table}
+                     WHERE REPLACE(REPLACE(REPLACE(REPLACE(value, ' ', ''), '-', ''), '.', ''), '+', '') LIKE %s
+                     ORDER BY id DESC LIMIT 1",
+                    '%' . $wpdb->esc_like($tail)
+                )));
+                if ($candidate_id > 0 && get_userdata($candidate_id)) {
+                    $owner_id     = $candidate_id;
+                    $match_source = 'bp_xprofile_phone';
+                }
+            }
+
+            if (!$owner_id) {
+                $candidate_id = intval($wpdb->get_var($wpdb->prepare(
+                    "SELECT user_id FROM {$wpdb->usermeta}
+                     WHERE meta_key IN ('billing_phone', 'phone', 'phone_number', 'place_phone', 'cafe_phone')
+                       AND REPLACE(REPLACE(REPLACE(REPLACE(meta_value, ' ', ''), '-', ''), '.', ''), '+', '') LIKE %s
+                     ORDER BY umeta_id DESC LIMIT 1",
+                    '%' . $wpdb->esc_like($tail)
+                )));
+                if ($candidate_id > 0 && get_userdata($candidate_id)) {
+                    $owner_id     = $candidate_id;
+                    $match_source = 'user_meta_phone';
+                }
+            }
+        }
+    }
+
+    if (!$owner_id && $place_name !== '') {
+        // Kiểm tra user_meta place_name / business_name / cafe_name
+        $candidate_id = intval($wpdb->get_var($wpdb->prepare(
+            "SELECT user_id FROM {$wpdb->usermeta}
+             WHERE meta_key IN ('place_name', 'cafe_name', 'business_name', 'shop_name')
+               AND LOWER(TRIM(meta_value)) = LOWER(TRIM(%s))
+             ORDER BY umeta_id DESC LIMIT 1",
+            $place_name
+        )));
+        if ($candidate_id > 0 && get_userdata($candidate_id)) {
+            $owner_id     = $candidate_id;
+            $match_source = 'user_meta_place_name';
+        }
+
+        // Kiểm tra XProfile tên quán
+        if (!$owner_id && $has_xprofile_table) {
+            $candidate_id = intval($wpdb->get_var($wpdb->prepare(
+                "SELECT user_id FROM {$bp_xprofile_table}
+                 WHERE LOWER(TRIM(value)) = LOWER(TRIM(%s))
+                 ORDER BY id DESC LIMIT 1",
+                $place_name
+            )));
+            if ($candidate_id > 0 && get_userdata($candidate_id)) {
+                $owner_id     = $candidate_id;
+                $match_source = 'bp_xprofile_name';
+            }
+        }
+
+        // Kiểm tra display_name trong wp_users trùng tên quán
+        if (!$owner_id) {
+            $candidate_id = intval($wpdb->get_var($wpdb->prepare(
+                "SELECT ID FROM {$wpdb->users}
+                 WHERE LOWER(TRIM(display_name)) = LOWER(TRIM(%s))
+                 LIMIT 1",
+                $place_name
+            )));
+            if ($candidate_id > 0 && get_userdata($candidate_id)) {
+                $owner_id     = $candidate_id;
+                $match_source = 'user_display_name';
+            }
+        }
+    }
+
+    // 6. Kiểm tra post/attachment đã được người dùng trong hệ thống đăng tải cho place_id này
+    if (!$owner_id && $place_id !== '') {
+        $candidate_id = intval($wpdb->get_var($wpdb->prepare(
+            "SELECT p.post_author
+             FROM {$wpdb->posts} p
+             INNER JOIN {$wpdb->postmeta} pm ON p.ID = pm.post_id
+             WHERE pm.meta_key = 'place_id'
+               AND pm.meta_value = %s
+               AND p.post_author > 0
+             ORDER BY p.ID ASC LIMIT 1",
+            $place_id
+        )));
+        if ($candidate_id > 0 && get_userdata($candidate_id)) {
+            $owner_id     = $candidate_id;
+            $match_source = 'place_media_author';
+        }
+    }
+
+    // 7. Kiểm tra Company (Work Experience) trong BuddyNext profile data khớp với tên quán
+    if (!$owner_id && $place_name !== '') {
+        $bn_data_table = $wpdb->prefix . 'bn_profile_data';
+        if ($wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s", $bn_data_table)) === $bn_data_table) {
+            $candidate_id = (int) $wpdb->get_var($wpdb->prepare(
+                "SELECT user_id FROM {$bn_data_table}
+                 WHERE field_key = 'company'
+                   AND (LOWER(field_value) = LOWER(%s) OR field_value LIKE %s)
+                 ORDER BY id DESC LIMIT 1",
+                $place_name,
+                '%' . $wpdb->esc_like($place_name) . '%'
+            ));
+            if ($candidate_id > 0 && get_userdata($candidate_id)) {
+                $owner_id     = $candidate_id;
+                $match_source = 'buddynext_work_company';
+            }
+        }
+    }
+
+    if (!$owner_id) {
+        return [
+            'found' => false,
+        ];
+    }
+
+    $user = get_userdata($owner_id);
+    if (!$user) {
+        return [
+            'found' => false,
+        ];
+    }
+
+    $avatar_url = get_avatar_url($owner_id, ['size' => 96]);
+    if (function_exists('bp_core_fetch_avatar')) {
+        $bp_avatar = bp_core_fetch_avatar([
+            'item_id' => $owner_id,
+            'type'    => 'thumb',
+            'html'    => false,
+        ]);
+        if (!empty($bp_avatar)) {
+            $avatar_url = $bp_avatar;
+        }
+    }
+
+    $profile_url = function_exists('bp_core_get_user_domain')
+        ? bp_core_get_user_domain($owner_id)
+        : get_author_posts_url($owner_id);
+
+    $messages_url = home_url('/messages/');
+    if (function_exists('bp_loggedin_user_domain') && function_exists('bp_get_messages_slug') && is_user_logged_in()) {
+        $bp_msg_url = trailingslashit(bp_loggedin_user_domain() . bp_get_messages_slug());
+        if (!empty($bp_msg_url)) {
+            $messages_url = $bp_msg_url;
+        }
+    }
+
+    return [
+        'found'        => true,
+        'owner_id'     => $owner_id,
+        'display_name' => $user->display_name ?: $user->user_login,
+        'username'     => $user->user_nicename ?: $user->user_login,
+        'avatar'       => $avatar_url,
+        'profile_url'  => $profile_url,
+        'messages_url' => $messages_url,
+        'match_source' => $match_source,
+        'is_self'      => (is_user_logged_in() && get_current_user_id() === $owner_id),
+    ];
+}
+
+/**
+ * Làm sạch nội dung HTML của tin nhắn và tách tiêu đề địa điểm (nếu có) để hiển thị gọn gàng.
+ */
+function pt_clean_place_message_body($raw_content)
+{
+    $text = (string) $raw_content;
+    $text = preg_replace('/<\s*br\s*\/?>/i', "\n", $text);
+    $text = preg_replace('/<\/\s*(p|div|li|h[1-6])\s*>/i', "\n", $text);
+    $text = wp_strip_all_tags($text, false);
+    $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    $text = str_replace(["\r\n", "\r"], "\n", $text);
+
+    $place_label = '';
+    if (preg_match('/^\s*(?:📍\s*)?Place:\s*([^\n]+)\n*/iu', $text, $m)) {
+        $place_label = trim($m[1]);
+        $text        = substr($text, strlen($m[0]));
+    }
+
+    // Loại bỏ phần trích dẫn "--- Tin nhắn cũ ---" trở về sau để chỉ hiển thị đúng nội dung chat
+    $text = preg_replace('/\n*-{2,}\s*(?:Tin nhắn cũ|Old message|Previous message|Original message)\s*-{2,}.*$/isu', '', $text);
+
+    $text = preg_replace("/\n{3,}/", "\n\n", trim($text));
+    $norm = function_exists('mb_strtolower')
+        ? mb_strtolower(preg_replace('/\s+/u', ' ', $text), 'UTF-8')
+        : strtolower(preg_replace('/\s+/', ' ', $text));
+
+    return [
+        'text'        => $text,
+        'place_label' => $place_label,
+        'norm'        => trim($norm),
+    ];
+}
+
+/**
+ * Lấy lịch sử tin nhắn cũ giữa người dùng hiện tại và chủ quán đã xác thực trong hệ thống.
+ */
+function pt_get_place_owner_message_history($viewer_id, $owner_id, $place_name = '')
+{
+    global $wpdb;
+
+    $viewer_id  = (int) $viewer_id;
+    $owner_id   = (int) $owner_id;
+    $place_name = trim((string) $place_name);
+
+    if ($viewer_id <= 0 || $owner_id <= 0) {
+        return [];
+    }
+
+    $user_cache = [];
+    $get_uinfo  = static function ($uid) use (&$user_cache) {
+        $uid = (int) $uid;
+        if (isset($user_cache[$uid])) {
+            return $user_cache[$uid];
+        }
+        $u      = get_userdata($uid);
+        $name   = $u ? ($u->display_name ?: $u->user_login) : ('User #' . $uid);
+        $avatar = get_avatar_url($uid, ['size' => 64]);
+        if (function_exists('bp_core_fetch_avatar')) {
+            $bp_av = bp_core_fetch_avatar([
+                'item_id' => $uid,
+                'type'    => 'thumb',
+                'html'    => false,
+            ]);
+            if (!empty($bp_av)) {
+                $avatar = $bp_av;
+            }
+        }
+        $user_cache[$uid] = [
+            'name'   => $name,
+            'avatar' => $avatar,
+        ];
+        return $user_cache[$uid];
+    };
+
+    $collected = [];
+    $add_entry = static function ($entry) use (&$collected) {
+        if ($entry['norm'] === '') {
+            return;
+        }
+        foreach ($collected as $existing) {
+            if (
+                (int) $existing['sender_id'] === (int) $entry['sender_id'] &&
+                $existing['norm'] === $entry['norm'] &&
+                abs($existing['ts'] - $entry['ts']) <= 300
+            ) {
+                return;
+            }
+        }
+        $collected[] = $entry;
+    };
+
+    $bp_prefix = function_exists('bp_core_get_table_prefix') ? bp_core_get_table_prefix() : $wpdb->prefix;
+    $msg_table = $bp_prefix . 'bp_messages_messages';
+    $rec_table = $bp_prefix . 'bp_messages_recipients';
+    if (function_exists('buddypress')) {
+        $bp_obj = buddypress();
+        if (!empty($bp_obj->messages->table_name_messages)) {
+            $msg_table = $bp_obj->messages->table_name_messages;
+        }
+        if (!empty($bp_obj->messages->table_name_recipients)) {
+            $rec_table = $bp_obj->messages->table_name_recipients;
+        }
+    }
+
+    $has_bp_tables = (
+        $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $msg_table)) === $msg_table &&
+        $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $rec_table)) === $rec_table
+    );
+
+    if ($viewer_id !== $owner_id) {
+        // 1. BuddyPress 1-on-1 message threads giữa viewer và chủ quán
+        if ($has_bp_tables) {
+            $bp_rows = $wpdb->get_results(
+                $wpdb->prepare(
+                    "SELECT m.id, m.thread_id, m.sender_id, m.subject, m.message, m.date_sent
+                     FROM {$msg_table} m
+                     INNER JOIN {$rec_table} r1
+                         ON r1.thread_id = m.thread_id AND r1.user_id = %d AND r1.is_deleted = 0
+                     INNER JOIN {$rec_table} r2
+                         ON r2.thread_id = m.thread_id AND r2.user_id = %d
+                     WHERE NOT EXISTS (
+                         SELECT 1 FROM {$rec_table} r3
+                         WHERE r3.thread_id = m.thread_id
+                           AND r3.user_id NOT IN (%d, %d)
+                     )
+                     ORDER BY m.date_sent ASC, m.id ASC
+                     LIMIT 100",
+                    $viewer_id,
+                    $owner_id,
+                    $viewer_id,
+                    $owner_id
+                ),
+                ARRAY_A
+            );
+
+            if (is_array($bp_rows)) {
+                foreach ($bp_rows as $row) {
+                    $parsed   = pt_clean_place_message_body((string) ($row['message'] ?? ''));
+                    $local_dt = get_date_from_gmt((string) ($row['date_sent'] ?? ''), 'Y-m-d H:i:s');
+                    $ts       = strtotime($local_dt) ?: current_time('timestamp');
+                    $subj     = html_entity_decode(wp_strip_all_tags((string) ($row['subject'] ?? '')), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+                    $add_entry([
+                        'id'         => 'bp_' . (int) $row['id'],
+                        'sender_id'  => (int) $row['sender_id'],
+                        'subject'    => trim($subj),
+                        'message'    => $parsed['text'],
+                        'norm'       => $parsed['norm'],
+                        'created_at' => $local_dt,
+                        'ts'         => $ts,
+                    ]);
+                }
+            }
+        }
+
+        // 2. Hộp thư pt_place_inbox_messages hai chiều (viewer <-> owner) — xóa cache meta cục bộ để luôn lấy mới nhất khi polling realtime
+        wp_cache_delete($owner_id, 'user_meta');
+        wp_cache_delete($viewer_id, 'user_meta');
+        $owner_inbox = get_user_meta($owner_id, 'pt_place_inbox_messages', true);
+        if (is_array($owner_inbox)) {
+            foreach ($owner_inbox as $item) {
+                if ((int) ($item['sender_id'] ?? 0) !== $viewer_id) {
+                    continue;
+                }
+                $parsed   = pt_clean_place_message_body((string) ($item['message'] ?? ''));
+                $local_dt = (string) ($item['created_at'] ?? '');
+                $ts       = $local_dt !== '' ? (strtotime($local_dt) ?: 0) : 0;
+                $add_entry([
+                    'id'         => (string) ($item['id'] ?? uniqid('meta_', true)),
+                    'sender_id'  => $viewer_id,
+                    'subject'    => trim((string) ($item['subject'] ?? '')),
+                    'message'    => $parsed['text'],
+                    'norm'       => $parsed['norm'],
+                    'created_at' => $local_dt,
+                    'ts'         => $ts,
+                ]);
+            }
+        }
+
+        $viewer_inbox = get_user_meta($viewer_id, 'pt_place_inbox_messages', true);
+        if (is_array($viewer_inbox)) {
+            foreach ($viewer_inbox as $item) {
+                if ((int) ($item['sender_id'] ?? 0) !== $owner_id) {
+                    continue;
+                }
+                $parsed   = pt_clean_place_message_body((string) ($item['message'] ?? ''));
+                $local_dt = (string) ($item['created_at'] ?? '');
+                $ts       = $local_dt !== '' ? (strtotime($local_dt) ?: 0) : 0;
+                $add_entry([
+                    'id'         => (string) ($item['id'] ?? uniqid('meta_', true)),
+                    'sender_id'  => $owner_id,
+                    'subject'    => trim((string) ($item['subject'] ?? '')),
+                    'message'    => $parsed['text'],
+                    'norm'       => $parsed['norm'],
+                    'created_at' => $local_dt,
+                    'ts'         => $ts,
+                ]);
+            }
+        }
+
+        // 3. Bảng pt_profile_chat_messages (nếu có trao đổi qua tab Chat)
+        $chat_table = $wpdb->prefix . 'pt_profile_chat_messages';
+        if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $chat_table)) === $chat_table) {
+            $chat_rows = $wpdb->get_results(
+                $wpdb->prepare(
+                    "SELECT id, sender_id, message, created_at
+                     FROM {$chat_table}
+                     WHERE (sender_id = %d AND recipient_id = %d)
+                        OR (sender_id = %d AND recipient_id = %d)
+                     ORDER BY id ASC
+                     LIMIT 100",
+                    $viewer_id,
+                    $owner_id,
+                    $owner_id,
+                    $viewer_id
+                ),
+                ARRAY_A
+            );
+            if (is_array($chat_rows)) {
+                foreach ($chat_rows as $crow) {
+                    $parsed   = pt_clean_place_message_body((string) ($crow['message'] ?? ''));
+                    $local_dt = (string) ($crow['created_at'] ?? '');
+                    $ts       = $local_dt !== '' ? (strtotime($local_dt) ?: 0) : 0;
+                    $add_entry([
+                        'id'         => 'chat_' . (int) $crow['id'],
+                        'sender_id'  => (int) $crow['sender_id'],
+                        'subject'    => '',
+                        'message'    => $parsed['text'],
+                        'norm'       => $parsed['norm'],
+                        'created_at' => $local_dt,
+                        'ts'         => $ts,
+                    ]);
+                }
+            }
+        }
+
+        // 4. Bảng mvs_messages (WPMediaVerse / BuddyNext DM nếu chủ quán trả lời từ trang /messages/)
+        $mvs_conv_table = $wpdb->prefix . 'mvs_conversations';
+        $mvs_part_table = $wpdb->prefix . 'mvs_conversation_participants';
+        $mvs_msg_table  = $wpdb->prefix . 'mvs_messages';
+        if (
+            $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $mvs_msg_table)) === $mvs_msg_table &&
+            $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $mvs_part_table)) === $mvs_part_table &&
+            $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $mvs_conv_table)) === $mvs_conv_table
+        ) {
+            $mvs_rows = $wpdb->get_results(
+                $wpdb->prepare(
+                    "SELECT m.id, m.sender_id, m.content, m.created_at
+                     FROM {$mvs_msg_table} m
+                     INNER JOIN {$mvs_conv_table} c
+                         ON c.id = m.conversation_id AND c.type = 'direct'
+                     INNER JOIN {$mvs_part_table} p1
+                         ON p1.conversation_id = c.id AND p1.user_id = %d
+                     INNER JOIN {$mvs_part_table} p2
+                         ON p2.conversation_id = c.id AND p2.user_id = %d
+                     WHERE m.is_deleted = 0 AND m.deleted_for_all = 0
+                     ORDER BY m.id ASC
+                     LIMIT 100",
+                    $viewer_id,
+                    $owner_id
+                ),
+                ARRAY_A
+            );
+            if (is_array($mvs_rows)) {
+                foreach ($mvs_rows as $mrow) {
+                    $parsed   = pt_clean_place_message_body((string) ($mrow['content'] ?? ''));
+                    $local_dt = (string) ($mrow['created_at'] ?? '');
+                    $ts       = $local_dt !== '' ? (strtotime($local_dt) ?: 0) : 0;
+                    $add_entry([
+                        'id'         => 'mvs_' . (int) $mrow['id'],
+                        'sender_id'  => (int) $mrow['sender_id'],
+                        'subject'    => '',
+                        'message'    => $parsed['text'],
+                        'norm'       => $parsed['norm'],
+                        'created_at' => $local_dt,
+                        'ts'         => $ts,
+                    ]);
+                }
+            }
+        }
+    } else {
+        // Trường hợp chủ quán tự mở quán của chính mình: hiển thị các tin nhắn khách gửi về quán này
+        wp_cache_delete($owner_id, 'user_meta');
+        $self_inbox = get_user_meta($owner_id, 'pt_place_inbox_messages', true);
+        if (is_array($self_inbox)) {
+            foreach ($self_inbox as $item) {
+                $item_place = trim((string) ($item['place_name'] ?? ''));
+                if ($place_name !== '' && $item_place !== '' && strcasecmp($item_place, $place_name) !== 0) {
+                    continue;
+                }
+                $sid = (int) ($item['sender_id'] ?? 0);
+                if ($sid <= 0) {
+                    continue;
+                }
+                $parsed   = pt_clean_place_message_body((string) ($item['message'] ?? ''));
+                $local_dt = (string) ($item['created_at'] ?? '');
+                $ts       = $local_dt !== '' ? (strtotime($local_dt) ?: 0) : 0;
+                $add_entry([
+                    'id'         => (string) ($item['id'] ?? uniqid('meta_', true)),
+                    'sender_id'  => $sid,
+                    'subject'    => trim((string) ($item['subject'] ?? '')),
+                    'message'    => $parsed['text'],
+                    'norm'       => $parsed['norm'],
+                    'created_at' => $local_dt,
+                    'ts'         => $ts,
+                ]);
+            }
+        }
+    }
+
+    usort($collected, static function ($a, $b) {
+        return ($a['ts'] <=> $b['ts']);
+    });
+
+    if (count($collected) > 50) {
+        $collected = array_slice($collected, -50);
+    }
+
+    $result = [];
+    foreach ($collected as $item) {
+        $sid   = (int) $item['sender_id'];
+        $uinfo = $get_uinfo($sid);
+        $result[] = [
+            'id'          => (string) $item['id'],
+            'sender_id'   => $sid,
+            'sender_name' => $uinfo['name'],
+            'avatar'      => $uinfo['avatar'],
+            'is_mine'     => ($sid === $viewer_id),
+            'subject'     => $item['subject'],
+            'message'     => $item['message'],
+            'created_at'  => $item['created_at'],
+            'time_label'  => $item['ts'] > 0 ? date_i18n('d/m/Y H:i', $item['ts']) : '',
+        ];
+    }
+
+    return $result;
+}
+
+add_action('wp_ajax_pt_get_place_owner', 'pt_get_place_owner_ajax');
+add_action('wp_ajax_nopriv_pt_get_place_owner', 'pt_get_place_owner_ajax');
+
+function pt_get_place_owner_ajax()
+{
+    $place_id   = isset($_REQUEST['place_id']) ? sanitize_text_field(wp_unslash($_REQUEST['place_id'])) : '';
+    $place_name = isset($_REQUEST['place_name']) ? sanitize_text_field(wp_unslash($_REQUEST['place_name'])) : '';
+    $phone      = isset($_REQUEST['phone']) ? sanitize_text_field(wp_unslash($_REQUEST['phone'])) : '';
+    $website    = isset($_REQUEST['website']) ? esc_url_raw(wp_unslash($_REQUEST['website'])) : '';
+
+    if ($place_id === '' && $place_name === '') {
+        wp_send_json_error([
+            'message' => 'Missing place information.'
+        ], 400);
+    }
+
+    $owner_info = pt_find_place_owner($place_id, $place_name, $phone, $website);
+    if (!empty($owner_info['found']) && !empty($owner_info['owner_id']) && is_user_logged_in()) {
+        $owner_info['history'] = pt_get_place_owner_message_history(
+            get_current_user_id(),
+            (int) $owner_info['owner_id'],
+            $place_name
+        );
+    }
+
+    wp_send_json_success($owner_info);
+}
+
+add_action('wp_ajax_pt_get_place_owner_messages', 'pt_get_place_owner_messages_ajax');
+function pt_get_place_owner_messages_ajax()
+{
+    nocache_headers();
+    if (!is_user_logged_in()) {
+        wp_send_json_error(['message' => 'Login required'], 403);
+    }
+    $owner_id   = isset($_REQUEST['owner_id']) ? (int) $_REQUEST['owner_id'] : 0;
+    $place_name = isset($_REQUEST['place_name']) ? sanitize_text_field(wp_unslash($_REQUEST['place_name'])) : '';
+    if ($owner_id <= 0) {
+        wp_send_json_error(['message' => 'Invalid owner ID'], 400);
+    }
+    wp_send_json_success([
+        'history' => pt_get_place_owner_message_history(get_current_user_id(), $owner_id, $place_name),
+    ]);
+}
+
+add_action('wp_ajax_pt_send_place_message', 'pt_send_place_message_ajax');
+
+function pt_send_place_message_ajax()
+{
+    if (!is_user_logged_in()) {
+        wp_send_json_error([
+            'message' => 'Please log in to send a message.'
+        ], 403);
+    }
+
+    $sender_id  = get_current_user_id();
+    $place_id   = isset($_POST['place_id']) ? sanitize_text_field(wp_unslash($_POST['place_id'])) : '';
+    $place_name = isset($_POST['place_name']) ? sanitize_text_field(wp_unslash($_POST['place_name'])) : '';
+    $address    = isset($_POST['address']) ? sanitize_text_field(wp_unslash($_POST['address'])) : '';
+    $phone      = isset($_POST['phone']) ? sanitize_text_field(wp_unslash($_POST['phone'])) : '';
+    $website    = isset($_POST['website']) ? esc_url_raw(wp_unslash($_POST['website'])) : '';
+    $subject    = isset($_POST['subject']) ? sanitize_text_field(wp_unslash($_POST['subject'])) : '';
+    $message    = isset($_POST['message']) ? sanitize_textarea_field(wp_unslash($_POST['message'])) : '';
+
+    if (trim($message) === '') {
+        wp_send_json_error([
+            'message' => 'Please enter your message content.'
+        ], 400);
+    }
+
+    // Kiểm tra thông tin chủ quán trong hệ thống
+    $owner_info = pt_find_place_owner($place_id, $place_name, $phone, $website);
+
+    if (empty($owner_info['found']) || empty($owner_info['owner_id'])) {
+        wp_send_json_error([
+            'code'    => 'owner_not_found',
+            'message' => 'This place does not have owner information registered in the system yet.'
+        ], 404);
+    }
+
+    $owner_id = intval($owner_info['owner_id']);
+
+    if ($owner_id === $sender_id) {
+        wp_send_json_error([
+            'code'    => 'cannot_message_self',
+            'message' => 'You are the registered owner of this place.'
+        ], 400);
+    }
+
+    if ($subject === '') {
+        $subject = $place_name !== ''
+            ? sprintf('[Maps] Message regarding %s', $place_name)
+            : '[Maps] New message from Maps';
+    }
+
+    $formatted_content = $message;
+    if ($place_name !== '') {
+        $place_header = "📍 Place: " . $place_name;
+        if ($address !== '') {
+            $place_header .= " (" . $address . ")";
+        }
+        $formatted_content = $place_header . "\n\n" . $message;
+    }
+
+    $sent_bp        = false;
+    $sent_buddynext = false;
+    $thread_id      = 0;
+    $thread_url     = $owner_info['messages_url'] ?? home_url('/messages/');
+    $error_msg      = '';
+
+    // 1. Gửi qua BuddyPress Messages (messages_new_message)
+    if (!function_exists('messages_new_message') && defined('BP_PLUGIN_DIR')) {
+        $bp_msg_file = BP_PLUGIN_DIR . 'bp-messages/bp-messages-functions.php';
+        if (file_exists($bp_msg_file)) {
+            require_once $bp_msg_file;
+        }
+    }
+
+    if (function_exists('messages_new_message')) {
+        $GLOBALS['pt_skip_bp_msg_bn_mirror'] = true;
+        $bp_result = messages_new_message([
+            'sender_id'  => $sender_id,
+            'recipients' => [$owner_id],
+            'subject'    => $subject,
+            'content'    => wpautop(esc_html($formatted_content)),
+            'error_type' => 'wp_error',
+        ]);
+        unset($GLOBALS['pt_skip_bp_msg_bn_mirror']);
+
+        if (!is_wp_error($bp_result) && !empty($bp_result)) {
+            $sent_bp   = true;
+            $thread_id = intval($bp_result);
+            if (function_exists('bp_loggedin_user_domain') && function_exists('bp_get_messages_slug')) {
+                $thread_url = trailingslashit(bp_loggedin_user_domain() . bp_get_messages_slug() . '/view/' . $thread_id);
+            }
+        } elseif (is_wp_error($bp_result)) {
+            $error_msg = $bp_result->get_error_message();
+        }
+    }
+
+    // 2. Đồng thời gửi qua BuddyNext / WPMediaVerse DM nếu đang kích hoạt
+    if (class_exists('\BuddyNext\Media\MediaClient') && method_exists('\BuddyNext\Media\MediaClient', 'messaging')) {
+        try {
+            $mvs_service = \BuddyNext\Media\MediaClient::messaging();
+            if (is_object($mvs_service) && method_exists($mvs_service, 'find_or_create_conversation') && method_exists($mvs_service, 'send_message')) {
+                $conv = $mvs_service->find_or_create_conversation($sender_id, $owner_id);
+                $conv_id = isset($conv['conversation_id']) ? intval($conv['conversation_id']) : 0;
+                if ($conv_id > 0) {
+                    $mvs_res = $mvs_service->send_message($conv_id, $sender_id, [
+                        'content'      => $formatted_content,
+                        'message_type' => 'text',
+                    ]);
+                    if (!empty($mvs_res['success'])) {
+                        $sent_buddynext = true;
+                        $thread_url     = home_url('/messages/?conv=' . $conv_id);
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            // Bỏ qua nếu WPMediaVerse không khả dụng
+        }
+    }
+
+    if (!$sent_bp && !$sent_buddynext) {
+        wp_send_json_error([
+            'message' => $error_msg ?: 'Could not send message via BuddyPress. Please try again.'
+        ], 500);
+    }
+
+    // Lưu vào hộp thư nhận tin nhắn trên My Profile của chủ quán ($owner_id)
+    $inbox = get_user_meta($owner_id, 'pt_place_inbox_messages', true);
+    if (!is_array($inbox)) {
+        $inbox = [];
+    }
+    $sender_user = get_userdata($sender_id);
+    array_unshift($inbox, [
+        'id'          => uniqid('ptm_', true),
+        'sender_id'   => $sender_id,
+        'sender_name' => $sender_user ? $sender_user->display_name : 'User #' . $sender_id,
+        'place_name'  => $place_name,
+        'address'     => $address,
+        'subject'     => $subject,
+        'message'     => $message,
+        'created_at'  => current_time('mysql'),
+    ]);
+    update_user_meta($owner_id, 'pt_place_inbox_messages', array_slice($inbox, 0, 100));
+
+    // Gửi Notification cho chủ quán trên hệ thống (BuddyNext Notifications -> hiện trên icon cái chuông)
+    $recipient_messages_url = function_exists('pt_get_user_messages_profile_url') ? pt_get_user_messages_profile_url($owner_id) : $thread_url;
+    if (function_exists('buddynext_service')) {
+        try {
+            $notif_svc = buddynext_service('notifications');
+            if (is_object($notif_svc) && method_exists($notif_svc, 'create')) {
+                $sender_label = ($sender_user && !empty($sender_user->display_name)) ? $sender_user->display_name : ('User #' . $sender_id);
+                $shop_label   = $place_name !== '' ? $place_name : 'your place';
+                $notif_msg    = sprintf('%s sent a message to %s: %s', $sender_label, $shop_label, wp_trim_words($message, 15));
+                $notif_svc->create([
+                    'recipient_id' => $owner_id,
+                    'actor_id'     => $sender_id,
+                    'sender_id'    => $sender_id,
+                    'type'         => 'message',
+                    'object_type'  => 'message_thread',
+                    'object_id'    => $thread_id ?: 0,
+                    'data'         => [
+                        'url'             => $recipient_messages_url,
+                        'message'         => $notif_msg,
+                        'conversation_id' => $thread_id ?: 0,
+                    ],
+                    'url'          => $recipient_messages_url,
+                    'title'        => $subject,
+                    'message'      => $notif_msg,
+                    'body'         => wp_trim_words($message, 20),
+                ]);
+            }
+        } catch (\Throwable $e) {}
+    }
+    if (function_exists('bp_notifications_add_notification')) {
+        bp_notifications_add_notification([
+            'user_id'           => $owner_id,
+            'item_id'           => $thread_id ?: $sender_id,
+            'secondary_item_id' => $sender_id,
+            'component_name'    => 'messages',
+            'component_action'  => 'new_message',
+            'date_notified'     => bp_core_current_time(),
+            'is_new'            => 1,
+        ]);
+    }
+
+    wp_send_json_success([
+        'message'      => sprintf('Your message has been sent to %s!', $owner_info['display_name']),
+        'owner'        => $owner_info,
+        'thread_id'    => $thread_id,
+        'messages_url' => $thread_url,
+        'history'      => pt_get_place_owner_message_history($sender_id, $owner_id, $place_name),
+    ]);
+}
+
+/**
+ * Thêm trường Google Maps Place ID & Tên quán trong trang User Profile của WP Admin
+ * để Admin hoặc Chủ quán có thể gán trực tiếp tài khoản với địa điểm trên bản đồ.
+ */
+add_action('show_user_profile', 'pt_user_profile_place_fields');
+add_action('edit_user_profile', 'pt_user_profile_place_fields');
+
+function pt_user_profile_place_fields($user)
+{
+    $place_id   = get_user_meta($user->ID, 'place_id', true);
+    $place_name = get_user_meta($user->ID, 'place_name', true);
+    $place_phone = get_user_meta($user->ID, 'place_phone', true);
+    ?>
+    <h3><?php esc_html_e('Google Maps Place / Cafe Owner Info', 'buddyx-child'); ?></h3>
+    <table class="form-table">
+        <tr>
+            <th><label for="pt_place_id"><?php esc_html_e('Google Maps Place ID', 'buddyx-child'); ?></label></th>
+            <td>
+                <input type="text" name="pt_place_id" id="pt_place_id" value="<?php echo esc_attr($place_id); ?>" class="regular-text" />
+                <p class="description"><?php esc_html_e('Place ID của quán cafe / địa điểm trên Google Maps thuộc sở hữu của tài khoản này.', 'buddyx-child'); ?></p>
+            </td>
+        </tr>
+        <tr>
+            <th><label for="pt_place_name"><?php esc_html_e('Place / Cafe Name', 'buddyx-child'); ?></label></th>
+            <td>
+                <input type="text" name="pt_place_name" id="pt_place_name" value="<?php echo esc_attr($place_name); ?>" class="regular-text" />
+            </td>
+        </tr>
+        <tr>
+            <th><label for="pt_place_phone"><?php esc_html_e('Place Phone Number', 'buddyx-child'); ?></label></th>
+            <td>
+                <input type="text" name="pt_place_phone" id="pt_place_phone" value="<?php echo esc_attr($place_phone); ?>" class="regular-text" />
+            </td>
+        </tr>
+    </table>
+    <?php
+}
+
+add_action('personal_options_update', 'pt_save_user_profile_place_fields');
+add_action('edit_user_profile_update', 'pt_save_user_profile_place_fields');
+
+function pt_save_user_profile_place_fields($user_id)
+{
+    if (!current_user_can('edit_user', $user_id)) {
+        return false;
+    }
+    if (isset($_POST['pt_place_id'])) {
+        update_user_meta($user_id, 'place_id', sanitize_text_field(wp_unslash($_POST['pt_place_id'])));
+    }
+    if (isset($_POST['pt_place_name'])) {
+        update_user_meta($user_id, 'place_name', sanitize_text_field(wp_unslash($_POST['pt_place_name'])));
+    }
+    if (isset($_POST['pt_place_phone'])) {
+        update_user_meta($user_id, 'place_phone', sanitize_text_field(wp_unslash($_POST['pt_place_phone'])));
+    }
+}
+
+/**
+ * Kiểm tra trạng thái đăng nhập sau khi hoàn tất Google Login bằng Popup (không reload trang Maps)
+ */
+add_action('wp_ajax_pt_check_login_status', 'pt_check_login_status_ajax');
+add_action('wp_ajax_nopriv_pt_check_login_status', 'pt_check_login_status_ajax');
+
+function pt_check_login_status_ajax()
+{
+    if (!is_user_logged_in()) {
+        wp_send_json_success([
+            'logged_in' => false,
+        ]);
+    }
+
+    $user = wp_get_current_user();
+    wp_send_json_success([
+        'logged_in'    => true,
+        'user_id'      => $user->ID,
+        'display_name' => $user->display_name ?: $user->user_login,
+        'avatar'       => get_avatar_url($user->ID, ['size' => 64]),
+        'ai_nonce'     => wp_create_nonce('pt_ai_search_nonce'),
+    ]);
+}
+
+/**
+ * =========================================================
+ * CHANNEL -> VIDEO LIVESTREAM BACKEND & TEMPLATE ROUTING
+ * =========================================================
+ */
+
+/**
+ * Tự động khởi tạo trang Video (Channel -> Video) nếu chưa tồn tại và gán template page-pt-live.php
+ */
+add_action('init', function () {
+    if (get_option('pt_channel_video_page_initialized_v1')) {
+        return;
+    }
+
+    $video_page = get_page_by_path('video');
+    if (!$video_page) {
+        $page_id = wp_insert_post([
+            'post_title'   => 'Video',
+            'post_name'    => 'video',
+            'post_status'  => 'publish',
+            'post_type'    => 'page',
+            'post_content' => '',
+        ]);
+        if ($page_id && !is_wp_error($page_id)) {
+            update_post_meta($page_id, '_wp_page_template', 'page-pt-live.php');
+        }
+    } else {
+        $current_tpl = get_post_meta($video_page->ID, '_wp_page_template', true);
+        if (empty($current_tpl) || $current_tpl === 'default') {
+            update_post_meta($video_page->ID, '_wp_page_template', 'page-pt-live.php');
+        }
+    }
+
+    $channel_video_page = get_page_by_path('channel/video');
+    if ($channel_video_page) {
+        update_post_meta($channel_video_page->ID, '_wp_page_template', 'page-pt-live.php');
+    }
+
+    update_option('pt_channel_video_page_initialized_v1', 1);
+}, 20);
+
+/**
+ * Đảm bảo mọi truy cập vào trang Channel -> Video (/video, /channel/video, /channel-video, /pt-live)
+ * đều render giao diện Livestream (page-pt-live.php)
+ */
+add_filter('template_include', function ($template) {
+    if (is_page(['video', 'channel-video', 'pt-live', 'live-stream', 'livestream'])) {
+        $live_tpl = get_stylesheet_directory() . '/page-pt-live.php';
+        if (file_exists($live_tpl)) {
+            return $live_tpl;
+        }
+    }
+
+    if (is_page()) {
+        global $post;
+        if ($post && in_array($post->post_name, ['video', 'channel-video', 'pt-live', 'livestream'], true)) {
+            $live_tpl = get_stylesheet_directory() . '/page-pt-live.php';
+            if (file_exists($live_tpl)) {
+                return $live_tpl;
+            }
+        }
+    }
+
+    // Nếu URL là /channel/video hoặc /video nhưng trang chưa tạo kịp trong DB
+    $req_uri = isset($_SERVER['REQUEST_URI']) ? trim((string) parse_url(wp_unslash($_SERVER['REQUEST_URI']), PHP_URL_PATH), '/') : '';
+    if (in_array($req_uri, ['video', 'channel/video', 'channel-video'], true) && is_404()) {
+        status_header(200);
+        global $wp_query;
+        $wp_query->is_404  = false;
+        $wp_query->is_page = true;
+        $live_tpl = get_stylesheet_directory() . '/page-pt-live.php';
+        if (file_exists($live_tpl)) {
+            return $live_tpl;
+        }
+    }
+
+    return $template;
+}, 99);
+
+/**
+ * Lấy danh sách các kênh đang phát trực tiếp (kèm các kênh mẫu của cộng đồng)
+ */
+function pt_get_active_livestreams_list()
+{
+    $stored = get_option('pt_active_livestreams', []);
+    if (!is_array($stored)) {
+        $stored = [];
+    }
+
+    $now     = time();
+    $cleaned = [];
+
+    foreach ($stored as $room => $info) {
+        if (!is_array($info)) {
+            continue;
+        }
+        $updated = isset($info['updated_at']) ? (int) $info['updated_at'] : 0;
+        // Giữ các kênh còn heartbeat trong 45 giây gần nhất (heartbeat mỗi 15s)
+        if ($now - $updated <= 45) {
+            $cleaned[$room] = $info;
+        }
+    }
+
+    if (count($cleaned) !== count($stored)) {
+        update_option('pt_active_livestreams', $cleaned, false);
+    }
+
+    return array_values($cleaned);
+}
+
+add_action('wp_ajax_pt_live_start_stream', 'pt_live_start_stream_ajax');
+function pt_live_start_stream_ajax()
+{
+    if (!is_user_logged_in()) {
+        wp_send_json_error(['message' => 'Login required'], 403);
+    }
+
+    $user          = wp_get_current_user();
+    $room          = sanitize_text_field(wp_unslash($_POST['room'] ?? ('channel-' . $user->ID)));
+    $title         = sanitize_text_field(wp_unslash($_POST['title'] ?? ($user->display_name . ' is live now')));
+    $category      = sanitize_text_field(wp_unslash($_POST['category'] ?? 'Talk & Hangout'));
+    $place_id      = sanitize_text_field(wp_unslash($_POST['place_id'] ?? ''));
+    $place_name    = sanitize_text_field(wp_unslash($_POST['place_name'] ?? ''));
+    $place_address = sanitize_text_field(wp_unslash($_POST['place_address'] ?? ''));
+    $hls_url       = esc_url_raw(wp_unslash($_POST['hls_url'] ?? ''));
+    if ($hls_url === '' && defined('PT_LIVE_HLS_BASE_URL') && PT_LIVE_HLS_BASE_URL) {
+        $hls_url = trailingslashit(PT_LIVE_HLS_BASE_URL) . rawurlencode($room) . '/index.m3u8';
+    }
+    $avatar        = get_avatar_url($user->ID, ['size' => 128]);
+
+    $stored = get_option('pt_active_livestreams', []);
+    if (!is_array($stored)) {
+        $stored = [];
+    }
+
+    $stored[$room] = [
+        'room'          => $room,
+        'title'         => $title,
+        'category'      => $category,
+        'hls_url'       => $hls_url,
+        'place_id'      => $place_id,
+        'place_name'    => $place_name,
+        'place_address' => $place_address,
+        'host_id'       => (int) $user->ID,
+        'host_name'     => $user->display_name ?: $user->user_login,
+        'host_avatar'   => $avatar,
+        'thumb'         => $avatar,
+        'viewers'       => 1,
+        'is_live'       => true,
+        'started_at'    => time(),
+        'updated_at'    => time(),
+    ];
+
+    update_option('pt_active_livestreams', $stored, false);
+
+    wp_send_json_success([
+        'stream'  => $stored[$room],
+        'streams' => pt_get_active_livestreams_list(),
+    ]);
+}
+
+add_action('wp_ajax_pt_live_heartbeat', 'pt_live_heartbeat_ajax');
+function pt_live_heartbeat_ajax()
+{
+    if (!is_user_logged_in()) {
+        wp_send_json_error(['message' => 'Login required'], 403);
+    }
+
+    $room    = sanitize_text_field(wp_unslash($_POST['room'] ?? ''));
+    $viewers = max(1, intval($_POST['viewers'] ?? 1));
+    if ($room !== '') {
+        $viewers = max($viewers, pt_live_count_active_viewers($room));
+    }
+
+    $stored = get_option('pt_active_livestreams', []);
+    if (is_array($stored) && isset($stored[$room])) {
+        $stored[$room]['updated_at'] = time();
+        $stored[$room]['viewers']    = $viewers;
+        update_option('pt_active_livestreams', $stored, false);
+    }
+
+    wp_send_json_success(['ok' => true, 'viewers' => $viewers]);
+}
+
+add_action('wp_ajax_pt_live_stop_stream', 'pt_live_stop_stream_ajax');
+function pt_live_stop_stream_ajax()
+{
+    if (!is_user_logged_in()) {
+        wp_send_json_error(['message' => 'Login required'], 403);
+    }
+
+    $room   = sanitize_text_field(wp_unslash($_POST['room'] ?? ''));
+    $stored = get_option('pt_active_livestreams', []);
+    if (is_array($stored) && isset($stored[$room])) {
+        unset($stored[$room]);
+        update_option('pt_active_livestreams', $stored, false);
+    }
+
+    if ($room !== '') {
+        pt_live_cleanup_room_chunks($room);
+    }
+
+    wp_send_json_success([
+        'streams' => pt_get_active_livestreams_list(),
+    ]);
+}
+
+function pt_live_get_chunks_dir($room)
+{
+    $upload = wp_upload_dir();
+    $slug   = sanitize_key($room ?: 'default');
+    return [
+        'dir' => trailingslashit($upload['basedir']) . 'pt-live-chunks/' . $slug,
+        'url' => trailingslashit($upload['baseurl']) . 'pt-live-chunks/' . $slug,
+    ];
+}
+
+function pt_live_cleanup_room_chunks($room)
+{
+    $paths = pt_live_get_chunks_dir($room);
+    if (!is_dir($paths['dir'])) {
+        return;
+    }
+    $files = glob($paths['dir'] . '/*');
+    if (is_array($files)) {
+        foreach ($files as $file) {
+            if (is_file($file)) {
+                @unlink($file);
+            }
+        }
+    }
+    @rmdir($paths['dir']);
+}
+
+add_action('wp_ajax_pt_live_push_chunk', 'pt_live_push_chunk_ajax');
+function pt_live_push_chunk_ajax()
+{
+    if (!is_user_logged_in()) {
+        wp_send_json_error(['message' => 'Login required'], 403);
+    }
+
+    $room = sanitize_text_field(wp_unslash($_POST['room'] ?? ''));
+    $seq  = max(0, intval($_POST['seq'] ?? 0));
+    $mime = sanitize_text_field(wp_unslash($_POST['mime'] ?? 'video/webm'));
+
+    if ($room === '' || empty($_FILES['chunk']['tmp_name'])) {
+        wp_send_json_error(['message' => 'Missing chunk data'], 400);
+    }
+
+    $paths = pt_live_get_chunks_dir($room);
+    if (!is_dir($paths['dir'])) {
+        wp_mkdir_p($paths['dir']);
+    }
+
+    $ext      = strpos($mime, 'mp4') !== false ? 'mp4' : 'webm';
+    $filename = sprintf('chunk_%06d.%s', $seq, $ext);
+    $dest     = $paths['dir'] . '/' . $filename;
+
+    if (!@move_uploaded_file($_FILES['chunk']['tmp_name'], $dest)) {
+        wp_send_json_error(['message' => 'Failed to save chunk'], 500);
+    }
+
+    $manifest_file = $paths['dir'] . '/manifest.json';
+    $manifest      = ['mime' => $mime, 'updated_at' => time(), 'chunks' => []];
+    if (is_file($manifest_file)) {
+        $decoded = json_decode((string) file_get_contents($manifest_file), true);
+        if (is_array($decoded) && !empty($decoded['chunks'])) {
+            $manifest['chunks'] = $decoded['chunks'];
+        }
+    }
+
+    $manifest['mime']       = $mime;
+    $manifest['updated_at'] = time();
+    $manifest['chunks'][]   = [
+        'seq' => $seq,
+        'url' => $paths['url'] . '/' . $filename,
+        'ts'  => time(),
+    ];
+
+    // Always preserve chunk 0 (WebM initialization segment) so late-joining viewers can decode video,
+    // and keep the latest 12 media chunks (~24s window).
+    if (count($manifest['chunks']) > 13) {
+        $has_init = isset($manifest['chunks'][0]['seq']) && (int) $manifest['chunks'][0]['seq'] === 0;
+        $offset   = $has_init ? 1 : 0;
+        $removed  = array_splice($manifest['chunks'], $offset, count($manifest['chunks']) - 13);
+        foreach ($removed as $old) {
+            if (!empty($old['url'])) {
+                $old_path = $paths['dir'] . '/' . basename($old['url']);
+                if (is_file($old_path)) {
+                    @unlink($old_path);
+                }
+            }
+        }
+    }
+
+    file_put_contents($manifest_file, wp_json_encode($manifest));
+
+    // Also refresh stream heartbeat timestamp
+    $stored = get_option('pt_active_livestreams', []);
+    if (is_array($stored) && isset($stored[$room])) {
+        $stored[$room]['updated_at'] = time();
+        update_option('pt_active_livestreams', $stored, false);
+    }
+
+    wp_send_json_success(['seq' => $seq]);
+}
+
+add_action('wp_ajax_pt_live_get_chunks', 'pt_live_get_chunks_ajax');
+add_action('wp_ajax_nopriv_pt_live_get_chunks', 'pt_live_get_chunks_ajax');
+function pt_live_get_chunks_ajax()
+{
+    $room = sanitize_text_field(wp_unslash($_REQUEST['room'] ?? ''));
+    if ($room === '') {
+        wp_send_json_success(['active' => false, 'chunks' => []]);
+    }
+
+    $paths         = pt_live_get_chunks_dir($room);
+    $manifest_file = $paths['dir'] . '/manifest.json';
+    if (!is_file($manifest_file)) {
+        wp_send_json_success(['active' => false, 'chunks' => []]);
+    }
+
+    $manifest = json_decode((string) file_get_contents($manifest_file), true);
+    if (!is_array($manifest) || (time() - (int) ($manifest['updated_at'] ?? 0)) > 45) {
+        wp_send_json_success(['active' => false, 'chunks' => []]);
+    }
+
+    wp_send_json_success([
+        'active' => true,
+        'mime'   => $manifest['mime'] ?? 'video/webm',
+        'chunks' => $manifest['chunks'] ?? [],
+    ]);
+}
+
+add_action('wp_ajax_pt_live_push_frame', 'pt_live_push_frame_ajax');
+function pt_live_push_frame_ajax()
+{
+    if (!is_user_logged_in()) {
+        wp_send_json_error(['message' => 'Login required'], 403);
+    }
+
+    $room = sanitize_text_field(wp_unslash($_POST['room'] ?? ''));
+    if ($room === '' || empty($_FILES['frame']['tmp_name'])) {
+        wp_send_json_error(['message' => 'Missing frame'], 400);
+    }
+
+    $paths = pt_live_get_chunks_dir($room);
+    if (!is_dir($paths['dir'])) {
+        wp_mkdir_p($paths['dir']);
+    }
+
+    $dest = $paths['dir'] . '/latest.jpg';
+    if (!@move_uploaded_file($_FILES['frame']['tmp_name'], $dest)) {
+        wp_send_json_error(['message' => 'Failed to save frame'], 500);
+    }
+
+    wp_send_json_success(['url' => $paths['url'] . '/latest.jpg']);
+}
+
+function pt_live_count_active_viewers($room, $add_viewer_id = '')
+{
+    $key = 'pt_live_viewers_' . md5($room);
+    $viewers = get_transient($key);
+    if (!is_array($viewers)) {
+        $viewers = [];
+    }
+    $now = time();
+    foreach ($viewers as $vid => $ts) {
+        if (($now - (int) $ts) > 20) {
+            unset($viewers[$vid]);
+        }
+    }
+    if ($add_viewer_id !== '') {
+        $viewers[$add_viewer_id] = $now;
+    }
+    set_transient($key, $viewers, 60);
+    return count($viewers) + 1;
+}
+
+add_action('wp_ajax_pt_live_viewer_ping', 'pt_live_viewer_ping_ajax');
+add_action('wp_ajax_nopriv_pt_live_viewer_ping', 'pt_live_viewer_ping_ajax');
+function pt_live_viewer_ping_ajax()
+{
+    $room = sanitize_text_field(wp_unslash($_POST['room'] ?? ''));
+    $viewer_id = sanitize_text_field(wp_unslash($_POST['viewer_id'] ?? ''));
+    if ($room === '' || $viewer_id === '') {
+        wp_send_json_error(['message' => 'Missing params'], 400);
+    }
+    $count = pt_live_count_active_viewers($room, $viewer_id);
+    wp_send_json_success(['viewers' => $count]);
+}
+
+add_action('wp_ajax_pt_get_place_livestreams', 'pt_get_place_livestreams_ajax');
+add_action('wp_ajax_nopriv_pt_get_place_livestreams', 'pt_get_place_livestreams_ajax');
+function pt_get_place_livestreams_ajax()
+{
+    $place_id = sanitize_text_field(wp_unslash($_REQUEST['place_id'] ?? ''));
+    if ($place_id === '') {
+        wp_send_json_success([
+            'count'   => 0,
+            'streams' => [],
+        ]);
+    }
+
+    $stored = get_option('pt_active_livestreams', []);
+    if (!is_array($stored)) {
+        $stored = [];
+    }
+
+    $now     = time();
+    $cleaned = [];
+    $matches = [];
+
+    foreach ($stored as $room => $info) {
+        if (!is_array($info)) {
+            continue;
+        }
+        $updated = isset($info['updated_at']) ? (int) $info['updated_at'] : 0;
+        if ($now - $updated <= 45) {
+            $cleaned[$room] = $info;
+            if (!empty($info['is_live']) && ($info['place_id'] ?? '') === $place_id) {
+                $matches[] = $info;
+            }
+        }
+    }
+
+    if (count($cleaned) !== count($stored)) {
+        update_option('pt_active_livestreams', $cleaned, false);
+    }
+
+    wp_send_json_success([
+        'count'   => count($matches),
+        'streams' => $matches,
+    ]);
+}
+
+add_action('wp_ajax_pt_live_send_chat', 'pt_live_send_chat_ajax');
+add_action('wp_ajax_nopriv_pt_live_send_chat', 'pt_live_send_chat_ajax');
+function pt_live_send_chat_ajax()
+{
+    $room    = sanitize_text_field(wp_unslash($_POST['room'] ?? 'enishi-main'));
+    $text    = sanitize_text_field(wp_unslash($_POST['text'] ?? ''));
+    $msg_id  = sanitize_text_field(wp_unslash($_POST['msg_id'] ?? ('msg_' . wp_generate_password(8, false))));
+    $is_host = !empty($_POST['is_host']);
+
+    if ($text === '') {
+        wp_send_json_error(['message' => 'Empty message'], 400);
+    }
+
+    if (is_user_logged_in()) {
+        $u      = wp_get_current_user();
+        $author = $u->display_name ?: $u->user_login;
+        $avatar = get_avatar_url($u->ID, ['size' => 64]);
+    } else {
+        $author = 'Guest';
+        $avatar = 'https://www.gravatar.com/avatar/?d=mp&s=64';
+    }
+
+    $key      = 'pt_live_chat_' . md5($room);
+    $messages = get_transient($key);
+    if (!is_array($messages)) {
+        $messages = [];
+    }
+
+    $entry = [
+        'id'      => $msg_id,
+        'user'    => $author,
+        'avatar'  => $avatar,
+        'text'    => mb_substr($text, 0, 300),
+        'time'    => wp_date('H:i'),
+        'is_host' => $is_host,
+    ];
+
+    $messages[] = $entry;
+    if (count($messages) > 60) {
+        $messages = array_slice($messages, -60);
+    }
+
+    set_transient($key, $messages, 12 * HOUR_IN_SECONDS);
+
+    wp_send_json_success(['message' => $entry]);
+}
+
+add_action('wp_ajax_pt_live_get_state', 'pt_live_get_state_ajax');
+add_action('wp_ajax_nopriv_pt_live_get_state', 'pt_live_get_state_ajax');
+function pt_live_get_state_ajax()
+{
+    $room     = sanitize_text_field(wp_unslash($_GET['room'] ?? 'enishi-main'));
+    $key      = 'pt_live_chat_' . md5($room);
+    $messages = get_transient($key);
+    if (!is_array($messages)) {
+        $messages = [];
+    }
+
+    wp_send_json_success([
+        'room'     => $room,
+        'messages' => $messages,
+        'streams'  => pt_get_active_livestreams_list(),
+    ]);
+}
+
+/**
+ * Lưu / Bỏ lưu Group yêu thích (ngôi sao ★ trên danh sách Groups)
+ */
+add_action('wp_ajax_pt_toggle_favorite_group', 'pt_toggle_favorite_group_ajax');
+add_action('wp_ajax_nopriv_pt_toggle_favorite_group', 'pt_toggle_favorite_group_ajax');
+function pt_toggle_favorite_group_ajax()
+{
+    $group_id = isset($_POST['group_id']) ? intval($_POST['group_id']) : 0;
+    $fav      = !empty($_POST['fav']);
+
+    if ($group_id <= 0) {
+        wp_send_json_error(['message' => 'Invalid group ID'], 400);
+    }
+
+    if (!is_user_logged_in()) {
+        wp_send_json_success([
+            'group_id' => $group_id,
+            'fav'      => $fav,
+            'guest'    => true,
+        ]);
+    }
+
+    $user_id = get_current_user_id();
+    $favs    = get_user_meta($user_id, 'pt_favorite_groups', true);
+    if (!is_array($favs)) {
+        $favs = [];
+    }
+    $favs = array_map('intval', $favs);
+
+    if ($fav) {
+        if (!in_array($group_id, $favs, true)) {
+            $favs[] = $group_id;
+        }
+    } else {
+        $favs = array_values(array_diff($favs, [$group_id]));
+    }
+
+    update_user_meta($user_id, 'pt_favorite_groups', $favs);
+
+    wp_send_json_success([
+        'group_id' => $group_id,
+        'fav'      => $fav,
+        'favs'     => $favs,
+    ]);
+}
+
+/**
+ * Lấy tổng số tiền đã nạp / thanh toán qua Paid Memberships Pro của user
+ */
+function pt_get_user_pmpro_deposit_summary($user_id = 0)
+{
+    global $wpdb;
+
+    if (!$user_id) {
+        $user_id = function_exists('bp_displayed_user_id') && bp_displayed_user_id()
+            ? (int) bp_displayed_user_id()
+            : get_current_user_id();
+    }
+
+    $level_name = function_exists('pt_get_user_membership_level')
+        ? (pt_get_user_membership_level($user_id) ?: 'Free')
+        : 'Free';
+
+    $summary = [
+        'total'        => 0.0,
+        'formatted'    => function_exists('pmpro_formatPrice') ? pmpro_formatPrice(0) : '$0.00',
+        'orders_count' => 0,
+        'last_paid_at' => '',
+        'level_name'   => $level_name,
+    ];
+
+    if (!$user_id) {
+        return $summary;
+    }
+
+    $orders_table = !empty($wpdb->pmpro_membership_orders)
+        ? $wpdb->pmpro_membership_orders
+        : ($wpdb->prefix . 'pmpro_membership_orders');
+
+    $table_exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $orders_table));
+    if ($table_exists !== $orders_table) {
+        return $summary;
+    }
+
+    $row = $wpdb->get_row(
+        $wpdb->prepare(
+            "SELECT COALESCE(SUM(total), 0) AS total_paid,
+                    COUNT(*) AS orders_count,
+                    MAX(timestamp) AS last_paid_at
+             FROM {$orders_table}
+             WHERE user_id = %d
+               AND total > 0
+               AND status NOT IN ('refunded', 'review', 'token', 'error', 'pending', 'cancelled')",
+            $user_id
+        ),
+        ARRAY_A
+    );
+
+    if (is_array($row)) {
+        $total = (float) ($row['total_paid'] ?? 0);
+        $summary['total']        = $total;
+        $summary['orders_count'] = (int) ($row['orders_count'] ?? 0);
+        $summary['last_paid_at'] = !empty($row['last_paid_at']) ? (string) $row['last_paid_at'] : '';
+        $summary['formatted']    = function_exists('pmpro_formatPrice')
+            ? pmpro_formatPrice($total)
+            : number_format($total, 2);
+    }
+
+    return $summary;
+}
+
+/**
+ * Hiển thị số tiền đã nạp (PMPro) trên header trang Profile BuddyPress
+ */
+add_action('bp_before_member_header_meta', 'pt_render_profile_pmpro_header_summary');
+function pt_render_profile_pmpro_header_summary()
+{
+    if (!function_exists('bp_displayed_user_id')) {
+        return;
+    }
+
+    $user_id = (int) bp_displayed_user_id();
+    if (!$user_id) {
+        return;
+    }
+
+    $is_owner = is_user_logged_in() && ($user_id === get_current_user_id());
+    if (!$is_owner && !current_user_can('manage_options')) {
+        return;
+    }
+
+    $summary     = pt_get_user_pmpro_deposit_summary($user_id);
+    $account_url = function_exists('pmpro_url') ? pmpro_url('account') : home_url('/membership-account/');
+    ?>
+    <div class="pt-profile-pmpro-summary">
+        <span class="pt-pmpro-pill pt-pmpro-level">
+            <i class="fa-solid fa-medal"></i>
+            <span><?php echo esc_html($summary['level_name']); ?></span>
+        </span>
+        <span class="pt-pmpro-pill pt-pmpro-deposited">
+            <i class="fa-solid fa-wallet"></i>
+            <span>Deposited: <strong><?php echo wp_kses_post($summary['formatted']); ?></strong></span>
+        </span>
+        <?php if ($account_url) : ?>
+            <a class="pt-pmpro-account-link" href="<?php echo esc_url($account_url); ?>">
+                Membership &amp; Billing
+            </a>
+        <?php endif; ?>
+    </div>
+    <?php
+}
+
+/**
+ * Hiển thị chi tiết số tiền đã nạp (PMPro) trong tab Profile của user
+ */
+add_action('bp_after_profile_loop_content', 'pt_render_profile_pmpro_details_box');
+function pt_render_profile_pmpro_details_box()
+{
+    if (!function_exists('bp_displayed_user_id')) {
+        return;
+    }
+
+    $user_id = (int) bp_displayed_user_id();
+    if (!$user_id) {
+        return;
+    }
+
+    $is_owner = is_user_logged_in() && ($user_id === get_current_user_id());
+    if (!$is_owner && !current_user_can('manage_options')) {
+        return;
+    }
+
+    $summary = pt_get_user_pmpro_deposit_summary($user_id);
+    $last_date = $summary['last_paid_at'] !== ''
+        ? date_i18n(get_option('date_format'), strtotime($summary['last_paid_at']))
+        : '—';
+    ?>
+    <div class="bp-widget pt-profile-pmpro-card">
+        <h3 class="screen-heading"><?php esc_html_e('Membership & Account Balance', 'buddyx-child'); ?></h3>
+        <table class="profile-fields bp-tables-user">
+            <tbody>
+                <tr>
+                    <td class="label"><?php esc_html_e('Membership Level', 'buddyx-child'); ?></td>
+                    <td class="data"><strong><?php echo esc_html($summary['level_name']); ?></strong></td>
+                </tr>
+                <tr>
+                    <td class="label"><?php esc_html_e('Total Deposited', 'buddyx-child'); ?></td>
+                    <td class="data"><strong class="pt-pmpro-amount"><?php echo wp_kses_post($summary['formatted']); ?></strong></td>
+                </tr>
+                <tr>
+                    <td class="label"><?php esc_html_e('Completed Orders', 'buddyx-child'); ?></td>
+                    <td class="data"><?php echo esc_html((string) $summary['orders_count']); ?></td>
+                </tr>
+                <tr>
+                    <td class="label"><?php esc_html_e('Latest Payment', 'buddyx-child'); ?></td>
+                    <td class="data"><?php echo esc_html($last_date); ?></td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+    <?php
+}
+
+/**
+ * Hiển thị tổng số tiền đã nạp trên trang PMPro Membership Account (/membership-account/)
+ */
+add_action('pmpro_account_bullets_top', 'pt_render_pmpro_account_deposited_bullet');
+function pt_render_pmpro_account_deposited_bullet()
+{
+    if (!is_user_logged_in()) {
+        return;
+    }
+    $summary = pt_get_user_pmpro_deposit_summary(get_current_user_id());
+    ?>
+    <li>
+        <strong><?php esc_html_e('Total Deposited:', 'buddyx-child'); ?></strong>
+        <span class="pt-pmpro-amount"><?php echo wp_kses_post($summary['formatted']); ?></span>
+        (<?php echo esc_html((string) $summary['orders_count']); ?> <?php esc_html_e('orders', 'buddyx-child'); ?>)
+    </li>
+    <?php
+}
+
+/**
+ * Hiển thị tổng số tiền đã nạp trên trang WooCommerce My Account (/my-account/)
+ */
+add_action('woocommerce_account_dashboard', 'pt_render_wc_account_pmpro_summary');
+function pt_render_wc_account_pmpro_summary()
+{
+    if (!is_user_logged_in()) {
+        return;
+    }
+    $summary = pt_get_user_pmpro_deposit_summary(get_current_user_id());
+    ?>
+    <div class="pt-profile-pmpro-summary" style="margin: 16px 0;">
+        <span class="pt-pmpro-pill pt-pmpro-level">
+            <i class="fa-solid fa-medal"></i>
+            <span><?php echo esc_html($summary['level_name']); ?></span>
+        </span>
+        <span class="pt-pmpro-pill pt-pmpro-deposited">
+            <i class="fa-solid fa-wallet"></i>
+            <span>Deposited: <strong><?php echo wp_kses_post($summary['formatted']); ?></strong></span>
+        </span>
+    </div>
+    <?php
+}
+
+/**
+ * Hiển thị tổng số tiền đã nạp trên trang PMPro Your Profile (/membership-account/your-profile/)
+ */
+add_action('pmpro_show_user_profile', 'pt_render_pmpro_your_profile_deposit_section');
+function pt_render_pmpro_your_profile_deposit_section($user)
+{
+    if (!($user instanceof WP_User) || empty($user->ID)) {
+        return;
+    }
+
+    $summary = pt_get_user_pmpro_deposit_summary((int) $user->ID);
+    $last_date = $summary['last_paid_at'] !== ''
+        ? date_i18n(get_option('date_format'), strtotime($summary['last_paid_at']))
+        : '—';
+    ?>
+    <fieldset class="pmpro_form_fieldset pt-pmpro-profile-deposit-fieldset">
+        <legend class="pmpro_form_legend">
+            <h2 class="pmpro_form_heading pmpro_font-large"><?php esc_html_e('Account Deposit & Membership', 'buddyx-child'); ?></h2>
+        </legend>
+        <div class="pmpro_form_fields pmpro_cols-2">
+            <div class="pmpro_form_field">
+                <span class="pmpro_form_label"><?php esc_html_e('Membership Level', 'buddyx-child'); ?></span>
+                <div class="pt-pmpro-stat-box">
+                    <span class="pt-pmpro-pill pt-pmpro-level">
+                        <i class="fa-solid fa-medal"></i>
+                        <span><?php echo esc_html($summary['level_name']); ?></span>
+                    </span>
+                </div>
+            </div>
+            <div class="pmpro_form_field">
+                <span class="pmpro_form_label"><?php esc_html_e('Total Deposited', 'buddyx-child'); ?></span>
+                <div class="pt-pmpro-stat-box">
+                    <span class="pt-pmpro-pill pt-pmpro-deposited">
+                        <i class="fa-solid fa-wallet"></i>
+                        <strong><?php echo wp_kses_post($summary['formatted']); ?></strong>
+                    </span>
+                </div>
+            </div>
+            <div class="pmpro_form_field">
+                <span class="pmpro_form_label"><?php esc_html_e('Completed Orders', 'buddyx-child'); ?></span>
+                <div class="pt-pmpro-stat-text"><?php echo esc_html((string) $summary['orders_count']); ?></div>
+            </div>
+            <div class="pmpro_form_field">
+                <span class="pmpro_form_label"><?php esc_html_e('Latest Payment', 'buddyx-child'); ?></span>
+                <div class="pt-pmpro-stat-text"><?php echo esc_html($last_date); ?></div>
+            </div>
+        </div>
+    </fieldset>
+    <?php
+}
+
+/**
+ * Thêm tab "Balance" vào trang Profile BuddyNext (hiển thị số tiền đã nạp qua PMPro)
+ */
+add_filter('buddynext_nav_items', 'pt_buddynext_add_balance_tab', 20, 2);
+function pt_buddynext_add_balance_tab($items, $ctx)
+{
+    if (!is_array($items) || !is_object($ctx) || ($ctx->surface ?? '') !== 'profile') {
+        return $items;
+    }
+
+    $subject_id = (int) ($ctx->subject_id ?? 0);
+    $viewer_id  = (int) ($ctx->viewer_id ?? 0);
+    if (!$subject_id || ($subject_id !== $viewer_id && !current_user_can('manage_options'))) {
+        return $items;
+    }
+
+    $items[] = [
+        'id'       => 'balance',
+        'surface'  => 'profile',
+        'layer'    => 'primary',
+        'label'    => __('Balance', 'buddyx-child'),
+        'tab'      => 'balance',
+        'priority' => 90,
+    ];
+
+    return $items;
+}
+
+/**
+ * Render nội dung tab "Balance" trong BuddyNext Profile
+ */
+add_action('buddynext_part_profile_tab_panel_after', 'pt_buddynext_render_balance_panel');
+function pt_buddynext_render_balance_panel($args)
+{
+    global $wpdb;
+
+    $profile_user_id = (int) ($args['profile_user_id'] ?? 0);
+    $viewer_id       = (int) ($args['viewer_id'] ?? get_current_user_id());
+    $active_tab      = (string) ($args['active_tab'] ?? 'posts');
+
+    if (!$profile_user_id || ($profile_user_id !== $viewer_id && !current_user_can('manage_options'))) {
+        return;
+    }
+
+    $summary   = pt_get_user_pmpro_deposit_summary($profile_user_id);
+    $last_date = $summary['last_paid_at'] !== ''
+        ? date_i18n(get_option('date_format'), strtotime($summary['last_paid_at']))
+        : '—';
+
+    $orders_table = !empty($wpdb->pmpro_membership_orders)
+        ? $wpdb->pmpro_membership_orders
+        : ($wpdb->prefix . 'pmpro_membership_orders');
+    $levels_table = $wpdb->prefix . 'pmpro_membership_levels';
+    $orders       = [];
+
+    $table_exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $orders_table));
+    if ($table_exists === $orders_table) {
+        $orders = $wpdb->get_results(
+            $wpdb->prepare(
+                "SELECT o.code, o.total, o.status, o.timestamp, l.name AS level_name
+                 FROM {$orders_table} o
+                 LEFT JOIN {$levels_table} l ON o.membership_id = l.id
+                 WHERE o.user_id = %d
+                 ORDER BY o.id DESC
+                 LIMIT 10",
+                $profile_user_id
+            ),
+            ARRAY_A
+        );
+    }
+
+    $panel_id    = function_exists('buddynext_nav_panel_id') ? buddynext_nav_panel_id('balance') : 'bn-panel-balance';
+    $levels_url  = function_exists('pmpro_url') ? pmpro_url('levels') : home_url('/membership-levels/');
+    $account_url = function_exists('pmpro_url') ? pmpro_url('account') : home_url('/membership-account/');
+
+    $template_path = get_stylesheet_directory() . '/templates/profile-balance-tab.php';
+    if (file_exists($template_path)) {
+        include $template_path;
+    }
+}
+
+/**
+ * PeerJS Zoom-like Group Meeting Room Sync, Leave & Chat
+ */
+add_action('wp_ajax_pt_meet_sync', 'pt_ajax_meet_sync');
+add_action('wp_ajax_nopriv_pt_meet_sync', 'pt_ajax_meet_sync');
+function pt_ajax_meet_sync()
+{
+    $room      = sanitize_text_field(wp_unslash($_POST['room'] ?? ''));
+    $peer_id   = sanitize_text_field(wp_unslash($_POST['peer_id'] ?? ''));
+    $user_name = sanitize_text_field(wp_unslash($_POST['user_name'] ?? 'Guest'));
+    $avatar    = esc_url_raw(wp_unslash($_POST['avatar'] ?? ''));
+    $mic_on    = !empty($_POST['mic_on']) && $_POST['mic_on'] === '1';
+    $cam_on    = !empty($_POST['cam_on']) && $_POST['cam_on'] === '1';
+
+    if ($room === '' || $peer_id === '') {
+        wp_send_json_error(['message' => 'Missing room or peer_id']);
+    }
+
+    $room_hash = md5($room);
+    $peers_key = 'pt_meet_peers_' . $room_hash;
+    $chat_key  = 'pt_meet_chat_' . $room_hash;
+
+    $peers = get_transient($peers_key);
+    if (!is_array($peers)) {
+        $peers = [];
+    }
+
+    $now = time();
+    foreach ($peers as $pid => $info) {
+        if (!is_array($info) || ($now - (int) ($info['updated_at'] ?? 0)) > 20) {
+            unset($peers[$pid]);
+        }
+    }
+
+    $peers[$peer_id] = [
+        'peer_id'    => $peer_id,
+        'user_name'  => $user_name ?: 'Guest',
+        'avatar'     => $avatar,
+        'mic_on'     => $mic_on,
+        'cam_on'     => $cam_on,
+        'updated_at' => $now,
+    ];
+
+    set_transient($peers_key, $peers, 60);
+
+    $messages = get_transient($chat_key);
+    if (!is_array($messages)) {
+        $messages = [];
+    }
+
+    wp_send_json_success([
+        'peers'    => array_values($peers),
+        'messages' => $messages,
+    ]);
+}
+
+add_action('wp_ajax_pt_meet_leave', 'pt_ajax_meet_leave');
+add_action('wp_ajax_nopriv_pt_meet_leave', 'pt_ajax_meet_leave');
+function pt_ajax_meet_leave()
+{
+    $room    = sanitize_text_field(wp_unslash($_POST['room'] ?? ''));
+    $peer_id = sanitize_text_field(wp_unslash($_POST['peer_id'] ?? ''));
+
+    if ($room !== '' && $peer_id !== '') {
+        $peers_key = 'pt_meet_peers_' . md5($room);
+        $peers     = get_transient($peers_key);
+        if (is_array($peers) && isset($peers[$peer_id])) {
+            unset($peers[$peer_id]);
+            set_transient($peers_key, $peers, 60);
+        }
+    }
+
+    wp_send_json_success(['left' => true]);
+}
+
+add_action('wp_ajax_pt_meet_chat', 'pt_ajax_meet_chat');
+add_action('wp_ajax_nopriv_pt_meet_chat', 'pt_ajax_meet_chat');
+function pt_ajax_meet_chat()
+{
+    $room      = sanitize_text_field(wp_unslash($_POST['room'] ?? ''));
+    $user_name = sanitize_text_field(wp_unslash($_POST['user_name'] ?? 'Guest'));
+    $text      = trim(sanitize_text_field(wp_unslash($_POST['text'] ?? '')));
+
+    if ($room === '' || $text === '') {
+        wp_send_json_error(['message' => 'Missing room or message']);
+    }
+
+    $chat_key = 'pt_meet_chat_' . md5($room);
+    $messages = get_transient($chat_key);
+    if (!is_array($messages)) {
+        $messages = [];
+    }
+
+    $messages[] = [
+        'user_name' => $user_name ?: 'Guest',
+        'text'      => $text,
+        'time'      => current_time('H:i'),
+    ];
+    if (count($messages) > 100) {
+        $messages = array_slice($messages, -100);
+    }
+
+    set_transient($chat_key, $messages, HOUR_IN_SECONDS);
+
+    wp_send_json_success(['messages' => $messages]);
+}
+
+/**
+ * Save recorded livestream video to /root/enishi2026/wpenishi/wp-content/uploads/
+ * Filename format: yyyymmddhhmmss_username.webm
+ */
+add_action('wp_ajax_pt_live_save_recording', 'pt_ajax_live_save_recording');
+function pt_ajax_live_save_recording()
+{
+    if (!is_user_logged_in()) {
+        wp_send_json_error(['message' => 'Login required'], 403);
+    }
+
+    if (empty($_FILES['video']) || !empty($_FILES['video']['error'])) {
+        wp_send_json_error(['message' => 'No video file uploaded'], 400);
+    }
+
+    $user      = wp_get_current_user();
+    $username  = sanitize_file_name($user->user_login ?: ($user->display_name ?: 'user_' . $user->ID));
+    $timestamp = current_time('YmdHis');
+    $filename  = $timestamp . '_' . $username . '.webm';
+
+    $target_dir = '/root/enishi2026/wpenishi/wp-content/uploads';
+    if (!is_dir($target_dir) || !is_writable($target_dir)) {
+        $upload_dir = wp_upload_dir();
+        $target_dir = rtrim((string) ($upload_dir['basedir'] ?? WP_CONTENT_DIR . '/uploads'), '/');
+    }
+
+    if (!is_dir($target_dir)) {
+        wp_mkdir_p($target_dir);
+    }
+
+    $target_path = trailingslashit($target_dir) . $filename;
+    if (!@move_uploaded_file($_FILES['video']['tmp_name'], $target_path)) {
+        wp_send_json_error(['message' => 'Failed to save video file'], 500);
+    }
+
+    $upload_dir = wp_upload_dir();
+    $file_url   = trailingslashit((string) ($upload_dir['baseurl'] ?? content_url('/uploads'))) . $filename;
+
+    wp_send_json_success([
+        'filename' => $filename,
+        'path'     => $target_path,
+        'url'      => $file_url,
+    ]);
+}
+
+/**
+ * Kiểm tra user có gói PMPro trả phí (không phải free) hay không.
+ */
+function pt_user_has_paid_pmpro($user_id)
+{
+    $user_id = (int) $user_id;
+    if ($user_id <= 0 || !function_exists('pmpro_getMembershipLevelsForUser')) {
+        return false;
+    }
+    $levels = pmpro_getMembershipLevelsForUser($user_id);
+    if (empty($levels) || !is_array($levels)) {
+        return false;
+    }
+    foreach ($levels as $level) {
+        if ((float) ($level->initial_payment ?? 0) > 0 || (float) ($level->billing_amount ?? 0) > 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Trả về inbox đã áp dụng giới hạn: tài khoản free chỉ đọc được tin nhắn đầu tiên (cũ nhất),
+ * các tin còn lại bị che nội dung ngay từ server.
+ */
+function pt_get_place_inbox_for_viewer($user_id)
+{
+    $inbox = get_user_meta((int) $user_id, 'pt_place_inbox_messages', true);
+    if (!is_array($inbox)) {
+        $inbox = [];
+    }
+    $is_paid = pt_user_has_paid_pmpro($user_id);
+    $total   = count($inbox);
+    foreach ($inbox as $i => $msg) {
+        // Inbox lưu mới nhất ở đầu => tin nhắn đầu tiên nhận được là phần tử cuối
+        $is_first = ($i === $total - 1);
+        $inbox[$i]['locked'] = (!$is_paid && !$is_first);
+        if ($inbox[$i]['locked']) {
+            $inbox[$i]['subject'] = '';
+            $inbox[$i]['message'] = '';
+        }
+    }
+    return [
+        'messages' => $inbox,
+        'is_paid'  => $is_paid,
+        'upgrade_url' => function_exists('pmpro_url') ? pmpro_url('levels') : home_url('/membership-levels/'),
+    ];
+}
+
+add_action('wp_ajax_pt_get_place_inbox_messages', 'pt_get_place_inbox_messages_ajax');
+function pt_get_place_inbox_messages_ajax()
+{
+    if (!is_user_logged_in()) {
+        wp_send_json_error(['message' => 'Login required'], 403);
+    }
+    wp_send_json_success(pt_get_place_inbox_for_viewer(get_current_user_id()));
+}
+
+/**
+ * Reply lại tin nhắn trong Message (nếu người gửi có trong hệ thống thì gửi tin nhắn kèm tin nhắn cũ lại cho người đó).
+ */
+add_action('wp_ajax_pt_reply_place_inbox_message', 'pt_reply_place_inbox_message_ajax');
+function pt_reply_place_inbox_message_ajax()
+{
+    if (!is_user_logged_in()) {
+        wp_send_json_error(['message' => 'Login required'], 403);
+    }
+
+    $current_user_id = get_current_user_id();
+    $message_id      = sanitize_text_field(wp_unslash($_POST['message_id'] ?? ''));
+    $reply_text      = trim(sanitize_textarea_field(wp_unslash($_POST['reply_text'] ?? '')));
+
+    if ($message_id === '' || $reply_text === '') {
+        wp_send_json_error(['message' => 'Vui lòng nhập nội dung trả lời.'], 400);
+    }
+
+    $inbox = get_user_meta($current_user_id, 'pt_place_inbox_messages', true);
+    if (!is_array($inbox) || empty($inbox)) {
+        wp_send_json_error(['message' => 'Không tìm thấy tin nhắn gốc.'], 404);
+    }
+
+    $orig_index = null;
+    $orig_msg   = null;
+    $total      = count($inbox);
+    $is_paid    = pt_user_has_paid_pmpro($current_user_id);
+
+    foreach ($inbox as $i => $msg) {
+        if (($msg['id'] ?? '') === $message_id) {
+            $is_first = ($i === $total - 1);
+            if (!$is_paid && !$is_first) {
+                wp_send_json_error(['message' => 'Tài khoản Free không thể trả lời tin nhắn bị khóa.'], 403);
+            }
+            $orig_index = $i;
+            $orig_msg   = $msg;
+            break;
+        }
+    }
+
+    if ($orig_msg === null) {
+        wp_send_json_error(['message' => 'Không tìm thấy tin nhắn gốc.'], 404);
+    }
+
+    $target_user_id = (int) ($orig_msg['sender_id'] ?? 0);
+    $target_user    = $target_user_id > 0 ? get_userdata($target_user_id) : false;
+
+    if (!$target_user) {
+        wp_send_json_error(['message' => 'Người gửi không còn tồn tại trong hệ thống.'], 404);
+    }
+
+    $current_user   = get_userdata($current_user_id);
+    $sender_name    = $current_user ? ($current_user->display_name ?: $current_user->user_login) : ('User #' . $current_user_id);
+    $old_message    = (string) ($orig_msg['message'] ?? '');
+    $orig_subject   = (string) ($orig_msg['subject'] ?? '');
+    $reply_subject  = $orig_subject !== '' ? 'Re: ' . $orig_subject : 'Re: Tin nhắn';
+    $combined_msg   = $reply_text . "\n\n--- Tin nhắn cũ ---\n" . $old_message;
+    $now            = current_time('mysql');
+
+    // Gửi tin nhắn kèm tin nhắn cũ vào hộp thư Message của người gửi ban đầu
+    $target_inbox = get_user_meta($target_user_id, 'pt_place_inbox_messages', true);
+    if (!is_array($target_inbox)) {
+        $target_inbox = [];
+    }
+
+    array_unshift($target_inbox, [
+        'id'             => uniqid('ptm_', true),
+        'sender_id'      => $current_user_id,
+        'sender_name'    => $sender_name,
+        'place_name'     => (string) ($orig_msg['place_name'] ?? ''),
+        'address'        => (string) ($orig_msg['address'] ?? ''),
+        'subject'        => $reply_subject,
+        'message'        => $combined_msg,
+        'reply_to_id'    => $message_id,
+        'quoted_message' => $old_message,
+        'created_at'     => $now,
+    ]);
+    update_user_meta($target_user_id, 'pt_place_inbox_messages', array_slice($target_inbox, 0, 100));
+
+    // Đánh dấu tin nhắn gốc đã được trả lời
+    $inbox[$orig_index]['replied']    = true;
+    $inbox[$orig_index]['reply_text'] = $reply_text;
+    $inbox[$orig_index]['replied_at'] = $now;
+    update_user_meta($current_user_id, 'pt_place_inbox_messages', $inbox);
+
+    // Gửi thông báo BuddyNext nếu có
+    $recipient_messages_url = function_exists('pt_get_user_messages_profile_url') ? pt_get_user_messages_profile_url($target_user_id) : home_url('/members/' . ($target_user ? $target_user->user_nicename : '') . '/messages/');
+    $notif_msg = sprintf('%s replied to your message: %s', $sender_name, wp_trim_words($reply_text, 15));
+    if (function_exists('buddynext_service')) {
+        try {
+            $notif_svc = buddynext_service('notifications');
+            if (is_object($notif_svc) && method_exists($notif_svc, 'create')) {
+                $notif_svc->create([
+                    'recipient_id' => $target_user_id,
+                    'actor_id'     => $current_user_id,
+                    'sender_id'    => $current_user_id,
+                    'type'         => 'message',
+                    'object_type'  => 'message_reply',
+                    'object_id'    => 0,
+                    'data'         => [
+                        'url'     => $recipient_messages_url,
+                        'message' => $notif_msg,
+                    ],
+                    'url'          => $recipient_messages_url,
+                    'title'        => $reply_subject,
+                    'message'      => $notif_msg,
+                    'body'         => wp_trim_words($reply_text, 20),
+                ]);
+            }
+        } catch (\Throwable $e) {}
+    }
+    if (function_exists('bp_notifications_add_notification')) {
+        bp_notifications_add_notification([
+            'user_id'           => $target_user_id,
+            'item_id'           => $current_user_id,
+            'secondary_item_id' => $current_user_id,
+            'component_name'    => 'messages',
+            'component_action'  => 'new_message',
+            'date_notified'     => bp_core_current_time(),
+            'is_new'            => 1,
+        ]);
+    }
+
+    wp_send_json_success([
+        'message'    => 'Đã gửi phản hồi kèm tin nhắn cũ cho ' . ($target_user->display_name ?: $target_user->user_login) . '!',
+        'replied_at' => $now,
+    ]);
+}
+
+/**
+ * TH1: Gửi tin nhắn trực tiếp từ trang Profile của người khác (Người A -> Người B).
+ */
+add_action('wp_ajax_pt_send_profile_message', 'pt_send_profile_message_ajax');
+function pt_send_profile_message_ajax()
+{
+    if (!is_user_logged_in()) {
+        wp_send_json_error(['message' => 'Vui lòng đăng nhập để gửi tin nhắn.'], 403);
+    }
+
+    $sender_id    = get_current_user_id();
+    $recipient_id = isset($_POST['recipient_id']) ? (int) $_POST['recipient_id'] : 0;
+    $subject      = sanitize_text_field(wp_unslash($_POST['subject'] ?? ''));
+    $message      = trim(sanitize_textarea_field(wp_unslash($_POST['message'] ?? '')));
+
+    if ($recipient_id <= 0 || $recipient_id === $sender_id) {
+        wp_send_json_error(['message' => 'Người nhận không hợp lệ.'], 400);
+    }
+
+    $recipient_user = get_userdata($recipient_id);
+    if (!$recipient_user) {
+        wp_send_json_error(['message' => 'Người nhận không tồn tại trong hệ thống.'], 404);
+    }
+
+    if ($message === '') {
+        wp_send_json_error(['message' => 'Vui lòng nhập nội dung tin nhắn.'], 400);
+    }
+
+    $sender_user = get_userdata($sender_id);
+    $sender_name = $sender_user ? ($sender_user->display_name ?: $sender_user->user_login) : ('User #' . $sender_id);
+    $now         = current_time('mysql');
+
+    $inbox = get_user_meta($recipient_id, 'pt_place_inbox_messages', true);
+    if (!is_array($inbox)) {
+        $inbox = [];
+    }
+
+    array_unshift($inbox, [
+        'id'          => uniqid('ptm_', true),
+        'sender_id'   => $sender_id,
+        'sender_name' => $sender_name,
+        'place_name'  => '',
+        'address'     => '',
+        'subject'     => $subject !== '' ? $subject : 'Tin nhắn từ ' . $sender_name,
+        'message'     => $message,
+        'created_at'  => $now,
+    ]);
+    update_user_meta($recipient_id, 'pt_place_inbox_messages', array_slice($inbox, 0, 100));
+
+    if (function_exists('buddynext_service')) {
+        try {
+            $notif_svc = buddynext_service('notifications');
+            if (is_object($notif_svc) && method_exists($notif_svc, 'create')) {
+                $recipient_messages_url = function_exists('pt_get_user_messages_profile_url') ? pt_get_user_messages_profile_url($recipient_id) : home_url('/members/' . ($recipient_user ? $recipient_user->user_nicename : '') . '/messages/');
+                $notif_msg = sprintf('%s sent you a message: %s', $sender_name, wp_trim_words($message, 15));
+                $notif_svc->create([
+                    'recipient_id' => $recipient_id,
+                    'actor_id'     => $sender_id,
+                    'sender_id'    => $sender_id,
+                    'type'         => 'message',
+                    'object_type'  => 'profile_message',
+                    'object_id'    => 0,
+                    'data'         => [
+                        'url'     => $recipient_messages_url,
+                        'message' => $notif_msg,
+                    ],
+                    'url'          => $recipient_messages_url,
+                    'title'        => $subject !== '' ? $subject : 'New message',
+                    'message'      => $notif_msg,
+                    'body'         => wp_trim_words($message, 20),
+                ]);
+            }
+        } catch (\Throwable $e) {}
+    }
+    if (function_exists('bp_notifications_add_notification')) {
+        bp_notifications_add_notification([
+            'user_id'           => $recipient_id,
+            'item_id'           => $sender_id,
+            'secondary_item_id' => $sender_id,
+            'component_name'    => 'messages',
+            'component_action'  => 'new_message',
+            'date_notified'     => bp_core_current_time(),
+            'is_new'            => 1,
+        ]);
+    }
+
+    wp_send_json_success([
+        'message' => 'Đã gửi tin nhắn tới ' . ($recipient_user->display_name ?: $recipient_user->user_login) . '!',
+    ]);
+}
+
+/**
+ * Hiển thị nút "Gửi tin nhắn" + Modal khi xem Profile của người khác (TH1).
+ */
+add_action('buddynext_part_profile_tab_panel_after', 'pt_render_profile_send_message_widget');
+function pt_render_profile_send_message_widget($args)
+{
+    if (!is_user_logged_in()) {
+        return;
+    }
+    $profile_user_id = (int) ($args['profile_user_id'] ?? 0);
+    $viewer_id       = (int) ($args['viewer_id'] ?? get_current_user_id());
+    if ($profile_user_id <= 0 || $viewer_id <= 0 || $profile_user_id === $viewer_id) {
+        return;
+    }
+    $target_user = get_userdata($profile_user_id);
+    if (!$target_user) {
+        return;
+    }
+    $target_name = $target_user->display_name ?: $target_user->user_login;
+    $ajax_url    = admin_url('admin-ajax.php');
+    ?>
+    <div style="margin:12px 0;display:flex;justify-content:flex-end;">
+        <button type="button" id="pt-open-profile-msg-btn" style="background:#2563eb;color:#fff;border:none;border-radius:8px;padding:8px 16px;font-size:13px;font-weight:600;cursor:pointer;">
+            💬 Gửi tin nhắn cho <?php echo esc_html($target_name); ?>
+        </button>
+    </div>
+
+    <div id="pt-profile-msg-modal" style="display:none;position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.55);align-items:center;justify-content:center;padding:16px;">
+        <div style="background:#fff;border-radius:14px;max-width:460px;width:100%;padding:20px;box-shadow:0 20px 40px rgba(0,0,0,0.2);">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+                <h3 style="margin:0;font-size:16px;font-weight:700;color:#0f172a;">Gửi tin nhắn cho <?php echo esc_html($target_name); ?></h3>
+                <button type="button" id="pt-close-profile-msg-btn" style="background:none;border:none;font-size:22px;line-height:1;color:#64748b;cursor:pointer;">&times;</button>
+            </div>
+            <form id="pt-profile-msg-form">
+                <input type="hidden" name="recipient_id" value="<?php echo esc_attr((string) $profile_user_id); ?>" />
+                <div style="margin-bottom:10px;">
+                    <input type="text" id="pt-pm-subject" name="subject" placeholder="Tiêu đề (tùy chọn)" style="width:100%;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;box-sizing:border-box;" />
+                </div>
+                <div style="margin-bottom:12px;">
+                    <textarea id="pt-pm-message" name="message" rows="4" required placeholder="Nhập nội dung tin nhắn..." style="width:100%;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;resize:vertical;box-sizing:border-box;"></textarea>
+                </div>
+                <div style="display:flex;justify-content:flex-end;gap:8px;">
+                    <button type="button" id="pt-cancel-profile-msg-btn" style="background:#f1f5f9;border:1px solid #cbd5e1;color:#334155;padding:8px 14px;border-radius:8px;font-size:13px;cursor:pointer;">Hủy</button>
+                    <button type="submit" id="pt-submit-profile-msg-btn" style="background:#2563eb;border:none;color:#fff;padding:8px 18px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;">Gửi tin nhắn</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+    (function () {
+        const openBtn = document.getElementById('pt-open-profile-msg-btn');
+        const modal = document.getElementById('pt-profile-msg-modal');
+        const closeBtn = document.getElementById('pt-close-profile-msg-btn');
+        const cancelBtn = document.getElementById('pt-cancel-profile-msg-btn');
+        const form = document.getElementById('pt-profile-msg-form');
+        const submitBtn = document.getElementById('pt-submit-profile-msg-btn');
+        if (!openBtn || !modal || !form) return;
+
+        const closeModal = () => { modal.style.display = 'none'; };
+        openBtn.addEventListener('click', () => { modal.style.display = 'flex'; });
+        if (closeBtn) closeBtn.addEventListener('click', closeModal);
+        if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
+        modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const msgEl = document.getElementById('pt-pm-message');
+            const subEl = document.getElementById('pt-pm-subject');
+            const text = (msgEl.value || '').trim();
+            if (!text) return;
+
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Đang gửi...';
+            try {
+                const fd = new FormData();
+                fd.append('action', 'pt_send_profile_message');
+                fd.append('recipient_id', form.querySelector('[name="recipient_id"]').value);
+                fd.append('subject', subEl.value || '');
+                fd.append('message', text);
+                const res = await fetch(<?php echo wp_json_encode($ajax_url); ?>, { method: 'POST', credentials: 'same-origin', body: fd });
+                const json = await res.json();
+                if (json && json.success) {
+                    alert(json.data.message || 'Đã gửi tin nhắn!');
+                    msgEl.value = '';
+                    subEl.value = '';
+                    closeModal();
+                } else {
+                    alert((json && json.data && json.data.message) || 'Không thể gửi tin nhắn.');
+                }
+            } catch (err) {
+                alert('Lỗi kết nối, vui lòng thử lại.');
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Gửi tin nhắn';
+            }
+        });
+    })();
+    </script>
+    <?php
+}
+
+add_action('wp_ajax_pt_get_user_shop_info', 'pt_get_user_shop_info_ajax');
+function pt_get_user_shop_info_ajax()
+{
+    if (!is_user_logged_in()) {
+        wp_send_json_error(['message' => 'Login required'], 403);
+    }
+
+    global $wpdb;
+    $target_user_id = intval($_POST['user_id'] ?? $_GET['user_id'] ?? 0);
+    $thread_id      = intval($_POST['thread_id'] ?? $_GET['thread_id'] ?? 0);
+
+    if ($target_user_id <= 0 && $thread_id > 0) {
+        $me = get_current_user_id();
+        $msg_table = $wpdb->prefix . 'bn_messages_recipients';
+        if ($wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s", $msg_table)) === $msg_table) {
+            $target_user_id = (int) $wpdb->get_var($wpdb->prepare(
+                "SELECT user_id FROM {$msg_table} WHERE thread_id = %d AND user_id != %d LIMIT 1",
+                $thread_id,
+                $me
+            ));
+        }
+    }
+
+    if ($target_user_id <= 0) {
+        wp_send_json_error(['message' => 'User not found'], 404);
+    }
+
+    // 1. Lấy email từ bảng eni_users ($wpdb->users) và Basic Info (BuddyNext)
+    $email = (string) $wpdb->get_var($wpdb->prepare(
+        "SELECT user_email FROM {$wpdb->users} WHERE ID = %d LIMIT 1",
+        $target_user_id
+    ));
+    $company  = '';
+    $location = '';
+
+    if (class_exists('\\BuddyNext\\Profile\\ProfileService')) {
+        $profile_groups = \BuddyNext\Profile\ProfileService::get_profile($target_user_id, $target_user_id);
+        if (is_array($profile_groups)) {
+            foreach ($profile_groups as $grp) {
+                $gkey = $grp['group_key'] ?? '';
+                if ($gkey === 'basic_info' && !empty($grp['fields']) && is_array($grp['fields'])) {
+                    foreach ($grp['fields'] as $f) {
+                        $fkey = $f['field_key'] ?? '';
+                        if ($fkey === 'email' && !empty($f['value'])) {
+                            $email = (string) $f['value'];
+                        }
+                        if ($fkey === 'location' && !empty($f['value'])) {
+                            $location = (string) $f['value'];
+                        }
+                    }
+                }
+                if ($gkey === 'work_experience' && !empty($grp['entries']) && is_array($grp['entries'])) {
+                    foreach ($grp['entries'] as $entry) {
+                        if (!is_array($entry)) continue;
+                        foreach ($entry as $f) {
+                            if (is_array($f) && ($f['field_key'] ?? '') === 'company' && !empty($f['value'])) {
+                                $company = (string) $f['value'];
+                                break 2;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    $parts = array_filter([$company, $location], static fn($v) => trim((string) $v) !== '');
+    $query = !empty($parts) ? implode(' ', $parts) : trim($email);
+    $map_url = $query !== '' ? add_query_arg('search', $query, home_url('/maps/')) : home_url('/maps/');
+
+    wp_send_json_success([
+        'user_id'  => $target_user_id,
+        'email'    => $email,
+        'company'  => $company,
+        'location' => $location,
+        'query'    => $query,
+        'map_url'  => $map_url,
+    ]);
+}
+
+add_action('wp_footer', function () {
+    if (!is_user_logged_in()) {
+        return;
+    }
+    $ajax_url = admin_url('admin-ajax.php');
+    ?>
+    <script>
+    (function () {
+        if (!window.location.pathname.includes('/messages')) return;
+        const ajaxUrl = <?php echo wp_json_encode($ajax_url); ?>;
+        let lastThreadKey = '';
+
+        async function checkMessageShopInfo() {
+            const match = window.location.pathname.match(/\/messages\/(?:thread\/)?(\d+)/);
+            const threadId = match ? match[1] : '';
+            const activeItem = document.querySelector('[data-thread-id].is-active, .bn-msg-thread[data-thread-id]');
+            const tid = threadId || (activeItem ? activeItem.getAttribute('data-thread-id') : '');
+            if (!tid || tid === lastThreadKey) return;
+            lastThreadKey = tid;
+
+            try {
+                const body = new URLSearchParams({ action: 'pt_get_user_shop_info', thread_id: tid });
+                const res = await fetch(ajaxUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: body.toString(),
+                    credentials: 'same-origin',
+                });
+                const json = await res.json();
+                if (!json || !json.success || !json.data) return;
+                const { email, company, location, map_url, query } = json.data;
+                if (!email && !company && !location) return;
+
+                let bar = document.getElementById('pt-msg-shop-map-bar');
+                const container = document.querySelector('.bn-msg-thread-header, .bn-msg-header, .bn-messages-main');
+                if (!container) return;
+                if (!bar) {
+                    bar = document.createElement('div');
+                    bar.id = 'pt-msg-shop-map-bar';
+                    bar.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px;background:#f8fafc;border-bottom:1px solid #e2e8f0;font-size:13px;';
+                    container.parentNode.insertBefore(bar, container.nextSibling);
+                }
+                const labelParts = [];
+                if (company) labelParts.push('🏢 ' + company);
+                if (location) labelParts.push('📍 ' + location);
+                if (email) labelParts.push('✉️ ' + email);
+                bar.innerHTML = '<span>' + labelParts.join(' &nbsp;|&nbsp; ') + '</span>' +
+                    (query ? '<a href="' + map_url + '" target="_blank" style="background:#ef4444;color:#fff;padding:4px 10px;border-radius:6px;text-decoration:none;font-weight:600;">Tìm Shop trên Map</a>' : '');
+            } catch (e) {}
+        }
+
+        document.addEventListener('click', () => setTimeout(checkMessageShopInfo, 300));
+        setTimeout(checkMessageShopInfo, 600);
+    })();
+    </script>
+    <?php
+});
+
+/**
+ * Tab Chat kế bên tab Balance trong My Profile
+ */
+require_once get_stylesheet_directory() . '/inc/profile-chat.php';
+
+/**
+ * =========================================================================
+ * REALTIME NOTIFICATIONS & DIRECT MESSAGE NAVIGATION CHO BUDDYX
+ * =========================================================================
+ */
+
+/**
+ * Helper: Trả về URL chính xác của tab Messages trong My Profile (/members/[username]/messages/)
+ */
+if (!function_exists('pt_get_user_messages_profile_url')) {
+    function pt_get_user_messages_profile_url($user_id = 0)
+    {
+        if (!$user_id) {
+            $user_id = function_exists('bp_loggedin_user_id') ? bp_loggedin_user_id() : 0;
+        }
+        if (!$user_id) {
+            $user_id = function_exists('bp_displayed_user_id') ? bp_displayed_user_id() : 0;
+        }
+        if (!$user_id) {
+            $user_id = get_current_user_id();
+        }
+
+        $profile_url = '';
+        if ($user_id > 0) {
+            if (class_exists('\\BuddyNext\\Core\\PageRouter') && method_exists('\\BuddyNext\\Core\\PageRouter', 'profile_url')) {
+                $profile_url = \BuddyNext\Core\PageRouter::profile_url($user_id);
+            } elseif (function_exists('bp_members_get_user_url')) {
+                $profile_url = bp_members_get_user_url($user_id);
+            } elseif (function_exists('bp_core_get_user_domain')) {
+                $profile_url = bp_core_get_user_domain($user_id);
+            }
+        }
+
+        if (!empty($profile_url)) {
+            return trailingslashit($profile_url) . 'messages/';
+        }
+
+        $user = $user_id > 0 ? get_userdata($user_id) : wp_get_current_user();
+        if ($user && !empty($user->user_nicename)) {
+            return home_url('/members/' . $user->user_nicename . '/messages/');
+        } elseif ($user && !empty($user->user_login)) {
+            return home_url('/members/' . $user->user_login . '/messages/');
+        }
+
+        return home_url('/messages/');
+    }
+}
+
+/**
+ * Helper: Chuyển đổi nội dung thông báo sang tiếng Anh (kể cả thông báo đã lưu trong DB)
+ */
+if (!function_exists('pt_translate_notification_message_to_en')) {
+    function pt_translate_notification_message_to_en($msg)
+    {
+        if (empty($msg) || !is_string($msg)) {
+            return $msg;
+        }
+        $search = [
+            'đã gửi tin nhắn cho bạn:',
+            'đã gửi tin nhắn cho bạn.',
+            'đã gửi tin nhắn cho bạn',
+            'đã gửi tin nhắn cho',
+            'đã gửi tin nhắn',
+            'đã trả lời tin nhắn của bạn:',
+            'đã trả lời tin nhắn của bạn.',
+            'đã trả lời tin nhắn của bạn',
+            'đã trả lời tin nhắn',
+            'Bạn có một tin nhắn mới.',
+            'Bạn có một tin nhắn mới',
+            'Bạn có tin nhắn mới',
+            'cho shop của bạn',
+            'shop của bạn',
+        ];
+        $replace = [
+            'sent you a message:',
+            'sent you a message.',
+            'sent you a message',
+            'sent a message to',
+            'sent a message',
+            'replied to your message:',
+            'replied to your message.',
+            'replied to your message',
+            'replied to your message',
+            'You have a new message.',
+            'You have a new message',
+            'You have a new message',
+            'to your place',
+            'your place',
+        ];
+        return str_replace($search, $replace, $msg);
+    }
+}
+
+/**
+ * Hook lọc thông báo tin nhắn của BuddyPress:
+ * Khi click notification trên header/menu BuddyX, điều hướng thẳng tới /members/[username]/messages/
+ */
+add_filter('bp_notifications_get_notifications_for_user', 'pt_filter_buddypress_message_notifications', 10, 8);
+function pt_filter_buddypress_message_notifications($action, $item_id, $secondary_item_id, $total_items, $format = 'string', $component_action_name = '', $component_name = '', $id = 0)
+{
+    $action_name = !empty($component_action_name) ? $component_action_name : $action;
+    $comp_name   = !empty($component_name) ? $component_name : 'messages';
+
+    $is_msg_action = in_array($action_name, ['new_message', 'new_chat_message', 'message'], true);
+    $is_msg_comp   = in_array($comp_name, ['messages', 'message'], true);
+
+    if (!$is_msg_action && !$is_msg_comp) {
+        return $action;
+    }
+
+    $messages_url = pt_get_user_messages_profile_url();
+    $sender_id    = 0;
+    if (!empty($secondary_item_id) && (int) $secondary_item_id > 0) {
+        $sender_id = (int) $secondary_item_id;
+    } elseif (!empty($item_id) && (int) $item_id > 0) {
+        $sender_id = (int) $item_id;
+    }
+
+    $count = !empty($total_items) ? (int) $total_items : 1;
+    if ($count > 1) {
+        $text = sprintf(__('You have %d new messages', 'buddyx-child'), $count);
+    } else {
+        if ($sender_id > 0) {
+            $sender_name = function_exists('bp_core_get_user_displayname')
+                ? bp_core_get_user_displayname($sender_id)
+                : '';
+            if (empty($sender_name)) {
+                $user = get_userdata($sender_id);
+                $sender_name = $user ? ($user->display_name ?: $user->user_login) : ('User #' . $sender_id);
+            }
+            $text = sprintf(__('%s sent you a message', 'buddyx-child'), $sender_name);
+        } else {
+            $text = __('You have a new message', 'buddyx-child');
+        }
+    }
+
+    $text = pt_translate_notification_message_to_en($text);
+
+    if ('string' === $format) {
+        return '<a href="' . esc_url($messages_url) . '">' . esc_html($text) . '</a>';
+    }
+
+    return [
+        'text' => esc_html($text),
+        'link' => esc_url($messages_url),
+    ];
+}
+
+add_filter('bp_get_the_notification_description', 'pt_filter_buddypress_notification_description_link', 20, 2);
+function pt_filter_buddypress_notification_description_link($description, $notification)
+{
+    if (!$notification || !is_object($notification)) {
+        return $description;
+    }
+
+    $comp_name = !empty($notification->component_name) ? $notification->component_name : '';
+    $comp_act  = !empty($notification->component_action) ? $notification->component_action : '';
+
+    $is_msg_comp = in_array($comp_name, ['messages', 'message'], true);
+    $is_msg_act  = in_array($comp_act, ['new_message', 'new_chat_message', 'message'], true);
+
+    if (!$is_msg_comp && !$is_msg_act) {
+        return pt_translate_notification_message_to_en($description);
+    }
+
+    $target_user_id = !empty($notification->user_id) ? (int)$notification->user_id : bp_loggedin_user_id();
+    $messages_url   = pt_get_user_messages_profile_url($target_user_id);
+
+    if (preg_match('/<a\s+[^>]*href=["\']([^"\']*)["\']/i', $description)) {
+        $description = preg_replace('/href=["\'][^"\']*["\']/i', 'href="' . esc_url($messages_url) . '"', $description);
+    } else {
+        $description = '<a href="' . esc_url($messages_url) . '">' . $description . '</a>';
+    }
+
+    return pt_translate_notification_message_to_en($description);
+}
+
+/**
+ * Hook filters cho BuddyNext:
+ * Định tuyến URL thông báo và khắc phục chữ mặc định "You have a new notification."
+ */
+add_filter('buddynext_notification_url', function ($url, $type, $actor_id, $object_id, $data) {
+    if (in_array($type, ['message', 'bn.new_message', 'new_message', 'new_chat_message'], true)) {
+        return pt_get_user_messages_profile_url();
+    }
+    if (!empty($data['url'])) {
+        return $data['url'];
+    }
+    return $url;
+}, 10, 5);
+
+add_filter('buddynext_notification_message', function ($message, $type, $actor_name, $object_id, $data) {
+    if (in_array($type, ['message', 'bn.new_message', 'new_message', 'new_chat_message'], true)) {
+        if (!empty($data['message'])) {
+            return pt_translate_notification_message_to_en((string)$data['message']);
+        }
+        if (!empty($actor_name)) {
+            return sprintf(__('%s sent you a message.', 'buddyx-child'), $actor_name);
+        }
+        return __('You have a new message.', 'buddyx-child');
+    }
+    return pt_translate_notification_message_to_en($message);
+}, 10, 5);
+
+add_filter('buddynext_notification_meta', function ($meta, $type) {
+    if (in_array($type, ['message', 'bn.new_message', 'new_message', 'new_chat_message'], true)) {
+        return [
+            'icon'  => 'mail',
+            'tone'  => 'info',
+            'label' => __('Message', 'buddyx-child'),
+        ];
+    }
+    return $meta;
+}, 10, 2);
+
+add_filter('buddynext_part_notification_row_args', function ($args) {
+    if (!isset($args['notif_row']) || !is_object($args['notif_row'])) {
+        return $args;
+    }
+    global $wpdb;
+    $row      = $args['notif_row'];
+    $type     = !empty($row->type) ? (string)$row->type : '';
+    $obj_type = !empty($row->object_type) ? (string)$row->object_type : '';
+
+    $raw_data = [];
+    if (!empty($row->data)) {
+        $raw_data = is_string($row->data) ? json_decode($row->data, true) : (array)$row->data;
+    } elseif (!empty($row->id) && $wpdb) {
+        $db_data = $wpdb->get_var($wpdb->prepare("SELECT data FROM {$wpdb->prefix}bn_notifications WHERE id = %d", (int)$row->id));
+        if ($db_data) {
+            $raw_data = json_decode($db_data, true) ?: [];
+        }
+    }
+
+    if (empty($row->sender_id) && !empty($row->id) && $wpdb) {
+        $db_sender = $wpdb->get_var($wpdb->prepare("SELECT sender_id FROM {$wpdb->prefix}bn_notifications WHERE id = %d", (int)$row->id));
+        if (!empty($db_sender)) {
+            $row->sender_id = (int)$db_sender;
+        }
+    }
+
+    $current_msg = $args['payload']['message'] ?? '';
+    $is_fallback_text = empty($current_msg)
+        || $current_msg === 'You have a new notification.'
+        || $current_msg === __('You have a new notification.', 'buddynext');
+
+    $is_msg = in_array($type, ['message', 'bn.new_message', 'new_message', 'new_chat_message', 'bp_message'], true)
+        || in_array($obj_type, ['message_thread', 'message_reply', 'profile_message', 'profile_chat', 'conversation'], true)
+        || (!empty($raw_data['url']) && strpos($raw_data['url'], 'messages') !== false)
+        || (!empty($raw_data['message']))
+        || $is_fallback_text;
+
+    if ($is_msg) {
+        $recipient_id = !empty($row->recipient_id) ? (int)$row->recipient_id : get_current_user_id();
+        $messages_url = pt_get_user_messages_profile_url($recipient_id);
+
+        if (!isset($args['payload']) || !is_array($args['payload'])) {
+            $args['payload'] = [];
+        }
+
+        $args['payload']['url']   = $messages_url;
+        $args['payload']['label'] = __('Message', 'buddyx-child');
+        $args['payload']['icon']  = 'mail';
+        $args['payload']['tone']  = 'info';
+
+        $sender_id   = !empty($row->sender_id) ? (int)$row->sender_id : (!empty($raw_data['sender_id']) ? (int)$raw_data['sender_id'] : 0);
+        $sender_name = '';
+
+        if ($sender_id <= 0 && $recipient_id > 0) {
+            $inbox = get_user_meta($recipient_id, 'pt_place_inbox_messages', true);
+            if (is_array($inbox) && !empty($inbox[0])) {
+                $latest = $inbox[0];
+                if (!empty($latest['sender_id'])) {
+                    $sender_id   = (int)$latest['sender_id'];
+                    $sender_name = $latest['sender_name'] ?? '';
+                    if (empty($raw_data['message']) && !empty($latest['message'])) {
+                        $place_txt = !empty($latest['place_name']) ? (' to ' . $latest['place_name']) : '';
+                        $raw_data['message'] = sprintf('%s sent a message%s: %s', $sender_name, $place_txt, wp_trim_words($latest['message'], 15));
+                    }
+                }
+            }
+        }
+
+        if ($sender_id > 0) {
+            $row->sender_id               = $sender_id;
+            $args['payload']['actor_id']   = $sender_id;
+            if (empty($sender_name)) {
+                $sender_name = function_exists('bp_core_get_user_displayname') ? bp_core_get_user_displayname($sender_id) : '';
+                if (empty($sender_name)) {
+                    $user = get_userdata($sender_id);
+                    $sender_name = $user ? ($user->display_name ?: $user->user_login) : ('User #' . $sender_id);
+                }
+            }
+            $args['payload']['actor_name'] = $sender_name;
+        }
+
+        if (!empty($raw_data['message'])) {
+            $args['payload']['message'] = pt_translate_notification_message_to_en($raw_data['message']);
+        } elseif ($is_fallback_text || empty($args['payload']['message'])) {
+            if (!empty($sender_name)) {
+                $args['payload']['message'] = sprintf(__('%s sent you a message.', 'buddyx-child'), $sender_name);
+            } else {
+                $args['payload']['message'] = __('You have a new message.', 'buddyx-child');
+            }
+        }
+    }
+
+    if (!empty($args['payload']['message'])) {
+        $args['payload']['message'] = pt_translate_notification_message_to_en($args['payload']['message']);
+    }
+
+    return $args;
+}, 20, 1);
+
+/**
+ * Đồng bộ khi gửi tin nhắn từ trình soạn thảo gốc của BuddyPress (messages_message_sent)
+ * sang bảng thông báo BuddyNext để chuông trên header luôn nhận đủ thông báo.
+ */
+add_action('messages_message_sent', function ($message) {
+    if (!empty($GLOBALS['pt_skip_bp_msg_bn_mirror']) || !is_object($message) || !function_exists('buddynext_service')) {
+        return;
+    }
+    $sender_id  = (int) ($message->sender_id ?? 0);
+    $recipients = $message->recipients ?? [];
+    if ($sender_id <= 0 || empty($recipients) || !is_array($recipients)) {
+        return;
+    }
+
+    $sender_user  = get_userdata($sender_id);
+    $sender_label = ($sender_user && !empty($sender_user->display_name)) ? $sender_user->display_name : ('User #' . $sender_id);
+    $clean_body   = function_exists('pt_clean_place_message_body')
+        ? (pt_clean_place_message_body((string) ($message->message ?? ''))['text'] ?? '')
+        : wp_strip_all_tags((string) ($message->message ?? ''));
+    $notif_msg    = $clean_body !== ''
+        ? sprintf('%s sent you a message: %s', $sender_label, wp_trim_words($clean_body, 15))
+        : sprintf('%s sent you a message.', $sender_label);
+
+    try {
+        $notif_svc = buddynext_service('notifications');
+        if (!is_object($notif_svc) || !method_exists($notif_svc, 'create')) {
+            return;
+        }
+        foreach ($recipients as $rec) {
+            $rec_id = is_object($rec) ? (int) ($rec->user_id ?? 0) : (int) $rec;
+            if ($rec_id <= 0 || $rec_id === $sender_id) {
+                continue;
+            }
+            $rec_url = pt_get_user_messages_profile_url($rec_id);
+            $notif_svc->create([
+                'recipient_id' => $rec_id,
+                'actor_id'     => $sender_id,
+                'sender_id'    => $sender_id,
+                'type'         => 'message',
+                'object_type'  => 'message_thread',
+                'object_id'    => (int) ($message->thread_id ?? 0),
+                'data'         => [
+                    'url'             => $rec_url,
+                    'message'         => $notif_msg,
+                    'conversation_id' => (int) ($message->thread_id ?? 0),
+                ],
+                'url'          => $rec_url,
+                'title'        => wp_strip_all_tags((string) ($message->subject ?? 'New message')),
+                'message'      => $notif_msg,
+                'body'         => wp_trim_words($clean_body, 20),
+            ]);
+        }
+    } catch (\Throwable $e) {}
+}, 20);
+
+/**
+ * Xóa toàn bộ cache đếm thông báo của cả BuddyNext và BuddyPress cho user.
+ */
+function pt_flush_all_notif_caches($user_id)
+{
+    $user_id = (int) $user_id;
+    if ($user_id <= 0) {
+        return;
+    }
+    wp_cache_delete("unread_{$user_id}", 'buddynext_notifications');
+    wp_cache_delete('all_for_user_' . $user_id, 'bp_notifications');
+    wp_cache_delete($user_id, 'bp_notifications_unread_count');
+}
+
+/**
+ * Lấy số thông báo chưa đọc chính xác trực tiếp từ DB (ưu tiên bn_notifications khi có BuddyNext).
+ */
+function pt_get_authoritative_unread_notif_count($user_id)
+{
+    global $wpdb;
+    $user_id = (int) $user_id;
+    if ($user_id <= 0) {
+        return 0;
+    }
+
+    pt_flush_all_notif_caches($user_id);
+
+    $bn_table = $wpdb->prefix . 'bn_notifications';
+    if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $bn_table)) === $bn_table) {
+        return (int) $wpdb->get_var(
+            $wpdb->prepare(
+                "SELECT COUNT(*) FROM {$bn_table} WHERE recipient_id = %d AND is_read = 0",
+                $user_id
+            )
+        );
+    }
+
+    if (function_exists('bp_notifications_get_unread_notification_count')) {
+        return (int) bp_notifications_get_unread_notification_count($user_id);
+    }
+
+    return 0;
+}
+
+/**
+ * Đồng bộ bảng bp_notifications để không giữ lại các dòng is_new = 1 dư thừa so với bn_notifications.
+ */
+function pt_sync_bp_notifications_with_bn_count($user_id, $target_unread_count)
+{
+    global $wpdb;
+    $user_id             = (int) $user_id;
+    $target_unread_count = max(0, (int) $target_unread_count);
+    if ($user_id <= 0) {
+        return;
+    }
+
+    $bp_prefix = function_exists('bp_core_get_table_prefix') ? bp_core_get_table_prefix() : $wpdb->prefix;
+    $bp_table  = $bp_prefix . 'bp_notifications';
+    if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $bp_table)) !== $bp_table) {
+        return;
+    }
+
+    if ($target_unread_count === 0) {
+        $wpdb->update(
+            $bp_table,
+            ['is_new' => 0],
+            ['user_id' => $user_id, 'is_new' => 1],
+            ['%d'],
+            ['%d', '%d']
+        );
+    } else {
+        $bp_unread = (int) $wpdb->get_var(
+            $wpdb->prepare(
+                "SELECT COUNT(*) FROM {$bp_table} WHERE user_id = %d AND is_new = 1",
+                $user_id
+            )
+        );
+        $excess = $bp_unread - $target_unread_count;
+        if ($excess > 0) {
+            $ids_to_mark = $wpdb->get_col(
+                $wpdb->prepare(
+                    "SELECT id FROM {$bp_table} WHERE user_id = %d AND is_new = 1 ORDER BY id ASC LIMIT %d",
+                    $user_id,
+                    $excess
+                )
+            );
+            if (!empty($ids_to_mark)) {
+                $id_list = implode(',', array_map('intval', $ids_to_mark));
+                $wpdb->query("UPDATE {$bp_table} SET is_new = 0 WHERE id IN ({$id_list})");
+            }
+        }
+    }
+
+    pt_flush_all_notif_caches($user_id);
+}
+
+/**
+ * Tự động đồng bộ bp_notifications khi các REST API của BuddyNext (/me/notifications/...) chạy thành công.
+ */
+add_filter('rest_post_dispatch', function ($response, $server, $request) {
+    if (!is_user_logged_in() || !($request instanceof \WP_REST_Request) || !($response instanceof \WP_REST_Response)) {
+        return $response;
+    }
+    if ($response->get_status() >= 300) {
+        return $response;
+    }
+    $route  = $request->get_route();
+    $method = strtoupper($request->get_method());
+    if (
+        strpos($route, '/buddynext/v1/me/notifications') === 0 &&
+        in_array($method, ['POST', 'PUT', 'DELETE'], true)
+    ) {
+        $uid       = get_current_user_id();
+        $bn_unread = pt_get_authoritative_unread_notif_count($uid);
+        pt_sync_bp_notifications_with_bn_count($uid, $bn_unread);
+    }
+    return $response;
+}, 20, 3);
+
+/**
+ * AJAX Endpoint đánh dấu đã đọc 1 thông báo (hoặc tất cả) ngay lập tức và trả về số lượng mới nhất.
+ */
+add_action('wp_ajax_pt_mark_notification_read', 'pt_mark_notification_read_ajax');
+function pt_mark_notification_read_ajax()
+{
+    nocache_headers();
+    if (!is_user_logged_in()) {
+        wp_send_json_error(['message' => 'Not logged in'], 403);
+    }
+
+    global $wpdb;
+    $user_id  = get_current_user_id();
+    $notif_id = isset($_POST['notif_id']) ? (int) $_POST['notif_id'] : 0;
+    $source   = isset($_POST['source']) ? sanitize_key(wp_unslash($_POST['source'])) : 'bn';
+    $mark_all = !empty($_POST['mark_all']) && $_POST['mark_all'] !== '0';
+
+    $bn_table  = $wpdb->prefix . 'bn_notifications';
+    $has_bn    = ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $bn_table)) === $bn_table);
+    $bp_prefix = function_exists('bp_core_get_table_prefix') ? bp_core_get_table_prefix() : $wpdb->prefix;
+    $bp_table  = $bp_prefix . 'bp_notifications';
+    $has_bp    = ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $bp_table)) === $bp_table);
+
+    if ($mark_all) {
+        if ($has_bn) {
+            $wpdb->update(
+                $bn_table,
+                ['is_read' => 1],
+                ['recipient_id' => $user_id, 'is_read' => 0],
+                ['%d'],
+                ['%d', '%d']
+            );
+        }
+        if ($has_bp) {
+            $wpdb->update(
+                $bp_table,
+                ['is_new' => 0],
+                ['user_id' => $user_id, 'is_new' => 1],
+                ['%d'],
+                ['%d', '%d']
+            );
+        }
+        pt_flush_all_notif_caches($user_id);
+    } elseif ($notif_id > 0) {
+        if ($source === 'bp' && $has_bp) {
+            $wpdb->update(
+                $bp_table,
+                ['is_new' => 0],
+                ['id' => $notif_id, 'user_id' => $user_id],
+                ['%d'],
+                ['%d', '%d']
+            );
+            if ($has_bn) {
+                $bn_one = (int) $wpdb->get_var(
+                    $wpdb->prepare(
+                        "SELECT id FROM {$bn_table} WHERE recipient_id = %d AND is_read = 0 ORDER BY id DESC LIMIT 1",
+                        $user_id
+                    )
+                );
+                if ($bn_one > 0) {
+                    $wpdb->update($bn_table, ['is_read' => 1], ['id' => $bn_one], ['%d'], ['%d']);
+                }
+            }
+            pt_flush_all_notif_caches($user_id);
+        } else {
+            if ($has_bn) {
+                $wpdb->update(
+                    $bn_table,
+                    ['is_read' => 1],
+                    ['id' => $notif_id, 'recipient_id' => $user_id],
+                    ['%d'],
+                    ['%d', '%d']
+                );
+            }
+            $bn_unread = pt_get_authoritative_unread_notif_count($user_id);
+            pt_sync_bp_notifications_with_bn_count($user_id, $bn_unread);
+        }
+    }
+
+    $total_unread = pt_get_authoritative_unread_notif_count($user_id);
+
+    wp_send_json_success([
+        'unread_count'     => $total_unread,
+        'count_display'    => $total_unread > 99 ? '99+' : (string) $total_unread,
+        'bp_count_display' => $total_unread > 9 ? '9+' : (string) $total_unread,
+    ]);
+}
+
+/**
+ * AJAX Endpoint phục vụ realtime notifications cho BuddyX và website
+ */
+add_action('wp_ajax_pt_get_realtime_notifications', 'pt_get_realtime_notifications_ajax');
+function pt_get_realtime_notifications_ajax()
+{
+    nocache_headers();
+    if (!is_user_logged_in()) {
+        wp_send_json_error(['message' => 'Not logged in'], 403);
+    }
+
+    $current_user_id = get_current_user_id();
+    $messages_url    = pt_get_user_messages_profile_url($current_user_id);
+
+    $total_unread = pt_get_authoritative_unread_notif_count($current_user_id);
+    pt_sync_bp_notifications_with_bn_count($current_user_id, $total_unread);
+
+    // Render danh sách notifications dropdown cho BuddyX (#bp-notify) nếu có
+    $dropdown_html = '';
+    $latest_items  = [];
+
+    if (function_exists('buddynext_service')) {
+        try {
+            $notif_svc = buddynext_service('notifications');
+            if ($notif_svc && method_exists($notif_svc, 'list_for_user')) {
+                $listed = $notif_svc->list_for_user($current_user_id, null, 10, 'unread', 0);
+                $rows   = $listed['items'] ?? [];
+                if (!empty($rows)) {
+                    ob_start();
+                    foreach ($rows as $item) {
+                        $nid         = (int) ($item['id'] ?? 0);
+                        $sender_id   = !empty($item['sender_id']) ? (int) $item['sender_id'] : 0;
+                        $sender_name = $sender_id ? (function_exists('bp_core_get_user_displayname') ? bp_core_get_user_displayname($sender_id) : '') : '';
+                        if ($sender_name === '' && $sender_id > 0) {
+                            $u           = get_userdata($sender_id);
+                            $sender_name = $u ? ($u->display_name ?: $u->user_login) : 'Someone';
+                        }
+                        if ($sender_name === '') {
+                            $sender_name = 'System';
+                        }
+                        $time_str = !empty($item['created_at']) ? human_time_diff(strtotime(get_date_from_gmt($item['created_at'])), current_time('timestamp')) . ' ago' : '';
+                        $raw_data = !empty($item['data']) ? (is_string($item['data']) ? json_decode($item['data'], true) : (array) $item['data']) : [];
+                        $desc     = !empty($raw_data['message']) ? (string) $raw_data['message'] : sprintf(__('%s sent you a message.', 'buddyx-child'), $sender_name);
+                        $desc     = pt_translate_notification_message_to_en($desc);
+                        ?>
+                        <div class="dropdown-item" data-notif-id="<?php echo esc_attr((string) $nid); ?>" data-notif-source="bn">
+                            <div class="dropdown-item-title notification ellipsis">
+                                <a href="<?php echo esc_url($messages_url); ?>"><?php echo esc_html($desc); ?></a>
+                            </div>
+                            <p class="mute"><?php echo esc_html($time_str); ?></p>
+                        </div>
+                        <?php
+                        if (count($latest_items) < 3) {
+                            $latest_items[] = [
+                                'id'   => $nid,
+                                'text' => $desc,
+                                'link' => $messages_url,
+                                'time' => $time_str,
+                            ];
+                        }
+                    }
+                    $dropdown_html = ob_get_clean();
+                }
+            }
+        } catch (\Throwable $e) {}
+    }
+
+    if ($dropdown_html === '' && function_exists('bp_has_notifications') && bp_has_notifications([
+        'user_id'  => $current_user_id,
+        'per_page' => 10,
+        'max'      => 10,
+    ])) {
+        ob_start();
+        while (bp_the_notifications()) {
+            bp_the_notification();
+            global $bp;
+            $notif = isset($bp->notifications->query_loop->notification) ? $bp->notifications->query_loop->notification : null;
+            $nid   = $notif ? (int) $notif->id : 0;
+            ?>
+            <div class="dropdown-item" data-notif-id="<?php echo esc_attr((string) $nid); ?>" data-notif-source="bp">
+                <div class="dropdown-item-title notification ellipsis"><?php bp_the_notification_description(); ?></div>
+                <p class="mute"><?php bp_the_notification_time_since(); ?></p>
+            </div>
+            <?php
+            if (count($latest_items) < 3 && $notif) {
+                $raw_desc = strip_tags(bp_get_the_notification_description());
+                $latest_items[] = [
+                    'id'   => $nid,
+                    'text' => $raw_desc,
+                    'link' => $messages_url,
+                    'time' => bp_get_the_notification_time_since(),
+                ];
+            }
+        }
+        $dropdown_html = ob_get_clean();
+    }
+
+    wp_send_json_success([
+        'unread_count'     => $total_unread,
+        'count_display'    => $total_unread > 99 ? '99+' : (string) $total_unread,
+        'bp_count_display' => $total_unread > 9 ? '9+' : (string) $total_unread,
+        'dropdown_html'    => $dropdown_html,
+        'latest_items'     => $latest_items,
+        'messages_url'     => $messages_url,
+    ]);
+}
+
+/**
+ * Tắt cross-document ViewTransition và ngăn chặn triệt để lỗi InvalidStateError
+ */
+add_action('wp_head', function () {
+    ?>
+    <style>
+    @view-transition {
+        navigation: none !important;
+    }
+    .user-notifications a.bp-icon-wrap {
+        position: relative;
+    }
+    .user-notifications a.bp-icon-wrap sup.count {
+        position: absolute;
+        top: -6px;
+        right: -8px;
+        background: #ef4444;
+        color: #fff;
+        font-size: 11px;
+        font-weight: 700;
+        line-height: 1;
+        padding: 3px 6px;
+        border-radius: 9999px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+    }
+    .bn-notif-row[data-interactive],
+    .bn-notif-row[data-notif-link],
+    .bn-notif-row {
+        cursor: pointer !important;
+    }
+    </style>
+    <script>
+    (function() {
+        window.addEventListener('unhandledrejection', function(event) {
+            if (event && event.reason) {
+                var errStr = String(event.reason.message || event.reason || '');
+                if (errStr.indexOf('Transition') !== -1 ||
+                    errStr.indexOf('ViewTransition') !== -1 ||
+                    (event.reason.name === 'InvalidStateError')) {
+                    event.preventDefault();
+                }
+            }
+        });
+    })();
+    </script>
+    <?php
+}, 1);
+
+/**
+ * Realtime Notification Polling & Click Handler cho BuddyX + BuddyNext
+ */
+add_action('wp_footer', function () {
+    if (!is_user_logged_in()) {
+        return;
+    }
+    $current_uid     = get_current_user_id();
+    $initial_unread  = pt_get_authoritative_unread_notif_count($current_uid);
+    $my_messages_url = pt_get_user_messages_profile_url($current_uid);
+    $ajax_url        = admin_url('admin-ajax.php');
+    $nonce           = wp_create_nonce('pt_realtime_notif_nonce');
+    ?>
+    <script>
+    (function() {
+        var myMessagesUrl      = <?php echo wp_json_encode($my_messages_url); ?>;
+        var ajaxUrl            = <?php echo wp_json_encode($ajax_url); ?>;
+        var nonce              = <?php echo wp_json_encode($nonce); ?>;
+        var currentUnreadCount = <?php echo (int) $initial_unread; ?>;
+        var lastCount          = currentUnreadCount;
+        var isPolling          = false;
+        var notifStateVersion  = 0;
+
+        function formatCount99(n) {
+            return n > 99 ? '99+' : String(n);
+        }
+
+        function formatCount9(n) {
+            return n > 9 ? '9+' : String(n);
+        }
+
+        function updateNotificationBadges(count) {
+            count = Math.max(0, parseInt(count, 10) || 0);
+            var disp99 = formatCount99(count);
+            var disp9  = formatCount9(count);
+
+            // 1. Chuông thông báo BuddyNext trên header (.bn-block-notification-bell)
+            var bnBells = document.querySelectorAll('.bn-block-notification-bell');
+            bnBells.forEach(function(bell) {
+                var link  = bell.querySelector('.bn-notification-bell-link');
+                var badge = bell.querySelector('.bn-notification-badge');
+                if (count > 0) {
+                    if (badge) {
+                        badge.textContent   = disp99;
+                        badge.hidden        = false;
+                        badge.style.display = '';
+                    } else if (link) {
+                        var span = document.createElement('span');
+                        span.className = 'bn-badge bn-notification-badge';
+                        span.setAttribute('data-tone', 'danger');
+                        span.setAttribute('aria-hidden', 'true');
+                        span.textContent = disp99;
+                        link.appendChild(span);
+                    }
+                } else if (badge) {
+                    badge.textContent   = '';
+                    badge.hidden        = true;
+                    badge.style.display = 'none';
+                }
+            });
+
+            // 2. Chuông thông báo BuddyX cổ điển (.user-notifications a.bp-icon-wrap)
+            var bpBellLinks = document.querySelectorAll('.user-notifications a.bp-icon-wrap');
+            bpBellLinks.forEach(function(a) {
+                var sup = a.querySelector('sup.count');
+                if (count > 0) {
+                    if (sup) {
+                        sup.textContent   = disp9;
+                        sup.style.display = '';
+                    } else {
+                        var newSup = document.createElement('sup');
+                        newSup.className   = 'count';
+                        newSup.textContent = disp9;
+                        a.appendChild(newSup);
+                    }
+                } else if (sup) {
+                    sup.remove();
+                }
+            });
+
+            // 3. Badge trên thanh điều hướng di động / rail (KHÔNG đụng vào .bn-badge nhãn loại thông báo trong từng dòng)
+            var navBadges = document.querySelectorAll('.bn-mobile-nav [href*="notifications"] .bn-badge, .bn-rail [href*="notifications"] .bn-badge');
+            navBadges.forEach(function(b) {
+                if (count > 0) {
+                    b.textContent   = disp99;
+                    b.hidden        = false;
+                    b.style.display = '';
+                } else {
+                    b.textContent   = '';
+                    b.hidden        = true;
+                    b.style.display = 'none';
+                }
+            });
+        }
+
+        function updateNotificationsPageCounters(count) {
+            count = Math.max(0, parseInt(count, 10) || 0);
+            var disp99 = formatCount99(count);
+
+            // Badge cạnh tiêu đề h1 "Notifications"
+            var heroBadge = document.querySelector('.bn-section-head__title .bn-badge');
+            if (heroBadge) {
+                if (count > 0) {
+                    var wasNewFmt = /new/i.test(heroBadge.textContent || '');
+                    heroBadge.textContent   = wasNewFmt ? (disp99 + ' new') : disp99;
+                    heroBadge.hidden        = false;
+                    heroBadge.style.display = '';
+                } else {
+                    heroBadge.textContent   = '';
+                    heroBadge.hidden        = true;
+                    heroBadge.style.display = 'none';
+                }
+            }
+
+            // Nút "Mark all read"
+            var markAllBtn = document.querySelector('.bn-section-head__actions [data-wp-on--click*="markAllRead"]');
+            if (markAllBtn && count <= 0) {
+                markAllBtn.style.display = 'none';
+            }
+
+            // Tab All & Unread trên thanh filter
+            var tabCounts = document.querySelectorAll('.bn-notif-tabs .bn-tab[data-filter="all"] .bn-tab__count, .bn-notif-tabs .bn-tab[data-filter="unread"] .bn-tab__count');
+            tabCounts.forEach(function(tc) {
+                if (count > 0) {
+                    tc.textContent   = disp99;
+                    tc.hidden        = false;
+                    tc.style.display = '';
+                } else {
+                    tc.textContent   = '';
+                    tc.hidden        = true;
+                    tc.style.display = 'none';
+                }
+            });
+
+            // Sidebar Quick Filters -> Unread only
+            var qfUnreadBadges = document.querySelectorAll('.bn-notif-sidecard__row[href*="filter=unread"] .bn-badge');
+            qfUnreadBadges.forEach(function(qb) {
+                if (count > 0) {
+                    qb.textContent   = disp99;
+                    qb.hidden        = false;
+                    qb.style.display = '';
+                } else {
+                    qb.textContent   = '';
+                    qb.hidden        = true;
+                    qb.style.display = 'none';
+                }
+            });
+
+            // Bộ đếm "N UNREAD" của từng nhóm thời gian (TODAY / YESTERDAY / OLDER)
+            var groups = document.querySelectorAll('.bn-notif-group');
+            groups.forEach(function(grp) {
+                var meta = grp.querySelector('.bn-notif-group__meta');
+                if (!meta) return;
+                var rem = grp.querySelectorAll('.bn-notif-row.bn-notif-row--unread').length;
+                if (rem > 0) {
+                    meta.textContent   = rem + ' unread';
+                    meta.style.display = '';
+                } else {
+                    meta.textContent   = '';
+                    meta.style.display = 'none';
+                }
+            });
+        }
+
+        function applyOptimisticUnreadCount(newCount) {
+            newCount = Math.max(0, parseInt(newCount, 10) || 0);
+            currentUnreadCount = newCount;
+            lastCount          = newCount;
+            updateNotificationBadges(newCount);
+            updateNotificationsPageCounters(newCount);
+        }
+
+        function markRowVisuallyRead(row) {
+            if (!row || !row.classList.contains('bn-notif-row--unread')) {
+                return false;
+            }
+            row.classList.remove('bn-notif-row--unread');
+            var pulse = row.querySelector('.bn-notif-row__pulse');
+            if (pulse) {
+                pulse.hidden        = true;
+                pulse.style.display = 'none';
+            }
+            var actions = row.querySelector('.bn-notif-row__actions');
+            if (actions && !row.querySelector('[data-wp-on--click*="SpaceInvite"]')) {
+                actions.remove();
+            }
+            return true;
+        }
+
+        function sendMarkReadRequest(payload) {
+            notifStateVersion++;
+            var reqVer = notifStateVersion;
+            var fd = new FormData();
+            fd.append('action', 'pt_mark_notification_read');
+            fd.append('nonce', nonce);
+            if (payload.notif_id) fd.append('notif_id', String(payload.notif_id));
+            if (payload.source) fd.append('source', String(payload.source));
+            if (payload.mark_all) fd.append('mark_all', '1');
+
+            return fetch(ajaxUrl, {
+                method: 'POST',
+                body: fd,
+                credentials: 'same-origin',
+                keepalive: true,
+                cache: 'no-store'
+            })
+            .then(function(r) { return r.json(); })
+            .then(function(res) {
+                if (reqVer === notifStateVersion && res && res.success && res.data && typeof res.data.unread_count !== 'undefined') {
+                    var srvCount = Math.max(0, parseInt(res.data.unread_count, 10) || 0);
+                    currentUnreadCount = srvCount;
+                    lastCount          = srvCount;
+                    updateNotificationBadges(srvCount);
+                    updateNotificationsPageCounters(srvCount);
+                }
+                return res;
+            })
+            .catch(function() { return null; });
+        }
+
+        function navigateAfterShortWait(promise, url) {
+            var navigated = false;
+            var go = function() {
+                if (navigated) return;
+                navigated = true;
+                window.location.assign(url);
+            };
+            var timer = setTimeout(go, 220);
+            Promise.resolve(promise).finally(function() {
+                clearTimeout(timer);
+                go();
+            });
+        }
+
+        function showRealtimeToast(item) {
+            var toastId = 'pt-realtime-notif-toast';
+            var toast = document.getElementById(toastId);
+            if (!toast) {
+                toast = document.createElement('div');
+                toast.id = toastId;
+                toast.style.cssText = 'position:fixed;bottom:24px;right:24px;z-index:999999;max-width:350px;background:#1e293b;color:#fff;padding:12px 18px;border-radius:10px;box-shadow:0 10px 25px rgba(0,0,0,0.3);display:flex;align-items:center;gap:12px;cursor:pointer;transition:all 0.35s ease;opacity:0;transform:translateY(20px);';
+                document.body.appendChild(toast);
+            }
+            var text = (item && item.text) ? item.text : 'You have a new message!';
+            var targetLink = (item && item.link) ? item.link : myMessagesUrl;
+            var itemId = (item && item.id) ? item.id : 0;
+            toast.innerHTML = '<span style="font-size:22px;line-height:1;">🔔</span><div style="flex:1;"><strong style="display:block;font-size:13px;color:#38bdf8;margin-bottom:2px;">New notification</strong><div style="font-size:13px;line-height:1.4;color:#f8fafc;"></div></div>';
+            var msgDiv = toast.querySelector('div > div');
+            if (msgDiv) msgDiv.textContent = text;
+            toast.onclick = function() {
+                if (itemId > 0) {
+                    applyOptimisticUnreadCount(Math.max(0, currentUnreadCount - 1));
+                    var p = sendMarkReadRequest({ notif_id: itemId, source: 'bn' });
+                    navigateAfterShortWait(p, targetLink);
+                } else {
+                    window.location.assign(targetLink);
+                }
+            };
+            toast.style.opacity = '1';
+            toast.style.transform = 'translateY(0)';
+            if (toast._timer) clearTimeout(toast._timer);
+            toast._timer = setTimeout(function() {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(20px)';
+            }, 6000);
+        }
+
+        function pollRealtimeNotifications() {
+            if (isPolling || document.hidden) return;
+            isPolling = true;
+            var reqVer = notifStateVersion;
+
+            var xhr = new XMLHttpRequest();
+            xhr.open('POST', ajaxUrl, true);
+            xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded; charset=UTF-8');
+            xhr.onload = function() {
+                isPolling = false;
+                if (reqVer !== notifStateVersion) {
+                    return;
+                }
+                if (xhr.status >= 200 && xhr.status < 400) {
+                    try {
+                        var res = JSON.parse(xhr.responseText);
+                        if (res && res.success && res.data) {
+                            var data = res.data;
+                            var unread = Math.max(0, parseInt(data.unread_count, 10) || 0);
+
+                            // Báo toast realtime khi có thông báo mới xuất hiện
+                            if (lastCount !== -1 && unread > lastCount) {
+                                var latest = (data.latest_items && data.latest_items.length) ? data.latest_items[0] : null;
+                                showRealtimeToast(latest);
+                            }
+                            currentUnreadCount = unread;
+                            lastCount          = unread;
+                            updateNotificationBadges(unread);
+
+                            // Cập nhật dropdown BuddyX (#bp-notify) nếu có
+                            if (window.jQuery) {
+                                var $inner = window.jQuery('#bp-notify .bp-dropdown-inner');
+                                if (data.dropdown_html) {
+                                    if ($inner.length) {
+                                        $inner.html(data.dropdown_html);
+                                    } else {
+                                        var $alert = window.jQuery('#bp-notify .alert-message');
+                                        if ($alert.length) {
+                                            $alert.replaceWith('<div class="bp-dropdown-inner">' + data.dropdown_html + '</div>');
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } catch (e) {}
+                }
+            };
+            xhr.onerror = function() { isPolling = false; };
+            xhr.send('action=pt_get_realtime_notifications&nonce=' + encodeURIComponent(nonce) + '&_t=' + Date.now());
+        }
+
+        // Đồng bộ ngay lần đầu và polling mỗi 3 giây
+        updateNotificationBadges(currentUnreadCount);
+        setTimeout(pollRealtimeNotifications, 1500);
+        setInterval(pollRealtimeNotifications, 3000);
+        document.addEventListener('visibilitychange', function() {
+            if (!document.hidden) {
+                pollRealtimeNotifications();
+            }
+        });
+
+        // Click Handler (capture phase): giảm số trên chuông NGAY LẬP TỨC (0ms) khi đọc thông báo
+        document.addEventListener('click', function(e) {
+            // 1. Nút "Mark all read" trên trang Notifications
+            var markAllBtn = e.target.closest('[data-wp-on--click*="markAllRead"]');
+            if (markAllBtn) {
+                document.querySelectorAll('.bn-notif-row.bn-notif-row--unread').forEach(function(r) {
+                    markRowVisuallyRead(r);
+                });
+                applyOptimisticUnreadCount(0);
+                sendMarkReadRequest({ mark_all: '1' });
+                return;
+            }
+
+            // 2. Click vào dropdown item của BuddyX (#bp-notify)
+            var bpItem = e.target.closest('#bp-notify .dropdown-item, .user-notifications .dropdown-item');
+            if (bpItem) {
+                var aTag = bpItem.querySelector('a[href]');
+                var targetHref = aTag ? aTag.getAttribute('href') : myMessagesUrl;
+                var bpNotifId  = bpItem.getAttribute('data-notif-id') || '';
+                var bpSource   = bpItem.getAttribute('data-notif-source') || 'bn';
+                if (targetHref) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    bpItem.remove();
+                    applyOptimisticUnreadCount(Math.max(0, currentUnreadCount - 1));
+                    if (bpNotifId) {
+                        var pBp = sendMarkReadRequest({ notif_id: bpNotifId, source: bpSource });
+                        navigateAfterShortWait(pBp, targetHref);
+                    } else {
+                        window.location.assign(targetHref);
+                    }
+                    return;
+                }
+            }
+
+            // 3. Click bên trong 1 dòng thông báo BuddyNext (.bn-notif-row)
+            var row = e.target.closest('.bn-notif-row');
+            if (!row) return;
+
+            var notifId = row.getAttribute('data-notif-id') || (row.dataset ? row.dataset.notifId : '');
+
+            // 3a. Nút "Mark as read" (chỉ đánh dấu đã đọc, ở lại trang)
+            var markOnlyBtn = e.target.closest('[data-wp-on--click*="markReadOnly"]');
+            if (markOnlyBtn) {
+                e.preventDefault();
+                e.stopPropagation();
+                e.stopImmediatePropagation();
+                var mId = markOnlyBtn.getAttribute('data-notif-id') || notifId;
+                if (markRowVisuallyRead(row)) {
+                    applyOptimisticUnreadCount(Math.max(0, currentUnreadCount - 1));
+                }
+                if (mId) {
+                    sendMarkReadRequest({ notif_id: mId, source: 'bn' });
+                }
+                return;
+            }
+
+            // 3b. Nút Dismiss (x): nếu dòng đang chưa đọc thì giảm ngay số trên chuông, để BuddyNext xử lý xóa dòng
+            var dismissBtn = e.target.closest('.bn-notif-row__dismiss, [data-wp-on--click*="dismiss"]');
+            if (dismissBtn) {
+                if (row.classList.contains('bn-notif-row--unread')) {
+                    notifStateVersion++;
+                    setTimeout(function() {
+                        applyOptimisticUnreadCount(Math.max(0, currentUnreadCount - 1));
+                    }, 0);
+                }
+                return;
+            }
+
+            // 3c. Bỏ qua nút Accept / Decline lời mời nhóm riêng biệt
+            if (e.target.closest('[data-wp-on--click*="SpaceInvite"]')) {
+                return;
+            }
+
+            // 3d. Click vào nút "Open" HOẶC click trực tiếp vào dòng thông báo (.bn-notif-row)
+            var openBtn = e.target.closest('[data-wp-on--click*="openAndMark"], .bn-notif-row__actions a[href]');
+            var link    = (openBtn && openBtn.getAttribute('href'))
+                || row.getAttribute('data-notif-link')
+                || (row.dataset ? row.dataset.notifLink : '');
+
+            if (!link) {
+                var fallbackAnchor = row.querySelector('a.bn-btn[href], a[href*="messages"]');
+                if (fallbackAnchor) {
+                    link = fallbackAnchor.getAttribute('href');
+                }
+            }
+            if (!link) {
+                link = myMessagesUrl;
+            }
+
+            e.preventDefault();
+            e.stopPropagation();
+            e.stopImmediatePropagation();
+
+            var wasUnread = markRowVisuallyRead(row);
+            if (wasUnread) {
+                // Giảm ngay lập tức (0ms) số trên cái chuông và bộ đếm trên trang
+                applyOptimisticUnreadCount(Math.max(0, currentUnreadCount - 1));
+            }
+
+            if (wasUnread && notifId) {
+                var pRead = sendMarkReadRequest({ notif_id: notifId, source: 'bn' });
+                if (link) {
+                    navigateAfterShortWait(pRead, link);
+                }
+            } else if (link) {
+                window.location.assign(link);
+            }
+        }, true);
+    })();
+    </script>
+    <?php
+}, 999);
+
+/**
+ * Allow any logged-in member to create BuddyPress groups and unify label as "Create Group".
+ */
+add_filter('bp_user_can_create_groups', function ($can_create) {
+    if (is_user_logged_in()) {
+        return true;
+    }
+    return $can_create;
+}, 999);
+
+add_filter('bp_nouveau_get_groups_directory_nav_items', function ($nav_items) {
+    if (is_array($nav_items) && isset($nav_items['create'])) {
+        $nav_items['create']['text'] = __('Create Group', 'buddypress');
+    }
+    return $nav_items;
+}, 999);
+
+/**
+ * Ensure BuddyPress Group links opened from BuddyNext Explore perform a clean full-page navigation.
+ */
+add_filter('buddynext_client_nav_deny', function ($deny) {
+    if (is_array($deny)) {
+        $groups_path = function_exists('bp_get_groups_directory_permalink')
+            ? wp_parse_url(bp_get_groups_directory_permalink(), PHP_URL_PATH)
+            : '/groups';
+        $deny['bp_groups'] = $groups_path ?: '/groups';
+    }
+    return $deny;
+});
+
+/**
+ * Normalize URL path for primary menu active matching.
+ */
+function pt_normalize_menu_path($path)
+{
+    $p = '/' . trim((string) $path, '/');
+    return $p === '//' ? '/' : $p;
+}
+
+/**
+ * Server-side active underline detection for Top Header Menu (#primary-menu).
+ * Matches exact URLs, query-filtered custom links, sub-routes (/activity/explore/, /groups/*),
+ * and Community hub routes (/spaces/, /members/, /messages/, /notifications/) without false duplicates.
+ */
+add_filter('wp_nav_menu_objects', function ($sorted_menu_items, $args) {
+    $menu_id  = isset($args->menu_id) ? (string) $args->menu_id : '';
+    $location = isset($args->theme_location) ? (string) $args->theme_location : '';
+    if ($menu_id !== 'primary-menu' && $location !== 'primary') {
+        return $sorted_menu_items;
+    }
+    if (empty($sorted_menu_items) || !is_array($sorted_menu_items)) {
+        return $sorted_menu_items;
+    }
+
+    $req_uri   = isset($_SERVER['REQUEST_URI']) ? (string) wp_unslash($_SERVER['REQUEST_URI']) : '/';
+    $req_parts = wp_parse_url($req_uri);
+    $req_path  = pt_normalize_menu_path($req_parts['path'] ?? '/');
+    $req_query = [];
+    if (!empty($req_parts['query'])) {
+        parse_str($req_parts['query'], $req_query);
+        unset($req_query['cursor']);
+    }
+
+    $home_host   = strtolower((string) wp_parse_url(home_url('/'), PHP_URL_HOST));
+    $items_by_id = [];
+    foreach ($sorted_menu_items as $item) {
+        $items_by_id[(int) $item->ID] = $item;
+    }
+
+    $get_root_id = function ($item_id) use (&$items_by_id) {
+        $curr  = (int) $item_id;
+        $guard = 0;
+        while ($curr > 0 && isset($items_by_id[$curr]) && (int) $items_by_id[$curr]->menu_item_parent > 0 && $guard < 10) {
+            $parent_id = (int) $items_by_id[$curr]->menu_item_parent;
+            if (!isset($items_by_id[$parent_id])) {
+                break;
+            }
+            $curr = $parent_id;
+            $guard++;
+        }
+        return $curr;
+    };
+
+    // Check if any menu item uses query params on current path (e.g. /?cat=...)
+    $has_query_match = false;
+    $best_score      = 0;
+    $best_root_id    = 0;
+    $community_root  = 0;
+
+    foreach ($sorted_menu_items as $item) {
+        $raw_url = trim((string) ($item->url ?? ''));
+        $title   = strtolower(trim(wp_strip_all_tags((string) ($item->title ?? ''))));
+        $root_id = $get_root_id((int) $item->ID);
+
+        if ($community_root === 0 && ((int) $item->menu_item_parent === 0) && ($title === 'community' || strpos($raw_url, '/activity') !== false)) {
+            $community_root = $root_id;
+        }
+
+        if ($raw_url === '' || $raw_url === '#' || strpos($raw_url, 'javascript:') === 0) {
+            continue;
+        }
+
+        $parts = wp_parse_url($raw_url);
+        if (!empty($parts['host']) && $home_host !== '' && strtolower((string) $parts['host']) !== $home_host) {
+            continue;
+        }
+        // Pure hash link on generic "#" should not match on SSR load
+        if (empty($parts['path']) && empty($parts['query']) && !empty($parts['fragment'])) {
+            continue;
+        }
+
+        $item_path  = pt_normalize_menu_path($parts['path'] ?? '/');
+        $item_query = [];
+        if (!empty($parts['query'])) {
+            parse_str($parts['query'], $item_query);
+        }
+
+        $score = 0;
+        if (!empty($item_query)) {
+            if ($item_path === $req_path) {
+                $all_matched = true;
+                foreach ($item_query as $qk => $qv) {
+                    if (!isset($req_query[$qk]) || (string) $req_query[$qk] !== (string) $qv) {
+                        $all_matched = false;
+                        break;
+                    }
+                }
+                if ($all_matched) {
+                    $has_query_match = true;
+                    $score           = 1000 + strlen($item_path) + count($item_query) * 20;
+                }
+            }
+        } else {
+            if ($item_path === $req_path) {
+                if ($item_path === '/') {
+                    $score = empty($req_query) ? 400 : 0;
+                } else {
+                    $score = 800 + strlen($item_path);
+                }
+            } elseif ($item_path !== '/' && strpos($req_path . '/', $item_path . '/') === 0) {
+                $score = 600 + strlen($item_path);
+            }
+        }
+
+        if ($score > $best_score) {
+            $best_score   = $score;
+            $best_root_id = $root_id;
+        }
+    }
+
+    // Fallback: BuddyNext Community surfaces (/activity/*, /spaces/*, /members/*, /messages/*, /notifications/*, /p/*)
+    if ($best_score === 0 && $community_root > 0) {
+        $community_prefixes = ['/activity', '/spaces', '/members', '/messages', '/notifications', '/p'];
+        foreach ($community_prefixes as $prefix) {
+            if ($req_path === $prefix || strpos($req_path . '/', $prefix . '/') === 0) {
+                $best_root_id = $community_root;
+                $best_score   = 500;
+                break;
+            }
+        }
+    }
+
+    $wp_active_classes = [
+        'current-menu-item',
+        'current_page_item',
+        'current-menu-parent',
+        'current_page_parent',
+        'current-menu-ancestor',
+        'current_page_ancestor',
+    ];
+
+    foreach ($sorted_menu_items as $item) {
+        if ((int) $item->menu_item_parent !== 0) {
+            continue;
+        }
+        $classes = is_array($item->classes) ? $item->classes : [];
+        if ($best_root_id > 0) {
+            if ((int) $item->ID === $best_root_id) {
+                if (!in_array('pt-menu-active', $classes, true)) {
+                    $classes[] = 'pt-menu-active';
+                }
+            } else {
+                $classes = array_values(array_diff($classes, array_merge($wp_active_classes, ['pt-menu-active'])));
+            }
+        } elseif ($req_path === '/' && !$has_query_match) {
+            // Avoid false underlines on custom links pointing to "/#..." on the home map page
+            $raw_url = trim((string) ($item->url ?? ''));
+            if ($raw_url === '#' || strpos($raw_url, '#') !== false || strpos($raw_url, '?') !== false) {
+                $classes = array_values(array_diff($classes, array_merge($wp_active_classes, ['pt-menu-active'])));
+            }
+        }
+        $item->classes = $classes;
+    }
+
+    return $sorted_menu_items;
+}, 999, 2);
+
+/**
+ * Client-side immediate underline on click + SPA route sync for #primary-menu.
+ */
+add_action('wp_footer', function () {
+    ?>
+    <script id="pt-primary-menu-underline-sync">
+    (function () {
+        var ACTIVE_CLASSES = [
+            'pt-menu-active',
+            'current-menu-item',
+            'current_page_item',
+            'current-menu-parent',
+            'current_page_parent',
+            'current-menu-ancestor',
+            'current_page_ancestor'
+        ];
+
+        function normPath(p) {
+            var clean = '/' + String(p || '/').replace(/^\/+|\/+$/g, '');
+            return clean === '//' ? '/' : clean;
+        }
+
+        function setExclusiveActiveRoot(menuUl, activeLi) {
+            if (!menuUl) return;
+            menuUl.classList.add('pt-nav-managed');
+            Array.prototype.forEach.call(menuUl.children, function (li) {
+                if (!li || li.tagName !== 'LI') return;
+                ACTIVE_CLASSES.forEach(function (cls) {
+                    li.classList.remove(cls);
+                });
+                if (activeLi && li === activeLi) {
+                    li.classList.add('pt-menu-active');
+                }
+            });
+        }
+
+        function syncMenuForUrl(menuUl) {
+            if (!menuUl) return;
+            var curPath = normPath(window.location.pathname);
+            var curParams = new URLSearchParams(window.location.search || '');
+            curParams.delete('cursor');
+
+            var bestScore = 0;
+            var bestRootLi = null;
+            var communityRootLi = null;
+
+            Array.prototype.forEach.call(menuUl.children, function (topLi) {
+                if (!topLi || topLi.tagName !== 'LI') return;
+                var topAnchor = topLi.querySelector(':scope > a');
+                if (topAnchor) {
+                    var label = (topAnchor.getAttribute('data-pt-orig-text') || topAnchor.textContent || '').trim().toLowerCase();
+                    var rawHref = topAnchor.getAttribute('href') || '';
+                    if (!communityRootLi && (label === 'community' || rawHref.indexOf('/activity') !== -1)) {
+                        communityRootLi = topLi;
+                    }
+                }
+
+                var anchors = topLi.querySelectorAll('a[href]');
+                Array.prototype.forEach.call(anchors, function (a) {
+                    var raw = (a.getAttribute('href') || '').trim();
+                    if (!raw || raw === '#' || raw.indexOf('javascript:') === 0) return;
+
+                    var u;
+                    try {
+                        u = new URL(raw, window.location.origin);
+                    } catch (_) {
+                        return;
+                    }
+                    if (u.origin !== window.location.origin) return;
+                    if ((raw.charAt(0) === '#') || (u.pathname === window.location.pathname && raw.indexOf('#') === 0)) return;
+
+                    var itemPath = normPath(u.pathname);
+                    var itemParams = new URLSearchParams(u.search || '');
+                    var paramCount = 0;
+                    itemParams.forEach(function () { paramCount++; });
+
+                    var score = 0;
+                    if (paramCount > 0) {
+                        if (itemPath === curPath) {
+                            var ok = true;
+                            itemParams.forEach(function (val, key) {
+                                if (curParams.get(key) !== val) ok = false;
+                            });
+                            if (ok) {
+                                score = 1000 + itemPath.length + paramCount * 20;
+                            }
+                        }
+                    } else {
+                        if (itemPath === curPath) {
+                            if (itemPath === '/') {
+                                var curCount = 0;
+                                curParams.forEach(function () { curCount++; });
+                                score = curCount === 0 && !u.hash ? 400 : 0;
+                            } else {
+                                score = 800 + itemPath.length;
+                            }
+                        } else if (itemPath !== '/' && (curPath + '/').indexOf(itemPath + '/') === 0) {
+                            score = 600 + itemPath.length;
+                        }
+                    }
+
+                    if (score > bestScore) {
+                        bestScore = score;
+                        bestRootLi = topLi;
+                    }
+                });
+            });
+
+            if (bestScore === 0 && communityRootLi) {
+                var commPrefixes = ['/activity', '/spaces', '/members', '/messages', '/notifications', '/p'];
+                for (var i = 0; i < commPrefixes.length; i++) {
+                    var pref = commPrefixes[i];
+                    if (curPath === pref || (curPath + '/').indexOf(pref + '/') === 0) {
+                        bestRootLi = communityRootLi;
+                        bestScore = 500;
+                        break;
+                    }
+                }
+            }
+
+            setExclusiveActiveRoot(menuUl, bestRootLi);
+        }
+
+        var lastPathAndSearch = window.location.pathname + window.location.search;
+
+        function syncAllPrimaryMenus() {
+            lastPathAndSearch = window.location.pathname + window.location.search;
+            document.querySelectorAll('ul#primary-menu').forEach(syncMenuForUrl);
+        }
+
+        window.ptSyncPrimaryMenuActive = syncAllPrimaryMenus;
+
+        // Immediate underline when clicking any item in #primary-menu (top-level or submenu)
+        document.addEventListener('click', function (e) {
+            var link = e.target && e.target.closest ? e.target.closest('ul#primary-menu a') : null;
+            if (!link) return;
+            var menuUl = link.closest('ul#primary-menu');
+            if (!menuUl) return;
+
+            var topLi = link.closest('li');
+            while (topLi && topLi.parentElement !== menuUl) {
+                topLi = topLi.parentElement ? topLi.parentElement.closest('li') : null;
+            }
+            if (topLi) {
+                document.querySelectorAll('ul#primary-menu').forEach(function (ul) {
+                    var idx = Array.prototype.indexOf.call(menuUl.children, topLi);
+                    var target = ul === menuUl ? topLi : (idx >= 0 ? ul.children[idx] : null);
+                    if (target) {
+                        setExclusiveActiveRoot(ul, target);
+                    }
+                });
+            }
+        }, true);
+
+        syncAllPrimaryMenus();
+        document.addEventListener('buddynext:navigated', syncAllPrimaryMenus);
+        window.addEventListener('popstate', function () {
+            var curPathAndSearch = window.location.pathname + window.location.search;
+            if (curPathAndSearch !== lastPathAndSearch) {
+                syncAllPrimaryMenus();
+            }
+        });
+        window.addEventListener('pt:google_login_success', function () {
+            setTimeout(syncAllPrimaryMenus, 150);
+        });
+    })();
+    </script>
+    <?php
+}, 999);
+
+/**
+ * Preload saved order of desktop primary menu items to prevent FOUC / jump.
+ */
+add_action('wp_head', function () {
+    ?>
+    <script id="pt-header-menu-order-preload">
+    (function () {
+        try {
+            // Clean up obsolete whole-menu position from previous version
+            localStorage.removeItem('pt_header_menu_pos');
+
+            if (window.innerWidth >= 768) {
+                var raw = localStorage.getItem('pt_header_menu_order');
+                if (raw) {
+                    var order = JSON.parse(raw);
+                    if (Array.isArray(order) && order.length > 0) {
+                        var css = '@media (min-width: 768px) {\n';
+                        css += '  .site-header .main-navigation ul#primary-menu { display: flex !important; }\n';
+                        order.forEach(function (key, idx) {
+                            if (typeof key === 'string' && key.indexOf('menu-item') === 0) {
+                                css += '  #' + key + ' { order: ' + idx + ' !important; }\n';
+                            }
+                        });
+                        css += '}\n';
+                        var style = document.createElement('style');
+                        style.id = 'pt-header-menu-order-style';
+                        style.textContent = css;
+                        document.head.appendChild(style);
+                    }
+                }
+            }
+        } catch (e) {}
+    })();
+    </script>
+    <?php
+}, 1);
+
+/**
+ * Sortable Desktop Primary Header Menu Items with LocalStorage persistence.
+ * Allows user to drag and drop individual menu items (e.g. METAVERSE, BUSINESS MATCHING, etc.)
+ * to change their sequence.
+ */
+add_action('wp_footer', function () {
+    ?>
+    <script id="pt-header-menu-sortable">
+    (function () {
+        var STORAGE_KEY = 'pt_header_menu_order';
+
+        function getItemKey(li) {
+            if (!li) return '';
+            if (li.id && li.id.indexOf('menu-item') !== -1) {
+                return li.id;
+            }
+            var a = li.querySelector(':scope > a');
+            if (a) {
+                var href = a.getAttribute('href');
+                if (href) return 'href:' + href;
+                return 'text:' + (a.textContent || '').trim().toLowerCase();
+            }
+            return '';
+        }
+
+        function findItemByKey(menu, key) {
+            if (!key || !menu) return null;
+            if (key.indexOf('menu-item') === 0) {
+                try {
+                    return menu.querySelector('#' + CSS.escape(key)) || document.getElementById(key);
+                } catch (e) {
+                    return document.getElementById(key);
+                }
+            }
+            if (key.indexOf('href:') === 0) {
+                var href = key.slice(5);
+                try {
+                    var a = menu.querySelector(':scope > li > a[href="' + CSS.escape(href) + '"]');
+                    return a ? a.closest('li') : null;
+                } catch (e) {}
+            }
+            if (key.indexOf('text:') === 0) {
+                var text = key.slice(5);
+                var lis = menu.querySelectorAll(':scope > li');
+                for (var i = 0; i < lis.length; i++) {
+                    var a = lis[i].querySelector(':scope > a');
+                    if (a && (a.textContent || '').trim().toLowerCase() === text) {
+                        return lis[i];
+                    }
+                }
+            }
+            return null;
+        }
+
+        function recordDefaultOrder(menu) {
+            getTopItems(menu).forEach(function (li, idx) {
+                if (!li.hasAttribute('data-pt-default-order')) {
+                    li.setAttribute('data-pt-default-order', String(idx));
+                }
+            });
+        }
+
+        function restoreDefaultOrder(menu) {
+            if (!menu) {
+                menu = document.querySelector('.site-header .buddyx-desktop-menu ul#primary-menu');
+            }
+            if (!menu) return;
+
+            var items = getTopItems(menu);
+            items.sort(function (a, b) {
+                var ia = parseInt(a.getAttribute('data-pt-default-order') || '0', 10);
+                var ib = parseInt(b.getAttribute('data-pt-default-order') || '0', 10);
+                return ia - ib;
+            });
+            items.forEach(function (li) {
+                menu.appendChild(li);
+            });
+
+            var dynStyle = document.getElementById('pt-header-menu-order-style');
+            if (dynStyle) {
+                dynStyle.textContent = '';
+            }
+
+            if (typeof window.ptSyncPrimaryMenuActive === 'function') {
+                window.ptSyncPrimaryMenuActive();
+            }
+        }
+
+        function updateOrderStyle(order) {
+            var dynStyle = document.getElementById('pt-header-menu-order-style');
+            if (!dynStyle) {
+                dynStyle = document.createElement('style');
+                dynStyle.id = 'pt-header-menu-order-style';
+                document.head.appendChild(dynStyle);
+            }
+            if (!Array.isArray(order) || order.length === 0) {
+                dynStyle.textContent = '';
+                return;
+            }
+            var css = '@media (min-width: 768px) {\n';
+            css += '  .site-header .main-navigation ul#primary-menu { display: flex !important; }\n';
+            order.forEach(function (key, idx) {
+                if (typeof key === 'string' && key.indexOf('menu-item') === 0) {
+                    css += '  #' + key + ' { order: ' + idx + ' !important; }\n';
+                }
+            });
+            css += '}\n';
+            dynStyle.textContent = css;
+        }
+
+        function applySavedOrder(menu) {
+            recordDefaultOrder(menu);
+
+            var raw = null;
+            try {
+                raw = localStorage.getItem(STORAGE_KEY);
+            } catch (e) {}
+            if (!raw) {
+                restoreDefaultOrder(menu);
+                return;
+            }
+
+            var order = null;
+            try {
+                order = JSON.parse(raw);
+            } catch (e) {}
+
+            if (!Array.isArray(order) || order.length === 0) {
+                restoreDefaultOrder(menu);
+                return;
+            }
+
+            order.forEach(function (key) {
+                var li = findItemByKey(menu, key);
+                if (li && li.parentElement === menu) {
+                    menu.appendChild(li);
+                }
+            });
+
+            updateOrderStyle(order);
+
+            if (typeof window.ptSyncPrimaryMenuActive === 'function') {
+                window.ptSyncPrimaryMenuActive();
+            }
+        }
+
+        function clearSavedOrder(reload) {
+            try {
+                localStorage.removeItem(STORAGE_KEY);
+            } catch (e) {}
+            var menu = document.querySelector('.site-header .buddyx-desktop-menu ul#primary-menu');
+            if (menu) {
+                restoreDefaultOrder(menu);
+            }
+            var dynStyle = document.getElementById('pt-header-menu-order-style');
+            if (dynStyle) {
+                dynStyle.textContent = '';
+            }
+            if (reload) {
+                location.reload();
+            }
+        }
+
+        function getTopItems(menu) {
+            return Array.prototype.filter.call(menu.children, function (el) {
+                return el.tagName === 'LI';
+            });
+        }
+
+        function saveCurrentOrder(menu) {
+            var newOrder = [];
+            getTopItems(menu).forEach(function (item) {
+                var key = getItemKey(item);
+                if (key) newOrder.push(key);
+            });
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(newOrder));
+            } catch (e) {}
+            updateOrderStyle(newOrder);
+        }
+
+        function markDraggable(menu) {
+            // Native HTML5 DnD is disabled: it is unreliable on items with dropdowns
+            // (CHANNEL / CATEGORY: sub-menu, toggle button, superfish hover). Pointer-based drag is used instead.
+            getTopItems(menu).forEach(function (li) {
+                li.removeAttribute('draggable');
+                li.querySelectorAll('a, img').forEach(function (el) {
+                    el.setAttribute('draggable', 'false');
+                });
+            });
+        }
+
+        // Position dragged item based on cursor X across ALL top-level items
+        // (works for dropping before the first item, between items, and after the last item).
+        function placeDragged(menu, draggedLi, clientX) {
+            var items = getTopItems(menu).filter(function (li) {
+                return li !== draggedLi;
+            });
+            var before = null;
+            for (var i = 0; i < items.length; i++) {
+                var rect = items[i].getBoundingClientRect();
+                if (clientX < rect.left + rect.width / 2) {
+                    before = items[i];
+                    break;
+                }
+            }
+            if (before) {
+                if (draggedLi.nextElementSibling !== before) {
+                    menu.insertBefore(draggedLi, before);
+                }
+            } else {
+                var last = items[items.length - 1];
+                if (last && last.nextElementSibling !== draggedLi) {
+                    menu.insertBefore(draggedLi, last.nextSibling);
+                }
+            }
+        }
+
+        function closeSubMenus(menu) {
+            menu.querySelectorAll('.sfHover, .menu-item--toggled-on').forEach(function (el) {
+                el.classList.remove('sfHover');
+                el.classList.remove('menu-item--toggled-on');
+            });
+            menu.querySelectorAll('ul.sub-menu').forEach(function (ul) {
+                ul.style.display = '';
+                ul.style.opacity = '';
+                ul.style.visibility = '';
+            });
+        }
+
+        function initSortableMenu() {
+            if (window.innerWidth < 768) return;
+
+            var menu = document.querySelector('.site-header .buddyx-desktop-menu ul#primary-menu');
+            if (!menu) return;
+
+            // Remove obsolete transform if present from prior version
+            menu.style.transform = '';
+
+            // Apply saved sequence from localStorage
+            applySavedOrder(menu);
+            markDraggable(menu);
+
+            if (menu.dataset.ptSortableInitialized === '1') return;
+            menu.dataset.ptSortableInitialized = '1';
+
+            var DRAG_THRESHOLD = 6;
+            var pressedLi = null;
+            var draggedLi = null;
+            var startX = 0;
+            var startY = 0;
+            var pointerId = null;
+            var suppressClick = false;
+
+            // Block any native drag (links/images) inside the menu so it never hijacks the pointer drag
+            menu.addEventListener('dragstart', function (e) {
+                e.preventDefault();
+            });
+
+            menu.addEventListener('pointerdown', function (e) {
+                if (window.innerWidth < 768) return;
+                if (e.pointerType === 'mouse' && e.button !== 0) return;
+                var target = e.target;
+                // Only top-level items; ignore presses inside an open sub-menu
+                if (target.closest && target.closest('ul.sub-menu')) return;
+                var li = target.closest ? target.closest('li') : null;
+                while (li && li.parentElement !== menu) {
+                    li = li.parentElement ? li.parentElement.closest('li') : null;
+                }
+                if (!li) return;
+                pressedLi = li;
+                startX = e.clientX;
+                startY = e.clientY;
+                pointerId = e.pointerId;
+            });
+
+            document.addEventListener('pointermove', function (e) {
+                if (!pressedLi || (pointerId !== null && e.pointerId !== pointerId)) return;
+
+                if (!draggedLi) {
+                    var dx = Math.abs(e.clientX - startX);
+                    var dy = Math.abs(e.clientY - startY);
+                    if (dx < DRAG_THRESHOLD && dy < DRAG_THRESHOLD) return;
+
+                    // Start dragging
+                    draggedLi = pressedLi;
+                    draggedLi.classList.add('pt-item-dragging');
+                    menu.classList.add('pt-menu-is-sorting');
+                    document.body.classList.add('pt-menu-dragging');
+                    closeSubMenus(menu);
+                    // Pause CSS `order` overrides so visual position == DOM position while dragging
+                    var dynStyle = document.getElementById('pt-header-menu-order-style');
+                    if (dynStyle) dynStyle.textContent = '';
+                    try {
+                        menu.setPointerCapture(e.pointerId);
+                    } catch (err) {}
+                }
+
+                e.preventDefault();
+                placeDragged(menu, draggedLi, e.clientX);
+            });
+
+            function finishDrag(e) {
+                if (!pressedLi) return;
+                var wasDragging = !!draggedLi;
+                if (draggedLi) {
+                    draggedLi.classList.remove('pt-item-dragging');
+                }
+                try {
+                    if (e && pointerId !== null) menu.releasePointerCapture(pointerId);
+                } catch (err) {}
+                menu.classList.remove('pt-menu-is-sorting');
+                document.body.classList.remove('pt-menu-dragging');
+                pressedLi = null;
+                draggedLi = null;
+                pointerId = null;
+
+                if (wasDragging) {
+                    // Suppress the click that follows the drag release
+                    suppressClick = true;
+                    setTimeout(function () {
+                        suppressClick = false;
+                    }, 250);
+                    saveCurrentOrder(menu);
+                    if (typeof window.ptSyncPrimaryMenuActive === 'function') {
+                        window.ptSyncPrimaryMenuActive();
+                    }
+                }
+            }
+
+            document.addEventListener('pointerup', finishDrag);
+            document.addEventListener('pointercancel', finishDrag);
+
+            // Prevent link navigation if drag just finished
+            menu.addEventListener('click', function (e) {
+                if (suppressClick) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    e.stopImmediatePropagation();
+                    return false;
+                }
+            }, true);
+
+            // Double click on empty menu space allows resetting order to default
+            menu.addEventListener('dblclick', function (e) {
+                if (e.target === menu) {
+                    clearSavedOrder(false);
+                }
+            });
+        }
+
+        window.ptResetMenuOrder = function () {
+            clearSavedOrder(false);
+        };
+
+        window.ptClearMenuOrder = function () {
+            clearSavedOrder(false);
+        };
+
+        window.ptRestoreDefaultMenuOrder = function () {
+            clearSavedOrder(false);
+        };
+
+        // When localStorage is cleared or changed across tabs or devtools
+        window.addEventListener('storage', function (e) {
+            if (e.key === STORAGE_KEY || e.key === null) {
+                var menu = document.querySelector('.site-header .buddyx-desktop-menu ul#primary-menu');
+                if (!menu) return;
+                var currentRaw = null;
+                try {
+                    currentRaw = localStorage.getItem(STORAGE_KEY);
+                } catch (err) {}
+                if (!currentRaw) {
+                    restoreDefaultOrder(menu);
+                } else {
+                    applySavedOrder(menu);
+                }
+            }
+        });
+
+        // Intercept localStorage.removeItem and localStorage.clear so clearing in console updates immediately
+        try {
+            var origRemove = localStorage.removeItem.bind(localStorage);
+            localStorage.removeItem = function (key) {
+                origRemove(key);
+                if (key === STORAGE_KEY) {
+                    restoreDefaultOrder();
+                }
+            };
+            var origClear = localStorage.clear.bind(localStorage);
+            localStorage.clear = function () {
+                origClear();
+                restoreDefaultOrder();
+            };
+        } catch (e) {}
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initSortableMenu);
+        } else {
+            initSortableMenu();
+        }
+
+        document.addEventListener('buddynext:navigated', initSortableMenu);
+    })();
+    </script>
+    <?php
+}, 1000);
+
+
+
+
+
+
+
+
+

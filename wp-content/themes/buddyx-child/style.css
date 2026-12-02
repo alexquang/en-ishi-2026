@@ -5,34 +5,19 @@
 * Template: buddyx
 * Version: 4.5.8
 */
-/* Kế thừa font từ body */
-.buddypress-wrap,
-.buddypress-wrap * {
-  font-family: inherit !important;
-}
-
-.fa,
-.fas,
-.far,
-.fal,
-.fab,
-.fa:before,
-.fas:before,
-.far:before,
-.fal:before,
-.fab:before {
-  font-family: FontAwesome !important;
-}
-
 /* Đồng bộ font toàn site */
+:root {
+  --global-font-family: "Poppins", sans-serif;
+  --highlight-font-family: "Poppins", sans-serif;
+}
+
 body,
-button,
+button:not(.dashicons):not([class*="fa-"]),
 input,
 select,
 textarea,
 .main-navigation,
 .buddypress-wrap,
-.buddypress-wrap *,
 .widget,
 .menu,
 .site-header,
@@ -40,11 +25,109 @@ textarea,
   font-family: "Poppins", sans-serif !important;
 }
 
-.main-navigation a,
-.main-navigation ul li a,
+.main-navigation a:not(.dashicons):not([class*="fa-"]),
+.main-navigation ul li a:not(.dashicons):not([class*="fa-"]),
 .nav--toggle-sub li.menu-item-has-children,
 .nav--toggle-small .menu-toggle {
   font-family: "Poppins", sans-serif !important;
+}
+
+/* Bảo toàn font icon (Font Awesome 6, Dashicons, TinyMCE) trong BuddyX / BuddyPress */
+.fa-solid,
+.fas,
+.fa-classic,
+.buddypress-wrap .fa-solid,
+.buddypress-wrap .fas,
+.buddypress-wrap .fa-classic {
+  font-family: "Font Awesome 6 Free" !important;
+  font-weight: 900;
+}
+
+.fa-regular,
+.far,
+.buddypress-wrap .fa-regular,
+.buddypress-wrap .far {
+  font-family: "Font Awesome 6 Free" !important;
+  font-weight: 400;
+}
+
+.fa-brands,
+.fab,
+.buddypress-wrap .fa-brands,
+.buddypress-wrap .fab {
+  font-family: "Font Awesome 6 Brands" !important;
+  font-weight: 400;
+}
+
+.fa,
+.buddypress-wrap .fa {
+  font-family: var(--fa-style-family, "Font Awesome 6 Free") !important;
+}
+
+.dashicons,
+.dashicons-before::before,
+.buddypress-wrap .dashicons,
+.buddypress-wrap .bp-icon,
+.buddypress-wrap form.bp-messages-search-form button[type="submit"] span,
+.buddypress-wrap form[data-bp-search].bp-invites-search-form button[type="submit"] span,
+.buddypress-wrap form#group-members-search button[type="submit"] span,
+#group-manage-members-ui #group-members-search-form button[type="submit"] span {
+  font-family: dashicons !important;
+}
+
+.mce-ico,
+.buddypress-wrap .mce-ico {
+  font-family: tinymce, Arial !important;
+}
+
+.mce-btn-small .mce-ico,
+.buddypress-wrap .mce-btn-small .mce-ico {
+  font-family: tinymce-small, Arial !important;
+}
+
+:is(body, .buddypress-wrap) i.mce-ico:is(
+  .mce-i-bold,
+  .mce-i-italic,
+  .mce-i-bullist,
+  .mce-i-numlist,
+  .mce-i-blockquote,
+  .mce-i-alignleft,
+  .mce-i-aligncenter,
+  .mce-i-alignright,
+  .mce-i-link,
+  .mce-i-unlink,
+  .mce-i-wp_more,
+  .mce-i-strikethrough,
+  .mce-i-spellchecker,
+  .mce-i-fullscreen,
+  .mce-i-wp_fullscreen,
+  .mce-i-dfw,
+  .mce-i-wp_adv,
+  .mce-i-underline,
+  .mce-i-alignjustify,
+  .mce-i-forecolor,
+  .mce-i-backcolor,
+  .mce-i-pastetext,
+  .mce-i-pasteword,
+  .mce-i-removeformat,
+  .mce-i-charmap,
+  .mce-i-outdent,
+  .mce-i-indent,
+  .mce-i-undo,
+  .mce-i-redo,
+  .mce-i-help,
+  .mce-i-wp_help,
+  .mce-i-wp-media-library,
+  .mce-i-ltr,
+  .mce-i-wp_page,
+  .mce-i-hr,
+  .mce-i-wp_code,
+  .mce-i-dashicon,
+  .mce-i-remove
+),
+.mce-window-head .mce-close .mce-i-remove::before,
+.qt-dfw {
+  font-family: dashicons !important;
 }
 
 .gt_switcher-popup {
@@ -54,10 +137,6 @@ textarea,
 .VIpgJd-ZVi9od-aZ2wEe-OiiCO,
 .VIpgJd-ZVi9od-aZ2wEe-wOHMyf {
   display: none !important;
-}
-.pmpro_btn {
-  background-color: #ffffff !important;
-  color: #012068 !important;
 }
 .bn-auth-social {
   display: flex;
@@ -208,10 +287,16 @@ textarea,
 .pt-header-language .gt_selector {
   border: none !important;
   background: #fff !important;
-  width: 110px !important;
+  box-sizing: border-box !important;
+  padding: 4px 4px 4px 6px !important;
+  min-width: 0 !important;
+  width: 110px;
+  max-width: 180px;
   font-size: 14px !important;
   font-weight: bold !important;
   color: #000 !important;
+  text-overflow: ellipsis;
+  cursor: pointer;
 }
 
 .gtranslate_wrapper img,
@@ -346,3 +431,524 @@ body.membership-account-page .site-sub-header {
 .main-navigation ul li.current-menu-item > a {
   border-radius: 0px !important;
 }
+
+/* Tinh chỉnh Menu Top Header: chữ in hoa (UPPERCASE), in đậm (Bold), khoảng cách thoáng đẹp */
+@media (min-width: 768px) {
+  .site-header .main-navigation ul#primary-menu {
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .site-header .main-navigation ul#primary-menu > li {
+    margin: 0 4px !important;
+    display: inline-flex;
+    align-items: center;
+    position: relative;
+    box-shadow: none !important;
+  }
+
+  .site-header .main-navigation ul#primary-menu > li > a {
+    text-transform: uppercase !important;
+    font-weight: 700 !important;
+    font-size: 13.5px !important;
+    letter-spacing: 0.045em;
+    padding: 22px 14px !important;
+    white-space: nowrap;
+    transition: color 0.2s ease;
+    box-shadow: none !important;
+  }
+
+  /* Active underline (gạch đỏ dưới chân đúng mục menu đang chọn / vừa click) */
+  .site-header .main-navigation ul#primary-menu > li.pt-menu-active,
+  .site-header .main-navigation ul#primary-menu:not(.pt-nav-managed) > li.current-menu-item,
+  .site-header .main-navigation ul#primary-menu:not(.pt-nav-managed) > li.current_page_item,
+  .site-header .main-navigation ul#primary-menu:not(.pt-nav-managed) > li.current-menu-parent,
+  .site-header .main-navigation ul#primary-menu:not(.pt-nav-managed) > li.current-menu-ancestor {
+    box-shadow: inset 0 -2.5px 0 0 var(--bx-color-menu-active, var(--bx-color-accent, #ef5455)) !important;
+  }
+
+  .site-header .main-navigation ul#primary-menu > li.pt-menu-active > a,
+  .site-header .main-navigation ul#primary-menu:not(.pt-nav-managed) > li.current-menu-item > a,
+  .site-header .main-navigation ul#primary-menu:not(.pt-nav-managed) > li.current_page_item > a,
+  .site-header .main-navigation ul#primary-menu:not(.pt-nav-managed) > li.current-menu-parent > a,
+  .site-header .main-navigation ul#primary-menu:not(.pt-nav-managed) > li.current-menu-ancestor > a {
+    color: var(--bx-color-menu-fg, #0f172a);
+    box-shadow: none !important;
+  }
+
+  .site-header .main-navigation ul#primary-menu ul.sub-menu li > a {
+    box-shadow: none !important;
+  }
+
+  .site-header .main-navigation.nav--toggle-sub ul#primary-menu > li.menu-item-has-children,
+  .site-header .main-navigation.nav--toggle-sub ul#primary-menu > li.menu-item--has-toggle {
+    padding-right: 16px !important;
+  }
+
+  .site-header .main-navigation.nav--toggle-sub ul#primary-menu > li.menu-item-has-children > a,
+  .site-header .main-navigation.nav--toggle-sub ul#primary-menu > li.menu-item--has-toggle > a {
+    padding-right: 6px !important;
+  }
+
+  .site-header .main-navigation.nav--toggle-sub ul#primary-menu > li.menu-item-has-children::after,
+  .site-header .main-navigation.nav--toggle-sub ul#primary-menu > li.menu-item--has-toggle::after {
+    right: 2px;
+    font-size: 11px;
+  }
+
+  .site-header .main-navigation ul#primary-menu ul.sub-menu {
+    min-width: 210px;
+    padding: 8px 0;
+    border-radius: 10px;
+  }
+
+  .site-header .main-navigation ul#primary-menu ul.sub-menu li a {
+    font-weight: 600 !important;
+    font-size: 12.5px !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.03em;
+    padding: 9px 16px !important;
+    width: auto;
+    min-width: 185px;
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1200px) {
+  .site-header .main-navigation ul#primary-menu {
+    gap: 2px;
+  }
+
+  .site-header .main-navigation ul#primary-menu > li {
+    margin: 0 2px !important;
+  }
+
+  .site-header .main-navigation ul#primary-menu > li > a {
+    font-size: 12.5px !important;
+    padding: 20px 9px !important;
+    letter-spacing: 0.03em;
+  }
+}
+
+.buddyx-mobile-menu ul#primary-menu > li > a {
+  text-transform: uppercase !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em;
+}
+
+/* Ẩn tính năng Search và nút chuyển chế độ màn hình (Light/Dark/System) trên thanh menu header */
+.site-header .menu-icons-wrapper .search,
+.site-header .top-menu-search-container,
+.bx-color-mode-toggle,
+.bx-color-mode-toggle-header,
+.bx-color-mode-toggle-mobile {
+  display: none !important;
+}
+
+/* Profile Paid Memberships Pro Deposit Summary */
+.pt-profile-pmpro-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+
+.pt-pmpro-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.pt-pmpro-level {
+  background: linear-gradient(135deg, #ff9800, #ff6d00);
+  color: #fff;
+}
+
+.pt-pmpro-deposited {
+  background: #ecfdf5;
+  color: #065f46;
+  border: 1px solid #a7f3d0;
+}
+
+.pt-pmpro-account-link {
+  font-size: 12px;
+  font-weight: 600;
+  color: #1a73e8;
+  text-decoration: none;
+  padding: 4px 8px;
+}
+
+.pt-pmpro-account-link:hover {
+  text-decoration: underline;
+}
+
+.pt-profile-pmpro-card {
+  margin-top: 20px;
+}
+
+.pt-profile-pmpro-card .pt-pmpro-amount {
+  color: #059669;
+  font-size: 15px;
+}
+
+/* BuddyNext Profile Balance Tab */
+.pt-bn-balance-panel {
+  padding: 22px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  margin-top: 12px;
+}
+
+.pt-bn-balance-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.pt-bn-balance-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #012068;
+}
+
+.pt-bn-balance-sub {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: #6b7280;
+}
+
+.pt-bn-balance-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pt-bn-balance-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  border: 1px solid #d1d5db;
+  background: #ffffff;
+  color: #012068;
+}
+
+.pt-bn-balance-btn.primary {
+  background: linear-gradient(135deg, #012068, #1a3a8f);
+  color: #ffffff;
+  border-color: transparent;
+}
+
+.pt-bn-balance-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.pt-bn-stat-card {
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid #e5e7eb;
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pt-bn-stat-card.highlight {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+}
+
+.pt-bn-stat-label {
+  font-size: 12px;
+  color: #6b7280;
+  font-weight: 500;
+}
+
+.pt-bn-stat-value {
+  font-size: 16px;
+  font-weight: 700;
+  color: #111827;
+}
+
+.pt-bn-stat-card.highlight .pt-bn-stat-value {
+  color: #059669;
+  font-size: 18px;
+}
+
+.pt-bn-balance-orders h4 {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #374151;
+}
+
+.pt-bn-orders-table-wrap {
+  overflow-x: auto;
+}
+
+.pt-bn-orders-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.pt-bn-orders-table th {
+  text-align: left;
+  padding: 10px 12px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 12px;
+  text-transform: uppercase;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.pt-bn-orders-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.pt-bn-order-status {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: #e5e7eb;
+  color: #374151;
+}
+
+.pt-bn-order-status.status-success,
+.pt-bn-order-status.status-completed {
+  background: #dcfce7;
+  color: #166534;
+}
+
+@media (max-width: 768px) {
+  .pt-bn-balance-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Stabilize BuddyPress/BuddyNext relative timestamps & header meta during GTranslate */
+#buddypress #item-header-content .activity,
+#buddypress .item-meta .activity,
+.buddypress-wrap .activity,
+.bp-group-meta .activity {
+  display: inline-block;
+  min-height: 1.4em;
+  line-height: 1.4;
+  white-space: normal;
+  word-break: break-word;
+  vertical-align: middle;
+  contain: layout style;
+}
+
+#buddypress #item-header-content,
+.buddypress-wrap #item-header-content {
+  min-width: 0;
+}
+
+/* Global Header "Login with Google" button style (matches Home/Map header across Explore & all pages) */
+.buddypress-icons-wrapper .bp-icon-wrap a[data-provider="google"],
+.bp-icon-wrap a[data-provider="google"],
+.site-header a[href*="loginSocial=google"] {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 8px 16px !important;
+  min-height: 40px !important;
+  width: auto !important;
+  height: auto !important;
+  box-sizing: border-box !important;
+  color: #ffffff !important;
+  background: #111f31 !important;
+  border: 1px solid #5b7fa3 !important;
+  border-radius: 6px !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  line-height: 1 !important;
+  white-space: nowrap !important;
+  text-decoration: none !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 2px 6px rgba(0, 0, 0, 0.25) !important;
+  transition: all 0.2s ease !important;
+}
+
+.buddypress-icons-wrapper .bp-icon-wrap a[data-provider="google"]:hover,
+.bp-icon-wrap a[data-provider="google"]:hover,
+.site-header a[href*="loginSocial=google"]:hover {
+  color: #ffffff !important;
+  background: #162b43 !important;
+  border-color: #3da5ff !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 0 10px rgba(61, 165, 255, 0.3),
+    0 3px 8px rgba(0, 0, 0, 0.3) !important;
+  transform: translateY(-1px);
+}
+
+.buddypress-icons-wrapper .bp-icon-wrap a[data-provider="google"]:active,
+.bp-icon-wrap a[data-provider="google"]:active,
+.site-header a[href*="loginSocial=google"]:active {
+  transform: translateY(0);
+}
+
+/* Hide follow button when not logged in */
+body:not(.logged-in) .bn-pf-hero .bn-pf-actions,
+body:not(.logged-in) .bn-pf-actions .bn-btn[href*="wp-login"] {
+  display: none !important;
+}
+
+/* Border radius 5px for all elements in Create Group login dialog */
+.pt-group-login-card,
+.pt-group-login-card .pt-group-login-close,
+.pt-group-login-card .pt-group-login-icon,
+.pt-group-login-card button,
+.pt-group-login-card a,
+.pt-group-login-card a.nsl-button,
+.pt-group-login-card .nsl-button,
+.pt-group-login-card .pt-create-group-btn,
+.pt-group-login-card [class*="nsl-button"] {
+  border-radius: 5px !important;
+}
+
+/* Hide relationship metrics, Network tab and people panels for guests */
+body:not(.logged-in) .bn-pf-metricrow,
+body:not(.logged-in) .bn-nav-metrics,
+body:not(.logged-in) .bn-tab[data-tab="connections"],
+body:not(.logged-in) .bn-tab[data-tab="followers"],
+body:not(.logged-in) .bn-tab[data-tab="following"],
+body:not(.logged-in) .bn-subnav[data-wp-context*="connections"],
+body:not(.logged-in) .bn-profile-tab-panel.bn-pf-people-panel,
+body:not(.logged-in) .bn-md-card__actions .bn-btn[href*="wp-login"] {
+  display: none !important;
+}
+
+/* Border radius 5px for all elements in Login Required dialog (Message feature & Map) */
+.gm-login-dialog-content,
+.gm-login-dialog-content .gm-login-dialog-close,
+.gm-login-dialog-content .gm-login-dialog-icon,
+.gm-login-dialog-content button,
+.gm-login-dialog-content a,
+.gm-login-dialog-content a.nsl-button,
+.gm-login-dialog-content .nsl-button,
+.gm-login-dialog-content .gm-login-btn,
+.gm-login-dialog-content .gm-login-cancel-btn,
+.gm-login-dialog-content [class*="nsl-button"],
+#gmLoginDialogClose,
+#gmNextendGoogleLogin a,
+#gmNextendGoogleLogin .nsl-button {
+  border-radius: 5px !important;
+}
+
+/* Border radius 5px for all elements in Message Place Owner dialog */
+.gm-message-modal,
+.gm-message-modal *[class*="-btn"],
+.gm-message-modal button,
+.gm-message-modal input,
+.gm-message-modal textarea,
+.gm-message-modal .gm-message-place-icon,
+.gm-message-modal .gm-message-status,
+.gm-message-modal .gm-open-bp-messages-link,
+.gm-message-modal .gm-message-history-list,
+.gm-message-modal .gm-message-bubble,
+#gmMessageClose {
+  border-radius: 5px !important;
+}
+
+/* ==========================================================================
+   Sortable Primary Header Menu Items with LocalStorage Persistence
+   ========================================================================== */
+@media (min-width: 768px) {
+  .site-header .main-navigation ul#primary-menu > li {
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+    transition: opacity 0.2s ease, transform 0.18s ease;
+  }
+
+  .site-header .main-navigation ul#primary-menu > li:active {
+    cursor: grabbing;
+  }
+
+  .site-header .main-navigation ul#primary-menu > li.pt-item-dragging {
+    opacity: 0.4 !important;
+    cursor: grabbing !important;
+    transform: scale(0.96);
+  }
+
+  /* Temporary hide sub-menus while sorting so they don't block dragover targets */
+  .site-header .main-navigation ul#primary-menu.pt-menu-is-sorting ul.sub-menu {
+    display: none !important;
+    visibility: hidden !important;
+  }
+
+  /* Pointer-based drag: no text selection / native touch scrolling while sorting */
+  .site-header .main-navigation ul#primary-menu > li {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  body.pt-menu-dragging,
+  body.pt-menu-dragging * {
+    cursor: grabbing !important;
+    -webkit-user-select: none !important;
+    user-select: none !important;
+  }
+}
+
+/* ==========================================================================
+   BuddyNext Hub Left Rail: allow position:sticky inside BuddyX .site wrapper
+   ========================================================================== */
+body.bn-page .site {
+  overflow: clip;
+}
+
+body.bn-page.sticky-header.has-sticky-header .bn-app__rail {
+  top: var(--bn-sticky-header-h, 74px);
+  height: calc(100vh - var(--bn-sticky-header-h, 74px));
+  height: calc(100dvh - var(--bn-sticky-header-h, 74px));
+}
+
+body.bn-page.admin-bar.sticky-header.has-sticky-header .bn-app__rail {
+  top: calc(32px + var(--bn-sticky-header-h, 74px));
+  height: calc(100vh - 32px - var(--bn-sticky-header-h, 74px));
+  height: calc(100dvh - 32px - var(--bn-sticky-header-h, 74px));
+}
+
+@media screen and (max-width: 782px) {
+  body.bn-page.admin-bar.sticky-header.has-sticky-header .bn-app__rail {
+    top: calc(46px + var(--bn-sticky-header-h, 74px));
+    height: calc(100vh - 46px - var(--bn-sticky-header-h, 74px));
+    height: calc(100dvh - 46px - var(--bn-sticky-header-h, 74px));
+  }
+}
+
+
+
+
+
+
+
+

@@ -233,9 +233,9 @@ if ( ! function_exists( 'buddyx_site_menu_icon' ) ) {
 		// otherwise silently flip the intent: `(int) 'on' === 0` and
 		// `(bool) 'off' === true`. WP core's `wp_validate_boolean()` is
 		// unsuitable because `wp_validate_boolean('off') === true`.
-		$searchicon         = buddyx_is_truthy( get_theme_mod( 'site_search', buddyx_defaults( 'site-search' ) ) );
+		$searchicon         = false;
 		$carticon           = buddyx_is_truthy( get_theme_mod( 'site_cart', buddyx_defaults( 'site-cart' ) ) );
-		$color_toggle_show  = buddyx_is_truthy( get_theme_mod( 'site_color_mode_toggle_show', 'on' ) );
+		$color_toggle_show  = false;
 
 		// Wrapper renders if any of these icons (search, cart, color-mode toggle) are enabled.
 		if ( ! empty( $searchicon ) || ! empty( $carticon ) || $color_toggle_show ) :

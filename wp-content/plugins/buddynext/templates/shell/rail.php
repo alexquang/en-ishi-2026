@@ -90,7 +90,7 @@ $bn_rail_items = array(
 		'url'   => PageRouter::notifications_url(),
 		'icon'  => 'bell',
 		'badge' => $bn_unread_notifs,
-		'show'  => (bool) $bn_rail_current_user,
+		'show'  => false,
 	),
 	array(
 		'key'   => 'messages',
