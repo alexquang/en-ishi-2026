@@ -965,11 +965,8 @@
         els.videoMount.style.background = '#0b1120';
         const img = document.createElement('img');
         img.alt = 'Live Stream';
-        img.style.cssText = 'max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;display:block;border-radius:12px;';
+        img.style.cssText = 'max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;display:none;border-radius:12px;';
         els.videoMount.appendChild(img);
-
-        if (els.standbyOverlay) els.standbyOverlay.classList.add('is-hidden');
-        if (typeof setStatusBadge === 'function') setStatusBadge(true);
 
         const viewerId = (window.sessionStorage && sessionStorage.getItem('pt_live_vid')) ||
             ('v_' + Math.random().toString(36).slice(2, 10));
@@ -1016,10 +1013,20 @@
             nextImg.onload = () => {
                 if (stopped || state.roomName !== roomName) return;
                 img.src = nextImg.src;
+                if (img.style.display !== 'block') {
+                    img.style.display = 'block';
+                }
+                if (els.standbyOverlay) els.standbyOverlay.classList.add('is-hidden');
+                if (typeof setStatusBadge === 'function') setStatusBadge(true);
                 setTimeout(loadNext, 60);
             };
             nextImg.onerror = () => {
                 if (stopped || state.roomName !== roomName) return;
+                if (!img.getAttribute('src')) {
+                    img.style.display = 'none';
+                    if (els.standbyOverlay) els.standbyOverlay.classList.remove('is-hidden');
+                    if (typeof setStatusBadge === 'function') setStatusBadge(false);
+                }
                 setTimeout(loadNext, 2500);
             };
             nextImg.src = `${baseFrameUrl}?t=${Date.now()}`;
