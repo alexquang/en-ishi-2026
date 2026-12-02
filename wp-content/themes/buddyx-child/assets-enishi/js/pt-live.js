@@ -755,6 +755,17 @@
         }
 
         const matchedMeta = streamMeta || state.streams.find((s) => s && s.room === roomName) || null;
+        if (matchedMeta && matchedMeta.is_live) {
+            updateStatusUI(true, '🔴 LIVE');
+            const elapsed = matchedMeta.started_at
+                ? Math.max(0, Math.floor(Date.now() / 1000) - Number(matchedMeta.started_at))
+                : 0;
+            startUptimeClock(elapsed);
+        } else {
+            updateStatusUI(false);
+            stopUptimeClock();
+        }
+
         const hlsUrl = matchedMeta && matchedMeta.hls_url ? matchedMeta.hls_url : '';
 
         // 1. Primary: Play HLS (.m3u8) stream via hls.js
@@ -762,7 +773,7 @@
             return;
         }
 
-        // 2. Fallback: LiveKit WebRTC if available, else WordPress chunked live relay
+        // 2. Fallback: LiveKit WebRTC if available, else PeerJS + Frame relay
         let receivedLiveKitTrack = false;
         if (window.LivekitClient) {
             try {
@@ -792,15 +803,15 @@
                 if (els.standbyOverlay) els.standbyOverlay.classList.add('is-hidden');
                 if (typeof setStatusBadge === 'function') setStatusBadge(true);
 
-                // If host isn't publishing via LiveKit (e.g. direct browser broadcast), switch to chunk viewer quickly
+                // If host isn't publishing via LiveKit, fall back to PeerJS / Frame viewer
                 setTimeout(() => {
                     if (!receivedLiveKitTrack && state.roomName === roomName && !state.hlsInstance) {
-                        startChunkViewer(roomName);
+                        startPeerViewer(roomName);
                     }
                 }, 800);
                 return;
             } catch (err) {
-                console.warn('Viewer LiveKit fallback to chunk relay:', err.message);
+                console.warn('Viewer LiveKit fallback to Peer/Frame relay:', err.message);
             }
         }
 
@@ -1035,10 +1046,13 @@
                 if (stopped || state.roomName !== roomName) return;
                 if (!img.getAttribute('src')) {
                     img.style.display = 'none';
-                    if (els.standbyOverlay) els.standbyOverlay.classList.remove('is-hidden');
-                    if (typeof setStatusBadge === 'function') setStatusBadge(false);
+                    const stillLive = state.streams.some((s) => s && s.room === roomName && s.is_live);
+                    if (!stillLive) {
+                        if (els.standbyOverlay) els.standbyOverlay.classList.remove('is-hidden');
+                        if (typeof setStatusBadge === 'function') setStatusBadge(false);
+                    }
                 }
-                setTimeout(loadNext, 2500);
+                setTimeout(loadNext, 1200);
             };
             nextImg.src = `${baseFrameUrl}?t=${Date.now()}`;
         };
@@ -1698,7 +1712,7 @@
                         <div class="ptlive-card-thumb">
                             <img src="${escapeHtml(item.thumb || item.host_avatar)}" alt="${escapeHtml(item.title)}">
                             <span class="${badgeClass}">${badgeLabel}</span>
-                            <span class="ptlive-card-viewers"><i class="fa-solid fa-eye"></i> ${Number(item.viewers || 1)}</span>
+                            <span class="ptlive-card-viewers"><i class="fa-solid fa-eye"></i> ${Number(item.viewers || 0)}</span>
                         </div>
                         <div class="ptlive-card-body">
                             <img class="ptlive-card-avatar" src="${escapeHtml(item.host_avatar)}" alt="${escapeHtml(item.host_name)}">
@@ -1715,17 +1729,7 @@
             })
             .join('');
 
-        els.streamsGrid.querySelectorAll('.ptlive-stream-card').forEach((card) => {
-            card.addEventListener('click', () => {
-                const targetRoom = card.dataset.room;
-                const found = state.streams.find((s) => s.room === targetRoom);
-                if (state.mode === 'host' && !state.isLive) {
-                    switchMode('watch');
-                }
-                joinRoomAsViewer(targetRoom, found || null);
-                showToast('Switched to channel: ' + ((found && found.title) || targetRoom));
-            });
-        });
+        // Directory click is handled via event delegation in init() so 2s polling never drops clicks
     }
 
     function startHeartbeat() {
@@ -2012,6 +2016,26 @@
                 renderStreamsDirectory();
             });
         });
+
+        // Stream directory card click (event delegation so 2s refresh never drops clicks)
+        if (els.streamsGrid) {
+            els.streamsGrid.addEventListener('click', (e) => {
+                const card = e.target.closest('.ptlive-stream-card');
+                if (!card) return;
+                const targetRoom = card.dataset.room;
+                if (!targetRoom) return;
+                const found = state.streams.find((s) => s.room === targetRoom);
+                if (state.mode === 'host' && !state.isLive) {
+                    switchMode('watch');
+                }
+                joinRoomAsViewer(targetRoom, found || null);
+                const stage = document.querySelector('.ptlive-stage-card');
+                if (stage) {
+                    stage.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+                showToast('Switched to channel: ' + ((found && found.title) || targetRoom));
+            });
+        }
 
         // Render initial directory & connect to initial room
         renderStreamsDirectory();
