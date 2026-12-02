@@ -4032,6 +4032,160 @@ require_once get_stylesheet_directory() . '/inc/profile-chat.php';
 require_once get_stylesheet_directory() . '/inc/stream-gifting.php';
 
 /**
+ * Fix BuddyPress Cover Image upload HTTP error on PHP 8.5+ (suppresses stray deprecation output
+ * and provides a safe wp_handle_upload + Throwable-guarded image resize fallback).
+ */
+add_action('wp_ajax_bp_cover_image_upload', function () {
+    @ini_set('display_errors', '0');
+}, 1);
+
+add_filter('bp_attachments_pre_cover_image_ajax_upload', 'pt_safe_bp_cover_image_ajax_upload', 10, 4);
+function pt_safe_bp_cover_image_ajax_upload($pre_filter, $bp_params, $needs_reset, $object_data)
+{
+    if (empty($_FILES['file']) || !is_array($_FILES['file'])) {
+        return [
+            'result'  => false,
+            'type'    => 'upload_error',
+            'message' => __('No file was uploaded.', 'buddyx-child'),
+        ];
+    }
+
+    if (!function_exists('wp_handle_upload')) {
+        require_once ABSPATH . 'wp-admin/includes/file.php';
+    }
+    if (!function_exists('wp_generate_attachment_metadata')) {
+        require_once ABSPATH . 'wp-admin/includes/image.php';
+    }
+
+    $item_id   = (int) ($bp_params['item_id'] ?? 0);
+    $component = (string) ($object_data['component'] ?? 'groups');
+    $dir_name  = (string) ($object_data['dir'] ?? 'groups');
+
+    $upload_data = bp_attachments_cover_image_upload_dir([
+        'object_id'        => $item_id,
+        'object_directory' => $dir_name,
+    ]);
+
+    if (empty($upload_data['path']) || empty($upload_data['url']) || !empty($upload_data['error'])) {
+        return [
+            'result'  => false,
+            'type'    => 'upload_error',
+            'message' => __('Cover image upload directory is unavailable.', 'buddyx-child'),
+        ];
+    }
+
+    $cover_dir = wp_normalize_path($upload_data['path']);
+    if (!is_dir($cover_dir) && !wp_mkdir_p($cover_dir)) {
+        return [
+            'result'  => false,
+            'type'    => 'upload_error',
+            'message' => __('Unable to create cover image directory. Check uploads folder permissions.', 'buddyx-child'),
+        ];
+    }
+
+    // Validate file size & mime type
+    $file_info = $_FILES['file'];
+    $max_size  = function_exists('bp_attachments_get_max_upload_file_size')
+        ? (int) bp_attachments_get_max_upload_file_size('cover_image')
+        : wp_max_upload_size();
+    if (!empty($file_info['size']) && (int) $file_info['size'] > $max_size) {
+        return [
+            'result'  => false,
+            'type'    => 'upload_error',
+            'message' => sprintf(__('That image is too big. Please upload one smaller than %s.', 'buddyx-child'), size_format($max_size)),
+        ];
+    }
+
+    $allowed_mimes = function_exists('bp_attachments_get_allowed_mimes')
+        ? bp_attachments_get_allowed_mimes('cover_image')
+        : ['jpg|jpeg|jpe' => 'image/jpeg', 'gif' => 'image/gif', 'png' => 'image/png', 'webp' => 'image/webp'];
+
+    // Remove previous cover images in this item's cover-image directory
+    $existing_files = @glob(trailingslashit($cover_dir) . '*');
+    if (is_array($existing_files)) {
+        foreach ($existing_files as $old_file) {
+            if (is_file($old_file)) {
+                @unlink($old_file);
+            }
+        }
+    }
+
+    $dir_filter = static function () use ($upload_data) {
+        return $upload_data;
+    };
+    add_filter('upload_dir', $dir_filter, 999);
+    $uploaded = wp_handle_upload($file_info, [
+        'test_form' => false,
+        'mimes'     => $allowed_mimes,
+    ]);
+    remove_filter('upload_dir', $dir_filter, 999);
+
+    if (!empty($uploaded['error']) || empty($uploaded['file'])) {
+        return [
+            'result'  => false,
+            'type'    => 'upload_error',
+            'message' => !empty($uploaded['error']) ? (string) $uploaded['error'] : __('Upload failed.', 'buddyx-child'),
+        ];
+    }
+
+    $final_file = $uploaded['file'];
+    $final_url  = $uploaded['url'];
+    $is_too_small = false;
+
+    // Safely attempt resize/fit without letting GD/Imagick errors cause HTTP 500
+    try {
+        $cover_params = bp_attachments_get_cover_image_settings($component);
+        $target_w     = !empty($cover_params['width']) ? (int) $cover_params['width'] : 1300;
+        $target_h     = !empty($cover_params['height']) ? (int) $cover_params['height'] : 225;
+
+        $img_size = @getimagesize($final_file);
+        if (is_array($img_size)) {
+            if ((int) $img_size[0] < $target_w || (int) $img_size[1] < $target_h) {
+                $is_too_small = true;
+            }
+            if ((int) $img_size[0] > $target_w || (int) $img_size[1] > $target_h) {
+                $editor = wp_get_image_editor($final_file);
+                if (!is_wp_error($editor)) {
+                    $resized = $editor->resize($target_w, $target_h, true);
+                    if (!is_wp_error($resized)) {
+                        $saved = $editor->save($final_file);
+                        if (!is_wp_error($saved) && !empty($saved['path'])) {
+                            $final_file = $saved['path'];
+                            $final_url  = trailingslashit($upload_data['url']) . basename($final_file);
+                        }
+                    }
+                }
+            }
+        }
+    } catch (\Throwable $e) {
+        // Keep original uploaded file if image editor fails on PHP 8.5
+    }
+
+    // Reset BuddyPress globals if needed
+    if (!empty($needs_reset)) {
+        $bp = buddypress();
+        if (!empty($needs_reset['component'])) {
+            $bp->{$needs_reset['component']}->{$needs_reset['key']} = $needs_reset['value'];
+        } else {
+            $bp->{$needs_reset['key']} = $needs_reset['value'];
+        }
+    }
+
+    $feedback_code = $is_too_small ? 0 : 1;
+    $orig_name     = sanitize_file_name((string) ($file_info['name'] ?? basename($final_file)));
+    $name          = pathinfo($orig_name, PATHINFO_FILENAME) ?: 'cover-image';
+
+    do_action("{$component}_cover_image_uploaded", $item_id, $name, $final_url, $feedback_code);
+
+    return [
+        'result'        => true,
+        'name'          => $name,
+        'url'           => $final_url,
+        'feedback_code' => $feedback_code,
+    ];
+}
+
+/**
  * =========================================================================
  * REALTIME NOTIFICATIONS & DIRECT MESSAGE NAVIGATION CHO BUDDYX
  * =========================================================================
