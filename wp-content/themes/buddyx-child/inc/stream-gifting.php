@@ -641,6 +641,18 @@ function pt_rest_stream_send_gift(WP_REST_Request $request)
         $receiver_id = (int) $active_streams[$stream_id]['host_id'];
     }
 
+    // Prevent host/streamer from gifting themselves
+    $sender_user      = wp_get_current_user();
+    $sender_own_room  = 'channel-' . sanitize_key($sender_user->user_login ?: $sender_id);
+    $is_self_place    = (bool) preg_match('/-u' . $sender_id . '$/', $stream_id);
+    if ($receiver_id === $sender_id || $stream_id === $sender_own_room || $is_self_place) {
+        return new WP_Error(
+            'SELF_GIFT_NOT_ALLOWED',
+            __('Bạn không thể tự tặng quà cho chính mình khi đang livestream.', 'buddyx-child'),
+            ['status' => 403, 'code' => 'SELF_GIFT_NOT_ALLOWED']
+        );
+    }
+
     // Calculate host earnings with configurable revenue share rate
     $share_rate  = pt_get_stream_revenue_share_rate();
     $host_earned = ($receiver_id > 0 && $receiver_id !== $sender_id)

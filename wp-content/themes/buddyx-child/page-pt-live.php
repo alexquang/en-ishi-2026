@@ -224,7 +224,7 @@ if (!$initial_host) {
                         </button>
                     </div>
 
-                    <div class="ptlive-gift-selector" role="group" aria-label="Chọn quà tặng">
+                    <div class="ptlive-gift-selector" id="ptlive-gift-selector" role="group" aria-label="Chọn quà tặng">
                         <?php
                         $first_gift = true;
                         foreach ($gift_catalog as $gift_item) :
@@ -250,6 +250,9 @@ if (!$initial_host) {
                             <i class="fa-solid fa-gift"></i>
                             <span>Tặng</span>
                         </button>
+                    </div>
+                    <div id="ptlive-host-self-gift-note" class="ptlive-host-self-gift-note" style="display:none;">
+                        <i class="fa-solid fa-tower-broadcast"></i> Bạn đang là Host — không thể tự tặng quà cho chính mình.
                     </div>
                 </div>
 

@@ -96,6 +96,8 @@
         // Virtual Gifting & Top Donate
         els.flowerBalance = document.getElementById('ptlive-flower-balance');
         els.sessionGifts = document.getElementById('ptlive-session-gifts');
+        els.giftSelector = document.getElementById('ptlive-gift-selector');
+        els.hostSelfGiftNote = document.getElementById('ptlive-host-self-gift-note');
         els.sendGiftBtn = document.getElementById('ptlive-btn-send-gift');
         els.openTopupBtn = document.getElementById('ptlive-btn-open-topup');
         els.topupModal = document.getElementById('ptlive-topup-modal');
@@ -718,6 +720,7 @@
             if (els.streamerAvatar && streamMeta.host_avatar) els.streamerAvatar.src = streamMeta.host_avatar;
             if (els.viewerCount) els.viewerCount.textContent = streamMeta.viewers || 1;
         }
+        updateGiftBarForHostState();
 
         // Reset chat history for new room
         state.lastChatId = 0;
@@ -1251,6 +1254,7 @@
                 }
             }
         }
+        updateGiftBarForHostState();
     }
 
     /* ----------------------------------------------------------------------
@@ -1386,6 +1390,25 @@
     /* ----------------------------------------------------------------------
        VIRTUAL GIFTING & TOP DONATE LEADERBOARD
        ---------------------------------------------------------------------- */
+    function isCurrentUserHostOfRoom() {
+        if (state.mode === 'host') return true;
+        if (cfg.isLoggedIn && cfg.userId) {
+            if (cfg.userRoom && state.roomName === cfg.userRoom) return true;
+            if (state.currentHostInfo && Number(state.currentHostInfo.host_id) === Number(cfg.userId)) return true;
+        }
+        return false;
+    }
+
+    function updateGiftBarForHostState() {
+        const isSelfHost = isCurrentUserHostOfRoom();
+        if (els.giftSelector) {
+            els.giftSelector.style.display = isSelfHost ? 'none' : 'flex';
+        }
+        if (els.hostSelfGiftNote) {
+            els.hostSelfGiftNote.style.display = isSelfHost ? 'inline-flex' : 'none';
+        }
+    }
+
     function updateSessionGiftsDisplay(total) {
         if (els.sessionGifts) {
             els.sessionGifts.textContent = Math.max(0, Number(total || 0)).toLocaleString('vi-VN');
@@ -1513,6 +1536,10 @@
     async function sendSelectedGift() {
         if (!cfg.isLoggedIn) {
             showToast('Vui lòng đăng nhập để tặng hoa cho streamer!');
+            return;
+        }
+        if (isCurrentUserHostOfRoom()) {
+            showToast('Bạn không thể tự tặng quà cho chính mình!');
             return;
         }
         if (state.isSendingGift) return;
