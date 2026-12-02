@@ -63,8 +63,8 @@ if (!$initial_host) {
         'category'    => 'Talk & Hangout',
         'host_name'   => 'En-Ishi Channel',
         'host_avatar' => $user_avatar,
-        'viewers'     => 1,
-        'is_live'     => true,
+        'viewers'     => 0,
+        'is_live'     => false,
     ];
 }
 ?>
@@ -127,7 +127,7 @@ if (!$initial_host) {
                             </span>
                             <span class="ptlive-hud-pill" title="Viewers">
                                 <i class="fa-solid fa-eye"></i>
-                                <span id="ptlive-viewer-count"><?php echo esc_html((string) ($initial_host['viewers'] ?? 1)); ?></span>
+                                <span id="ptlive-viewer-count"><?php echo esc_html((string) (!empty($initial_host['is_live']) ? ($initial_host['viewers'] ?? 0) : 0)); ?></span>
                             </span>
                             <span class="ptlive-hud-pill" title="Stream Duration">
                                 <i class="fa-regular fa-clock"></i>

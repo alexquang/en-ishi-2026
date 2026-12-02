@@ -2589,7 +2589,7 @@ function pt_live_heartbeat_ajax()
     }
 
     $room    = sanitize_text_field(wp_unslash($_POST['room'] ?? ''));
-    $viewers = max(1, intval($_POST['viewers'] ?? 1));
+    $viewers = max(0, intval($_POST['viewers'] ?? 0));
     if ($room !== '') {
         $viewers = max($viewers, pt_live_count_active_viewers($room));
     }
@@ -2779,8 +2779,22 @@ function pt_live_push_frame_ajax()
     wp_send_json_success(['url' => $paths['url'] . '/latest.jpg']);
 }
 
+function pt_live_is_room_active($room)
+{
+    $stored = get_option('pt_active_livestreams', []);
+    if (!is_array($stored) || empty($stored[$room]) || !is_array($stored[$room])) {
+        return false;
+    }
+    $updated = isset($stored[$room]['updated_at']) ? (int) $stored[$room]['updated_at'] : 0;
+    return !empty($stored[$room]['is_live']) && (time() - $updated <= 45);
+}
+
 function pt_live_count_active_viewers($room, $add_viewer_id = '')
 {
+    if (!pt_live_is_room_active($room)) {
+        return 0;
+    }
+
     $key = 'pt_live_viewers_' . md5($room);
     $viewers = get_transient($key);
     if (!is_array($viewers)) {
@@ -2796,7 +2810,7 @@ function pt_live_count_active_viewers($room, $add_viewer_id = '')
         $viewers[$add_viewer_id] = $now;
     }
     set_transient($key, $viewers, 60);
-    return count($viewers) + 1;
+    return count($viewers);
 }
 
 add_action('wp_ajax_pt_live_viewer_ping', 'pt_live_viewer_ping_ajax');
@@ -2808,8 +2822,9 @@ function pt_live_viewer_ping_ajax()
     if ($room === '' || $viewer_id === '') {
         wp_send_json_error(['message' => 'Missing params'], 400);
     }
-    $count = pt_live_count_active_viewers($room, $viewer_id);
-    wp_send_json_success(['viewers' => $count]);
+    $is_live = pt_live_is_room_active($room);
+    $count   = $is_live ? pt_live_count_active_viewers($room, $viewer_id) : 0;
+    wp_send_json_success(['viewers' => $count, 'is_live' => $is_live]);
 }
 
 add_action('wp_ajax_pt_get_place_livestreams', 'pt_get_place_livestreams_ajax');

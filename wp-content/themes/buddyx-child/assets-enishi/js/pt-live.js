@@ -999,8 +999,8 @@
                     credentials: 'same-origin',
                 });
                 const json = await res.json();
-                if (json && json.success && json.data && json.data.viewers && els.viewerCount) {
-                    els.viewerCount.textContent = json.data.viewers;
+                if (json && json.success && json.data && els.viewerCount) {
+                    els.viewerCount.textContent = json.data.is_live ? Number(json.data.viewers || 0) : 0;
                 }
             } catch (e) {}
         };
@@ -1121,8 +1121,9 @@
 
     function updateRemoteViewerCount() {
         if (!state.lkRoom || !els.viewerCount) return;
-        const count = (state.lkRoom.remoteParticipants ? state.lkRoom.remoteParticipants.size : 0) + 1;
-        els.viewerCount.textContent = count;
+        const isRoomLive = state.isLive || (els.statusBadge && els.statusBadge.classList.contains('is-live'));
+        const remoteCount = state.lkRoom.remoteParticipants ? state.lkRoom.remoteParticipants.size : 0;
+        els.viewerCount.textContent = isRoomLive ? remoteCount : 0;
     }
 
     /* ----------------------------------------------------------------------
@@ -1749,8 +1750,8 @@
                     credentials: 'same-origin',
                 });
                 const json = await res.json();
-                if (json && json.success && json.data && json.data.viewers && els.viewerCount) {
-                    els.viewerCount.textContent = json.data.viewers;
+                if (json && json.success && json.data && els.viewerCount) {
+                    els.viewerCount.textContent = json.data.is_live ? Number(json.data.viewers || 0) : 0;
                 }
             } catch (e) {}
         }, 2500);
