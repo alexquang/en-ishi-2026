@@ -4335,11 +4335,17 @@ function pt_safe_bp_cover_image_ajax_upload($pre_filter, $bp_params, $needs_rese
 
     do_action("{$component}_cover_image_uploaded", $item_id, $name, $final_url, $feedback_code);
 
+    $history_item = null;
+    if ($component === 'groups' && $item_id > 0 && function_exists('pt_save_group_cover_history')) {
+        $history_item = pt_save_group_cover_history($item_id, $final_file, $name);
+    }
+
     return [
         'result'        => true,
         'name'          => $name,
         'url'           => $final_url,
         'feedback_code' => $feedback_code,
+        'history_item'  => $history_item,
     ];
     } catch (\Throwable $e) {
         return [
@@ -4348,6 +4354,199 @@ function pt_safe_bp_cover_image_ajax_upload($pre_filter, $bp_params, $needs_rese
             'message' => sprintf('Upload Exception: %s (%s:%d)', $e->getMessage(), basename($e->getFile()), $e->getLine()),
         ];
     }
+}
+
+/**
+ * Get stored cover image history list for a BuddyPress group.
+ *
+ * @return array<int, array<string, mixed>>
+ */
+function pt_get_group_cover_history($group_id)
+{
+    $group_id = (int) $group_id;
+    if ($group_id <= 0 || !function_exists('groups_get_groupmeta')) {
+        return [];
+    }
+
+    $history = groups_get_groupmeta($group_id, 'pt_cover_image_history', true);
+    if (!is_array($history)) {
+        $history = [];
+    }
+
+    // Filter out items whose files no longer exist
+    $valid = [];
+    foreach ($history as $item) {
+        if (!is_array($item) || empty($item['id']) || empty($item['url'])) {
+            continue;
+        }
+        if (!empty($item['path']) && !file_exists($item['path'])) {
+            continue;
+        }
+        $valid[] = $item;
+    }
+
+    if (count($valid) !== count($history)) {
+        groups_update_groupmeta($group_id, 'pt_cover_image_history', $valid);
+    }
+
+    return $valid;
+}
+
+/**
+ * Copy a newly uploaded group cover image into a persistent cover-history folder and record it.
+ *
+ * @return array<string, mixed>|null
+ */
+function pt_save_group_cover_history($group_id, $source_file, $name = '')
+{
+    $group_id = (int) $group_id;
+    if ($group_id <= 0 || !is_string($source_file) || !file_exists($source_file) || !function_exists('bp_attachments_uploads_dir_get')) {
+        return null;
+    }
+
+    $uploads     = bp_attachments_uploads_dir_get();
+    $subdir      = '/groups/' . $group_id . '/cover-history';
+    $history_dir = wp_normalize_path($uploads['basedir'] . $subdir);
+    $history_url = set_url_scheme($uploads['baseurl']) . $subdir;
+
+    if (!is_dir($history_dir) && !wp_mkdir_p($history_dir)) {
+        return null;
+    }
+
+    $ext      = strtolower((string) pathinfo($source_file, PATHINFO_EXTENSION)) ?: 'jpg';
+    $item_id  = uniqid('cov_', true);
+    $filename = wp_unique_filename($history_dir, sanitize_file_name($item_id) . '.' . $ext);
+    $dest     = trailingslashit($history_dir) . $filename;
+
+    if (!@copy($source_file, $dest)) {
+        return null;
+    }
+
+    $item = [
+        'id'          => sanitize_key(str_replace('.', '_', $item_id)),
+        'url'         => trailingslashit($history_url) . $filename,
+        'path'        => $dest,
+        'name'        => $name !== '' ? $name : 'Cover Image',
+        'uploaded_at' => current_time('mysql'),
+    ];
+
+    $history = pt_get_group_cover_history($group_id);
+    array_unshift($history, $item);
+    if (count($history) > 24) {
+        $removed = array_slice($history, 24);
+        $history = array_slice($history, 0, 24);
+        foreach ($removed as $old) {
+            if (!empty($old['path']) && file_exists($old['path'])) {
+                @unlink($old['path']);
+            }
+        }
+    }
+
+    groups_update_groupmeta($group_id, 'pt_cover_image_history', $history);
+
+    return $item;
+}
+
+add_action('wp_ajax_pt_set_group_cover_from_history', 'pt_set_group_cover_from_history_ajax');
+function pt_set_group_cover_from_history_ajax()
+{
+    if (!is_user_logged_in()) {
+        wp_send_json_error(['message' => 'Login required'], 403);
+    }
+
+    check_ajax_referer('pt_group_cover_history', 'nonce');
+
+    $group_id   = isset($_POST['group_id']) ? (int) $_POST['group_id'] : 0;
+    $history_id = isset($_POST['history_id']) ? sanitize_key(wp_unslash($_POST['history_id'])) : '';
+
+    if ($group_id <= 0 || $history_id === '' || !function_exists('bp_attachments_current_user_can')) {
+        wp_send_json_error(['message' => 'Invalid parameters'], 400);
+    }
+
+    if (!bp_attachments_current_user_can('edit_cover_image', ['object' => 'group', 'item_id' => $group_id])) {
+        wp_send_json_error(['message' => 'Permission denied'], 403);
+    }
+
+    $history = pt_get_group_cover_history($group_id);
+    $target  = null;
+    foreach ($history as $item) {
+        if (($item['id'] ?? '') === $history_id) {
+            $target = $item;
+            break;
+        }
+    }
+
+    if (!$target || empty($target['path']) || !file_exists($target['path'])) {
+        wp_send_json_error(['message' => 'Cover image not found'], 404);
+    }
+
+    $upload_data = bp_attachments_cover_image_upload_dir([
+        'object_id'        => $group_id,
+        'object_directory' => 'groups',
+    ]);
+    $cover_dir = wp_normalize_path($upload_data['path']);
+    if (!is_dir($cover_dir) && !wp_mkdir_p($cover_dir)) {
+        wp_send_json_error(['message' => 'Cannot create cover directory'], 500);
+    }
+
+    $existing = @glob(trailingslashit($cover_dir) . '*');
+    if (is_array($existing)) {
+        foreach ($existing as $old_file) {
+            if (is_file($old_file)) {
+                @unlink($old_file);
+            }
+        }
+    }
+
+    $ext     = strtolower((string) pathinfo($target['path'], PATHINFO_EXTENSION)) ?: 'jpg';
+    $bp_name = wp_unique_filename($cover_dir, uniqid() . '-bp-cover-image.' . $ext);
+    $bp_path = trailingslashit($cover_dir) . $bp_name;
+
+    if (!@copy($target['path'], $bp_path)) {
+        wp_send_json_error(['message' => 'Failed to apply cover image'], 500);
+    }
+
+    $cover_url = trailingslashit($upload_data['url']) . $bp_name;
+    do_action('groups_cover_image_uploaded', $group_id, (string) ($target['name'] ?? 'cover-image'), $cover_url, 1);
+
+    wp_send_json_success(['url' => $cover_url]);
+}
+
+add_action('wp_ajax_pt_delete_group_cover_history_item', 'pt_delete_group_cover_history_item_ajax');
+function pt_delete_group_cover_history_item_ajax()
+{
+    if (!is_user_logged_in()) {
+        wp_send_json_error(['message' => 'Login required'], 403);
+    }
+
+    check_ajax_referer('pt_group_cover_history', 'nonce');
+
+    $group_id   = isset($_POST['group_id']) ? (int) $_POST['group_id'] : 0;
+    $history_id = isset($_POST['history_id']) ? sanitize_key(wp_unslash($_POST['history_id'])) : '';
+
+    if ($group_id <= 0 || $history_id === '' || !function_exists('bp_attachments_current_user_can')) {
+        wp_send_json_error(['message' => 'Invalid parameters'], 400);
+    }
+
+    if (!bp_attachments_current_user_can('edit_cover_image', ['object' => 'group', 'item_id' => $group_id])) {
+        wp_send_json_error(['message' => 'Permission denied'], 403);
+    }
+
+    $history     = pt_get_group_cover_history($group_id);
+    $new_history = [];
+    foreach ($history as $item) {
+        if (($item['id'] ?? '') === $history_id) {
+            if (!empty($item['path']) && file_exists($item['path'])) {
+                @unlink($item['path']);
+            }
+            continue;
+        }
+        $new_history[] = $item;
+    }
+
+    groups_update_groupmeta($group_id, 'pt_cover_image_history', $new_history);
+
+    wp_send_json_success(['deleted' => $history_id]);
 }
 
 /**
