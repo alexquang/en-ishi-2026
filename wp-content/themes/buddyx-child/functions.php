@@ -1169,6 +1169,46 @@ add_filter('nsl_google_is_login_allowed', static function ($allowed, $provider, 
 }, 10, 3);
 
 /**
+ * Tự động đăng xuất tài khoản Administrator nếu đang ở trang frontend (ví dụ /maps/).
+ * Admin chỉ được giữ phiên đăng nhập trong khu vực quản trị /wp-admin/ và /wp-login.php.
+ */
+add_action('template_redirect', static function () {
+    if (
+        is_admin()
+        || wp_doing_ajax()
+        || wp_doing_cron()
+        || (defined('REST_REQUEST') && REST_REQUEST)
+        || (($GLOBALS['pagenow'] ?? '') === 'wp-login.php')
+        || is_customize_preview()
+        || isset($_GET['elementor-preview'])
+        || isset($_GET['preview'])
+    ) {
+        return;
+    }
+
+    if (!is_user_logged_in()) {
+        return;
+    }
+
+    $user = wp_get_current_user();
+    if (!$user || !(user_can($user, 'manage_options') || in_array('administrator', (array) $user->roles, true))) {
+        return;
+    }
+
+    wp_logout();
+    wp_clear_auth_cookie();
+    wp_set_current_user(0);
+
+    $request_uri = isset($_SERVER['REQUEST_URI']) ? wp_unslash((string) $_SERVER['REQUEST_URI']) : '/';
+    $redirect_url = home_url($request_uri);
+
+    if (!headers_sent()) {
+        wp_safe_redirect($redirect_url);
+        exit;
+    }
+}, 1);
+
+/**
  * Trang đăng nhập Admin WordPress (/wp-login.php):
  * 1. Ẩn các nút đăng nhập Google (Nextend Social Login) trên wp-login.php.
  * 2. Sau khi đăng nhập thành công qua wp-login.php -> chuyển thẳng về Dashboard (/wp-admin/).
