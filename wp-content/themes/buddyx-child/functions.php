@@ -218,8 +218,14 @@ add_filter('buddynext_rail_items', static function ($items) {
         return $items;
     }
     foreach ($items as $idx => $item) {
-        if (is_array($item) && ($item['key'] ?? '') === 'notifications') {
+        if (!is_array($item)) {
+            continue;
+        }
+        if (($item['key'] ?? '') === 'notifications') {
             $items[$idx]['show'] = false;
+        }
+        if (($item['key'] ?? '') === 'group') {
+            $items[$idx]['icon'] = 'groups-solid';
         }
     }
     return $items;
