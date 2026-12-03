@@ -4281,7 +4281,13 @@ function pt_safe_bp_cover_image_ajax_upload($pre_filter, $bp_params, $needs_rese
     }
 
     $final_file = $uploaded['file'];
-    $final_url  = $uploaded['url'];
+    $ext        = strtolower((string) pathinfo($final_file, PATHINFO_EXTENSION)) ?: 'jpg';
+    $bp_name    = wp_unique_filename($cover_dir, uniqid() . '-bp-cover-image.' . $ext);
+    $bp_path    = trailingslashit($cover_dir) . $bp_name;
+    if (@rename($final_file, $bp_path)) {
+        $final_file = $bp_path;
+    }
+    $final_url    = trailingslashit($upload_data['url']) . basename($final_file);
     $is_too_small = false;
 
     // Safely attempt resize/fit without letting GD/Imagick errors cause HTTP 500
