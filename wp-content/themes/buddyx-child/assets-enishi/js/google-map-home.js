@@ -2739,8 +2739,6 @@ document.addEventListener("DOMContentLoaded", function () {
         } else if (map) {
           renderUserLocationDot(userCoords);
         }
-          renderUserLocationDot(userCoords);
-        }
       },
       function (err) {
         console.warn("GPS unavailable:", err.message);
