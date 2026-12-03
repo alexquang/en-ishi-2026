@@ -203,6 +203,15 @@
       })
       .then(function (res) {
         if (!res || !res.success || !res.data || !res.data.logged_in) {
+          if (loginTextEl && originalText) {
+            loginTextEl.innerHTML = originalText;
+          }
+          if (redirectUrl && redirectUrl.indexOf("nsl_admin_blocked=1") !== -1) {
+            showGlobalLoginToast(
+              "Administrator accounts cannot log in with Google. Please use /wp-login.php."
+            );
+            return;
+          }
           // If NSL redirected to an intermediate step (e.g. registration form), fallback to navigation
           if (redirectUrl) {
             window.location.assign(redirectUrl);
@@ -260,6 +269,21 @@
 
   installSeamlessGoogleLoginHook();
 
+  try {
+    var curParams = new URLSearchParams(window.location.search || "");
+    if (curParams.get("nsl_admin_blocked") === "1") {
+      showGlobalLoginToast(
+        "Administrator accounts cannot log in with Google. Please use /wp-login.php."
+      );
+      curParams.delete("nsl_admin_blocked");
+      var cleanUrl =
+        window.location.pathname +
+        (curParams.toString() ? "?" + curParams.toString() : "") +
+        window.location.hash;
+      window.history.replaceState({}, "", cleanUrl);
+    }
+  } catch (e) {}
+
   document.addEventListener(
     "click",
     function (e) {
@@ -269,6 +293,21 @@
         e.target.closest(".gm-login-btn")
       ) {
         installSeamlessGoogleLoginHook();
+
+  try {
+    var curParams = new URLSearchParams(window.location.search || "");
+    if (curParams.get("nsl_admin_blocked") === "1") {
+      showGlobalLoginToast(
+        "Administrator accounts cannot log in with Google. Please use /wp-login.php."
+      );
+      curParams.delete("nsl_admin_blocked");
+      var cleanUrl =
+        window.location.pathname +
+        (curParams.toString() ? "?" + curParams.toString() : "") +
+        window.location.hash;
+      window.history.replaceState({}, "", cleanUrl);
+    }
+  } catch (e) {}
       }
     },
     true

@@ -1151,6 +1151,24 @@ add_filter('nsl_login_redirect', function ($url, $provider) {
 }, 10, 2);
 
 /**
+ * Chặn tài khoản Administrator đăng nhập bằng Google (Nextend Social Login) ở frontend.
+ * Admin chỉ được phép đăng nhập qua trang quản trị /wp-login.php.
+ */
+add_filter('nsl_google_is_login_allowed', static function ($allowed, $provider, $user_id) {
+    $user = get_userdata((int) $user_id);
+    if ($user && (user_can($user, 'manage_options') || in_array('administrator', (array) $user->roles, true))) {
+        add_filter('nsl_disabled_login_error_message', static function () {
+            return __('Administrator accounts cannot sign in with Google. Please use the WordPress Admin login page.', 'buddyx-child');
+        }, 99);
+        add_filter('nsl_disabled_login_redirect_url', static function () {
+            return add_query_arg('nsl_admin_blocked', '1', home_url('/maps/'));
+        }, 99);
+        return false;
+    }
+    return $allowed;
+}, 10, 3);
+
+/**
  * Trang đăng nhập Admin WordPress (/wp-login.php):
  * 1. Ẩn các nút đăng nhập Google (Nextend Social Login) trên wp-login.php.
  * 2. Sau khi đăng nhập thành công qua wp-login.php -> chuyển thẳng về Dashboard (/wp-admin/).
