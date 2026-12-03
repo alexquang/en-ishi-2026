@@ -2151,6 +2151,17 @@ function restoreMapStateIfAny() {
         `.cat-btn[data-type="${state.activeCategory}"]`
       );
       searchByType(state.activeCategory, catBtn);
+    } else if (map) {
+      const targetLat = typeof state.lat === "number" ? state.lat : (userCoords ? userCoords.lat : defaultLat);
+      const targetLng = typeof state.lng === "number" ? state.lng : (userCoords ? userCoords.lng : defaultLng);
+      google.maps.event.addListenerOnce(map, "idle", function () {
+        loadNearbyPlaces(targetLat, targetLng);
+      });
+      loadNearbyPlaces(targetLat, targetLng);
+    }
+
+    if (userCoords) {
+      renderUserLocationDot(userCoords);
     }
 
     if (state.selectedPlaceId && map) {
@@ -2223,6 +2234,13 @@ window.addEventListener("pt:google_login_success", function (e) {
 
   hideLoginRequiredDialog();
   resumePendingLoginAction();
+
+  if (map && (!Array.isArray(markers) || markers.length === 0)) {
+    const c = map.getCenter();
+    if (c) {
+      loadNearbyPlaces(c.lat(), c.lng());
+    }
+  }
 });
 
 if (typeof window.ptInstallSeamlessGoogleLoginHook === "function") {
