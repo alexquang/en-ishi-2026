@@ -1179,7 +1179,8 @@ add_action('login_head', static function () {
 
 add_filter('login_redirect', static function ($redirect_to, $requested_redirect_to, $user) {
     $is_wp_login = (($GLOBALS['pagenow'] ?? '') === 'wp-login.php')
-        || (strpos((string) ($_SERVER['REQUEST_URI'] ?? ''), 'wp-login.php') !== false);
+        || (strpos((string) ($_SERVER['REQUEST_URI'] ?? ''), 'wp-login.php') !== false)
+        || isset($_POST['wp-submit']);
 
     if ($is_wp_login && empty($_REQUEST['loginSocial']) && ($user instanceof WP_User)) {
         if (!empty($requested_redirect_to) && strpos((string) $requested_redirect_to, 'wp-admin') !== false) {
@@ -1189,7 +1190,7 @@ add_filter('login_redirect', static function ($redirect_to, $requested_redirect_
     }
 
     return $redirect_to;
-}, 999, 3);
+}, PHP_INT_MAX, 3);
 
 /**
  * =========================================================
