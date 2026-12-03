@@ -1,7 +1,11 @@
 <?php
 /**
- * Template: Account (En-Ishi Custom Modern Layout for Paid Memberships Pro)
+ * Template: Account
+ * Version: 2.0
  *
+ * En-Ishi Custom Modern Layout for Paid Memberships Pro
+ *
+ * @version 2.0
  * @package buddyx-child
  */
 defined('ABSPATH') || exit;

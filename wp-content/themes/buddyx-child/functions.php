@@ -3293,6 +3293,8 @@ function pt_render_profile_pmpro_details_box()
     <?php
 }
 
+add_filter('pre_option_pmpro_use_custom_page_template_account', static fn() => 'yes');
+
 /**
  * Hiển thị tổng số tiền đã nạp trên trang PMPro Membership Account (/membership-account/)
  */
