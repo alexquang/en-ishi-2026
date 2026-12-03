@@ -970,6 +970,108 @@ function pt_rest_stream_leaderboard(WP_REST_Request $request)
 }
 
 /**
+ * USD conversion rate per 1 gift point (default 1.0 = $1.00 per point).
+ * Customize via option 'pt_stream_gift_usd_rate' or filter 'pt_stream_gift_usd_rate'.
+ */
+function pt_get_stream_gift_usd_rate()
+{
+    $rate = (float) get_option('pt_stream_gift_usd_rate', 1.0);
+    if ($rate <= 0) {
+        $rate = 1.0;
+    }
+    return (float) apply_filters('pt_stream_gift_usd_rate', $rate);
+}
+
+/**
+ * Minimum withdrawal threshold in USD ($100).
+ */
+function pt_get_stream_min_withdraw_usd()
+{
+    return (float) apply_filters('pt_stream_min_withdraw_usd', 100.0);
+}
+
+/**
+ * Get livestream gift earnings, sent gifts, and $100 withdrawal eligibility for a user.
+ *
+ * @return array<string, mixed>
+ */
+function pt_get_user_balance_gift_summary($user_id)
+{
+    global $wpdb;
+
+    $user_id          = (int) $user_id;
+    $usd_rate         = pt_get_stream_gift_usd_rate();
+    $min_withdraw_usd = pt_get_stream_min_withdraw_usd();
+    $min_points       = (int) ceil($min_withdraw_usd / $usd_rate);
+
+    $format_usd = static function ($amt) {
+        return function_exists('pmpro_formatPrice')
+            ? pmpro_formatPrice((float) $amt)
+            : ('$' . number_format((float) $amt, 2));
+    };
+
+    $summary = [
+        'earnings_points'    => 0,
+        'earnings_usd'       => 0.0,
+        'earnings_formatted' => $format_usd(0),
+        'sent_points'        => 0,
+        'sent_usd'           => 0.0,
+        'sent_formatted'     => $format_usd(0),
+        'usd_rate'           => $usd_rate,
+        'min_withdraw_usd'   => $min_withdraw_usd,
+        'min_withdraw_points'=> $min_points,
+        'can_withdraw'       => false,
+        'payouts'            => [],
+    ];
+
+    if ($user_id <= 0) {
+        return $summary;
+    }
+
+    pt_maybe_create_stream_gift_logs_table();
+
+    $wallet       = pt_get_user_stream_wallet($user_id);
+    $logs_table   = pt_stream_gift_logs_table_name();
+    $payout_table = pt_stream_payout_requests_table_name();
+
+    $sent_points = (int) $wpdb->get_var(
+        $wpdb->prepare(
+            "SELECT COALESCE(SUM(CASE WHEN coins_spent > 0 THEN coins_spent ELSE points END), 0)
+             FROM {$logs_table}
+             WHERE sender_id = %d AND type = 'gift'",
+            $user_id
+        )
+    );
+
+    $earnings_points = (int) $wallet['earnings_balance'];
+    $earnings_usd    = round($earnings_points * $usd_rate, 2);
+    $sent_usd        = round($sent_points * $usd_rate, 2);
+
+    $payouts = $wpdb->get_results(
+        $wpdb->prepare(
+            "SELECT id, amount, method, account_info, status, created_at
+             FROM {$payout_table}
+             WHERE user_id = %d
+             ORDER BY id DESC
+             LIMIT 10",
+            $user_id
+        ),
+        ARRAY_A
+    );
+
+    $summary['earnings_points']    = $earnings_points;
+    $summary['earnings_usd']       = $earnings_usd;
+    $summary['earnings_formatted'] = $format_usd($earnings_usd);
+    $summary['sent_points']        = $sent_points;
+    $summary['sent_usd']           = $sent_usd;
+    $summary['sent_formatted']     = $format_usd($sent_usd);
+    $summary['can_withdraw']       = ($earnings_usd >= $min_withdraw_usd);
+    $summary['payouts']            = is_array($payouts) ? $payouts : [];
+
+    return $summary;
+}
+
+/**
  * --------------------------------------------------------------------------
  * 3. Host Dashboard Shortcode: [streamer_gift_dashboard] & Payout Requests
  * --------------------------------------------------------------------------
@@ -996,8 +1098,23 @@ function pt_handle_streamer_payout_request_submit()
     $method       = isset($_POST['payout_method']) ? sanitize_key(wp_unslash($_POST['payout_method'])) : 'bank_transfer';
     $account_info = isset($_POST['payout_account']) ? sanitize_text_field(wp_unslash($_POST['payout_account'])) : '';
 
-    if ($amount < 10) {
-        set_transient('pt_payout_notice_' . $user_id, ['type' => 'error', 'msg' => 'Số điểm rút tối thiểu là 10 💎.'], 60);
+    $usd_rate         = pt_get_stream_gift_usd_rate();
+    $min_withdraw_usd = pt_get_stream_min_withdraw_usd();
+    $min_points       = (int) ceil($min_withdraw_usd / $usd_rate);
+
+    if ($amount < $min_points) {
+        set_transient(
+            'pt_payout_notice_' . $user_id,
+            [
+                'type' => 'error',
+                'msg'  => sprintf(
+                    'Quy định rút tiền tối thiểu là $%s (%s 💎).',
+                    number_format($min_withdraw_usd, 0),
+                    number_format_i18n($min_points)
+                ),
+            ],
+            60
+        );
         return;
     }
     if ($account_info === '') {
@@ -1159,9 +1276,12 @@ function pt_render_streamer_gift_dashboard_shortcode()
             <h3>💸 Yêu cầu rút tiền / quy đổi (Payout Request)</h3>
             <form method="post" class="pt-sgd-form">
                 <?php wp_nonce_field('pt_stream_payout_action', 'pt_stream_payout_nonce'); ?>
+                <?php
+                $sgd_min_pts = (int) ceil(pt_get_stream_min_withdraw_usd() / pt_get_stream_gift_usd_rate());
+                ?>
                 <div class="pt-sgd-field">
-                    <label for="pt-sgd-amount">Số điểm quy đổi (💎)</label>
-                    <input type="number" id="pt-sgd-amount" name="payout_amount" min="10" max="<?php echo esc_attr((string) max(10, $wallet['earnings_balance'])); ?>" required placeholder="Tối thiểu 10" />
+                    <label for="pt-sgd-amount">Số điểm quy đổi (💎 — Tối thiểu $<?php echo esc_html(number_format(pt_get_stream_min_withdraw_usd(), 0)); ?>)</label>
+                    <input type="number" id="pt-sgd-amount" name="payout_amount" min="<?php echo esc_attr((string) $sgd_min_pts); ?>" max="<?php echo esc_attr((string) max($sgd_min_pts, $wallet['earnings_balance'])); ?>" required placeholder="Tối thiểu <?php echo esc_attr((string) $sgd_min_pts); ?>" />
                 </div>
                 <div class="pt-sgd-field">
                     <label for="pt-sgd-method">Hình thức nhận</label>

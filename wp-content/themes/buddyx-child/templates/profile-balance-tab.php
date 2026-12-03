@@ -60,7 +60,13 @@ defined('ABSPATH') || exit;
     </div>
 
     <!-- Stats Grid -->
-    <div class="pt-bal-stats-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 mb-6">
+    <?php if (!empty($payout_notice['msg'])) : ?>
+        <div class="mb-4 px-4 py-3 rounded-xl text-xs sm:text-sm font-semibold <?php echo ($payout_notice['type'] ?? '') === 'success' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'; ?>">
+            <?php echo esc_html((string) $payout_notice['msg']); ?>
+        </div>
+    <?php endif; ?>
+
+    <div class="pt-bal-stats-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 mb-6">
         <!-- Total Deposited -->
         <div class="pt-bal-stat-card pt-bal-stat-card--deposit rounded-2xl p-4 bg-gradient-to-br from-emerald-50 to-teal-50/70 border border-emerald-200/80 flex flex-col justify-between">
             <div class="pt-bal-stat-top flex items-center justify-between mb-2">
@@ -73,6 +79,50 @@ defined('ABSPATH') || exit;
             </div>
             <div class="pt-bal-stat-value text-xl font-extrabold text-emerald-700 tracking-tight">
                 <?php echo wp_kses_post($summary['formatted']); ?>
+            </div>
+        </div>
+
+        <!-- Livestream Gift Balance & $100 Withdraw -->
+        <div class="pt-bal-stat-card pt-bal-stat-card--gifts rounded-2xl p-4 bg-gradient-to-br from-rose-50 to-pink-50/70 border border-rose-200/80 flex flex-col justify-between">
+            <div class="pt-bal-stat-top flex items-center justify-between mb-2">
+                <span class="pt-bal-stat-label text-xs font-semibold uppercase tracking-wider text-rose-700">
+                    <?php esc_html_e('Livestream Gifts', 'buddyx-child'); ?>
+                </span>
+                <span class="pt-bal-stat-badge w-7 h-7 rounded-lg bg-rose-500/15 text-rose-600 flex items-center justify-center text-xs">
+                    <i class="fa-solid fa-gift"></i>
+                </span>
+            </div>
+            <div class="pt-bal-stat-value text-xl font-extrabold text-rose-700 tracking-tight">
+                <?php echo wp_kses_post($gift_summary['earnings_formatted'] ?? '$0.00'); ?>
+            </div>
+            <div class="mt-2 flex flex-col gap-1.5">
+                <div class="text-[11px] font-medium text-slate-600">
+                    💎 <?php echo esc_html(number_format_i18n((int) ($gift_summary['earnings_points'] ?? 0))); ?> nhận
+                    &bull;
+                    🌸 <?php echo esc_html(number_format_i18n((int) ($gift_summary['sent_points'] ?? 0))); ?> đã tặng
+                </div>
+                <?php if (!empty($is_owner)) : ?>
+                    <?php if (!empty($gift_summary['can_withdraw'])) : ?>
+                        <button
+                            type="button"
+                            onclick="var f=document.getElementById('pt-bal-withdraw-box'); if(f){ f.hidden=!f.hidden; }"
+                            class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-gradient-to-r from-rose-600 to-pink-600 hover:brightness-110 border-0 cursor-pointer transition-all"
+                        >
+                            <i class="fa-solid fa-money-bill-transfer"></i>
+                            <span><?php esc_html_e('Rút tiền ($100+)', 'buddyx-child'); ?></span>
+                        </button>
+                    <?php else : ?>
+                        <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600/90">
+                            <i class="fa-solid fa-lock text-[10px]"></i>
+                            <?php
+                            echo esc_html(sprintf(
+                                __('Đủ %s để rút về tài khoản', 'buddyx-child'),
+                                '$' . number_format((float) ($gift_summary['min_withdraw_usd'] ?? 100), 0)
+                            ));
+                            ?>
+                        </span>
+                    <?php endif; ?>
+                <?php endif; ?>
             </div>
         </div>
 
@@ -121,6 +171,46 @@ defined('ABSPATH') || exit;
             </div>
         </div>
     </div>
+
+    <?php if (!empty($is_owner) && !empty($gift_summary['can_withdraw'])) :
+        $min_pts = (int) ($gift_summary['min_withdraw_points'] ?? 100);
+        $max_pts = max($min_pts, (int) ($gift_summary['earnings_points'] ?? 0));
+    ?>
+        <!-- Withdraw Form (Visible when earnings >= $100) -->
+        <div id="pt-bal-withdraw-box" class="mb-6 p-4 sm:p-5 rounded-2xl bg-rose-50/60 border border-rose-200/90" hidden>
+            <div class="flex items-center justify-between mb-3">
+                <h4 class="text-sm font-bold text-slate-900 m-0 flex items-center gap-2">
+                    <i class="fa-solid fa-money-bill-transfer text-rose-600"></i>
+                    <span><?php esc_html_e('Yêu cầu rút tiền quà Livestream (Tối thiểu $100)', 'buddyx-child'); ?></span>
+                </h4>
+                <button type="button" onclick="document.getElementById('pt-bal-withdraw-box').hidden=true;" class="text-slate-400 hover:text-slate-700 bg-transparent border-0 text-lg cursor-pointer">&times;</button>
+            </div>
+            <form method="post" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+                <?php wp_nonce_field('pt_stream_payout_action', 'pt_stream_payout_nonce'); ?>
+                <div>
+                    <label for="pt-bal-payout-amount" class="block text-xs font-semibold text-slate-600 mb-1">Số điểm rút (💎)</label>
+                    <input type="number" id="pt-bal-payout-amount" name="payout_amount" min="<?php echo esc_attr((string) $min_pts); ?>" max="<?php echo esc_attr((string) $max_pts); ?>" value="<?php echo esc_attr((string) $max_pts); ?>" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white" />
+                </div>
+                <div>
+                    <label for="pt-bal-payout-method" class="block text-xs font-semibold text-slate-600 mb-1">Phương thức nhận</label>
+                    <select id="pt-bal-payout-method" name="payout_method" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white">
+                        <option value="bank_transfer">Chuyển khoản Ngân hàng</option>
+                        <option value="paypal">PayPal</option>
+                        <option value="momo">Ví MoMo</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="pt-bal-payout-account" class="block text-xs font-semibold text-slate-600 mb-1">Thông tin tài khoản</label>
+                    <input type="text" id="pt-bal-payout-account" name="payout_account" required placeholder="STK - Ngân hàng - Tên chủ TK" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white" />
+                </div>
+                <div>
+                    <button type="submit" name="pt_stream_payout_submit" value="1" class="w-full px-4 py-2 rounded-lg text-sm font-bold text-white bg-gradient-to-r from-rose-600 to-pink-600 hover:brightness-110 border-0 cursor-pointer">
+                        Gửi yêu cầu rút
+                    </button>
+                </div>
+            </form>
+        </div>
+    <?php endif; ?>
 
     <!-- Payment History -->
     <div>

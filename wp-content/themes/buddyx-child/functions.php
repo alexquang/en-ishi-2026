@@ -834,6 +834,111 @@ PROMPT;
 // }
 
 
+/**
+ * Tự động chuyển Membership Level từ "Month" về "Free" nếu đã quá 30 ngày kể từ lần nâng cấp/thanh toán gần nhất.
+ */
+function pt_maybe_downgrade_expired_month_membership($user_id = 0)
+{
+    global $wpdb;
+    static $checked = [];
+
+    $user_id = (int) $user_id;
+    if ($user_id <= 0 || isset($checked[$user_id])) {
+        return;
+    }
+    $checked[$user_id] = true;
+
+    $mu_table     = $wpdb->prefix . 'pmpro_memberships_users';
+    $levels_table = $wpdb->prefix . 'pmpro_membership_levels';
+    $orders_table = !empty($wpdb->pmpro_membership_orders)
+        ? $wpdb->pmpro_membership_orders
+        : ($wpdb->prefix . 'pmpro_membership_orders');
+
+    $active = $wpdb->get_row(
+        $wpdb->prepare(
+            "SELECT mu.membership_id, mu.startdate, l.name AS level_name
+             FROM {$mu_table} mu
+             INNER JOIN {$levels_table} l ON mu.membership_id = l.id
+             WHERE mu.user_id = %d
+               AND mu.status = 'active'
+             ORDER BY mu.id DESC
+             LIMIT 1",
+            $user_id
+        ),
+        ARRAY_A
+    );
+
+    if (!is_array($active) || empty($active['level_name'])) {
+        return;
+    }
+
+    // Chỉ áp dụng cho gói Month / Monthly
+    if (stripos((string) $active['level_name'], 'month') === false) {
+        return;
+    }
+
+    $month_level_id = (int) $active['membership_id'];
+    $upgraded_at    = '';
+
+    $orders_exists = ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $orders_table)) === $orders_table);
+    if ($orders_exists) {
+        $upgraded_at = (string) $wpdb->get_var(
+            $wpdb->prepare(
+                "SELECT timestamp
+                 FROM {$orders_table}
+                 WHERE user_id = %d
+                   AND membership_id = %d
+                   AND status NOT IN ('refunded', 'review', 'token', 'error', 'pending', 'cancelled')
+                 ORDER BY id DESC
+                 LIMIT 1",
+                $user_id,
+                $month_level_id
+            )
+        );
+    }
+
+    if ($upgraded_at === '' && !empty($active['startdate'])) {
+        $upgraded_at = (string) $active['startdate'];
+    }
+
+    if ($upgraded_at === '') {
+        return;
+    }
+
+    $upgraded_ts = strtotime($upgraded_at);
+    if (!$upgraded_ts || (time() - $upgraded_ts) <= (30 * DAY_IN_SECONDS)) {
+        return;
+    }
+
+    // Đã quá 30 ngày -> hạ về gói Free
+    $free_level_id = (int) $wpdb->get_var(
+        "SELECT id
+         FROM {$levels_table}
+         WHERE LOWER(name) = 'free' OR initial_payment = 0
+         ORDER BY (LOWER(name) = 'free') DESC, id ASC
+         LIMIT 1"
+    );
+
+    if ($free_level_id > 0 && $free_level_id !== $month_level_id && function_exists('pmpro_changeMembershipLevel')) {
+        pmpro_changeMembershipLevel($free_level_id, $user_id, 'expired');
+    } elseif (function_exists('pmpro_cancelMembershipLevel')) {
+        pmpro_cancelMembershipLevel($month_level_id, $user_id, 'expired');
+    }
+}
+
+add_action('init', function () {
+    if (!is_user_logged_in() || wp_doing_ajax() || wp_doing_cron()) {
+        return;
+    }
+    $uid = get_current_user_id();
+    $key = 'pt_month_exp_chk_' . $uid;
+    if (get_transient($key)) {
+        return;
+    }
+    set_transient($key, 1, 5 * MINUTE_IN_SECONDS);
+    pt_maybe_downgrade_expired_month_membership($uid);
+}, 20);
+
 function pt_get_member_level_name($user_id = 0)
 {
 
@@ -847,6 +952,8 @@ function pt_get_member_level_name($user_id = 0)
     if (! $user_id) {
         return false;
     }
+
+    pt_maybe_downgrade_expired_month_membership((int) $user_id);
 
     $level_name = $wpdb->get_var(
         $wpdb->prepare(
@@ -3018,6 +3125,10 @@ function pt_get_user_pmpro_deposit_summary($user_id = 0)
             : get_current_user_id();
     }
 
+    if ($user_id > 0 && function_exists('pt_maybe_downgrade_expired_month_membership')) {
+        pt_maybe_downgrade_expired_month_membership((int) $user_id);
+    }
+
     $level_name = 'Free';
     if ($user_id > 0) {
         if (function_exists('pmpro_getMembershipLevelsForUser')) {
@@ -3341,9 +3452,29 @@ function pt_buddynext_render_balance_panel($args)
         );
     }
 
-    $panel_id    = function_exists('buddynext_nav_panel_id') ? buddynext_nav_panel_id('balance') : 'bn-panel-balance';
-    $levels_url  = function_exists('pmpro_url') ? pmpro_url('levels') : home_url('/membership-levels/');
-    $account_url = function_exists('pmpro_url') ? pmpro_url('account') : home_url('/membership-account/');
+    $panel_id     = function_exists('buddynext_nav_panel_id') ? buddynext_nav_panel_id('balance') : 'bn-panel-balance';
+    $levels_url   = function_exists('pmpro_url') ? pmpro_url('levels') : home_url('/membership-levels/');
+    $account_url  = function_exists('pmpro_url') ? pmpro_url('account') : home_url('/membership-account/');
+    $is_owner     = ($profile_user_id > 0 && $profile_user_id === $viewer_id);
+    $gift_summary = function_exists('pt_get_user_balance_gift_summary')
+        ? pt_get_user_balance_gift_summary($profile_user_id)
+        : [
+            'earnings_points'    => 0,
+            'earnings_usd'       => 0.0,
+            'earnings_formatted' => '$0.00',
+            'sent_points'        => 0,
+            'sent_usd'           => 0.0,
+            'sent_formatted'     => '$0.00',
+            'min_withdraw_usd'   => 100.0,
+            'min_withdraw_points'=> 100,
+            'can_withdraw'       => false,
+            'payouts'            => [],
+        ];
+
+    $payout_notice = get_transient('pt_payout_notice_' . $profile_user_id);
+    if ($payout_notice) {
+        delete_transient('pt_payout_notice_' . $profile_user_id);
+    }
 
     $template_path = get_stylesheet_directory() . '/templates/profile-balance-tab.php';
     if (file_exists($template_path)) {
