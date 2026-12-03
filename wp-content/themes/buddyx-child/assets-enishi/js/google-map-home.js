@@ -6,7 +6,48 @@ let map;
 let marker;
 let userLocationMarker = null;
 let userLocationCircle = null;
-let userCoords = null;
+const PT_USER_COORDS_STORAGE_KEY = "pt_maps_user_coords";
+
+function loadUserCoordsFromStorage() {
+  try {
+    const raw = localStorage.getItem(PT_USER_COORDS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (
+      parsed &&
+      typeof parsed.lat === "number" &&
+      typeof parsed.lng === "number" &&
+      Number.isFinite(parsed.lat) &&
+      Number.isFinite(parsed.lng)
+    ) {
+      return { lat: parsed.lat, lng: parsed.lng };
+    }
+  } catch (e) {}
+  return null;
+}
+
+function saveUserCoordsToStorage(coords) {
+  try {
+    if (
+      coords &&
+      typeof coords.lat === "number" &&
+      typeof coords.lng === "number" &&
+      Number.isFinite(coords.lat) &&
+      Number.isFinite(coords.lng)
+    ) {
+      localStorage.setItem(
+        PT_USER_COORDS_STORAGE_KEY,
+        JSON.stringify({
+          lat: coords.lat,
+          lng: coords.lng,
+          updatedAt: Date.now(),
+        })
+      );
+    }
+  } catch (e) {}
+}
+
+let userCoords = loadUserCoordsFromStorage();
 let autocomplete;
 let originAutocomplete;
 let destAutocomplete;
@@ -2674,20 +2715,30 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 
-  // 2. Lấy GPS ban đầu của người dùng
+  // 2. Lấy GPS ban đầu của người dùng và lưu vào localStorage
   if (navigator.geolocation) {
     navigator.geolocation.getCurrentPosition(
       function (pos) {
+        const hadCachedCoords = !!userCoords;
+        const prevCoords = userCoords;
         userCoords = {
           lat: pos.coords.latitude,
           lng: pos.coords.longitude,
         };
-        if (map && !mapRestoredFromState) {
+        saveUserCoordsToStorage(userCoords);
+        const movedSignificantly =
+          !prevCoords ||
+          Math.abs(prevCoords.lat - userCoords.lat) > 0.0005 ||
+          Math.abs(prevCoords.lng - userCoords.lng) > 0.0005;
+
+        if (map && !mapRestoredFromState && (!hadCachedCoords || movedSignificantly)) {
           map.setCenter(userCoords);
           map.setZoom(15);
           renderUserLocationDot(userCoords);
           loadNearbyPlaces(userCoords.lat, userCoords.lng);
         } else if (map) {
+          renderUserLocationDot(userCoords);
+        }
           renderUserLocationDot(userCoords);
         }
       },
@@ -2881,6 +2932,7 @@ document.addEventListener("DOMContentLoaded", function () {
             lat: pos.coords.latitude,
             lng: pos.coords.longitude,
           };
+          saveUserCoordsToStorage(userCoords);
           if (map) {
             map.panTo(userCoords);
             map.setZoom(16);
