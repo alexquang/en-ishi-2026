@@ -5768,6 +5768,52 @@ function pt_normalize_menu_path($path)
 }
 
 /**
+ * Add matching SVG icons to Top Header Menu (#primary-menu) top-level items.
+ */
+add_filter('nav_menu_item_title', function ($title, $item, $args, $depth) {
+    if ((int) $depth !== 0) {
+        return $title;
+    }
+
+    $menu_id  = isset($args->menu_id) ? (string) $args->menu_id : '';
+    $location = isset($args->theme_location) ? (string) $args->theme_location : '';
+    if ($menu_id !== 'primary-menu' && $location !== 'primary') {
+        return $title;
+    }
+
+    // Avoid double-injecting if already present
+    if (strpos((string) $title, 'pt-nav-icon') !== false) {
+        return $title;
+    }
+
+    $plain = strtolower(trim(wp_strip_all_tags((string) $title)));
+    $svg   = '';
+
+    if (strpos($plain, 'metaverse') !== false) {
+        // 3D Cube / Metaverse icon
+        $svg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>';
+    } elseif (strpos($plain, 'category') !== false) {
+        // Category Grid icon
+        $svg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>';
+    } elseif (strpos($plain, 'channel') !== false) {
+        // Live Video / Channel TV icon
+        $svg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="15" rx="2" ry="2"/><polyline points="17 2 12 7 7 2"/><polygon points="10 11 16 14.5 10 18 10 11"/></svg>';
+    } elseif (strpos($plain, 'business') !== false || strpos($plain, 'matching') !== false) {
+        // Business Matching / Briefcase icon
+        $svg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>';
+    } elseif (strpos($plain, 'community') !== false) {
+        // Community / Users Group icon
+        $svg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>';
+    }
+
+    if ($svg === '') {
+        return $title;
+    }
+
+    return '<span class="pt-nav-icon" aria-hidden="true">' . $svg . '</span>' . $title;
+}, 10, 4);
+
+/**
  * Server-side active underline detection for Top Header Menu (#primary-menu).
  * Matches exact URLs, query-filtered custom links, sub-routes (/activity/explore/, /groups/*),
  * and Community hub routes (/spaces/, /members/, /messages/, /notifications/) without false duplicates.

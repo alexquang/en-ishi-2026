@@ -975,6 +975,29 @@ body.admin-bar.sticky-header .site-header-wrapper.has-sticky-header {
   }
 }
 
+/* Top Header Menu Icons (#primary-menu) */
+.main-navigation ul#primary-menu > li > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pt-nav-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+
+.pt-nav-icon svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+}
+
 
 
 
