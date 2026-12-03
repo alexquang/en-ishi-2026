@@ -2914,7 +2914,40 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 
-  // 6. Các nút điều khiển bản đồ góc phải dưới (.gm-map-controls)
+  // 6. Các nút điều khiển bản đồ góc phải dưới (.gm-map-controls) & nút Layers (.map-layers-control)
+  const controlsToggleBtn = document.getElementById("gm-controls-toggle-btn");
+  const mapControlsWrap = document.querySelector(".gm-map-controls");
+  const layersControlWrap = document.querySelector(".map-layers-control");
+  const layersMenuEl = document.getElementById("layers-menu");
+
+  if (controlsToggleBtn) {
+    controlsToggleBtn.addEventListener("click", function () {
+      const nextVisible = !(
+        (mapControlsWrap && mapControlsWrap.classList.contains("is-visible")) ||
+        (layersControlWrap && layersControlWrap.classList.contains("is-visible"))
+      );
+
+      if (mapControlsWrap) {
+        mapControlsWrap.classList.toggle("is-visible", nextVisible);
+      }
+      if (layersControlWrap) {
+        layersControlWrap.classList.toggle("is-visible", nextVisible);
+      }
+      if (!nextVisible && layersMenuEl) {
+        layersMenuEl.classList.remove("show");
+      }
+
+      this.classList.toggle("active", nextVisible);
+      this.setAttribute("aria-expanded", nextVisible ? "true" : "false");
+      const iconEl = this.querySelector("i");
+      if (iconEl) {
+        iconEl.className = nextVisible
+          ? "fa-solid fa-xmark"
+          : "fa-solid fa-sliders";
+      }
+    });
+  }
+
   const myLocBtn = document.getElementById("gm-my-location-btn");
   if (myLocBtn) {
     myLocBtn.addEventListener("click", function () {

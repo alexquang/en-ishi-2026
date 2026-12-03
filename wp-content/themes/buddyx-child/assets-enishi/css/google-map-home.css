@@ -351,10 +351,15 @@
 }
 
 .map-layers-control {
+  display: none;
   position: absolute;
   left: 15px;
   bottom: 30px;
   z-index: 9999;
+}
+
+.map-layers-control.is-visible {
+  display: block;
 }
 
 #layers-toggle {
@@ -2826,14 +2831,30 @@ body #buddypress.buddypress-wrap form#whats-new-form #whats-new-options select,
 /* =========================================================
    FLOATING MAP CONTROLS (BOTTOM RIGHT)
 ========================================================= */
-.gm-map-controls {
+.gm-controls-toggle-btn {
   position: absolute;
   right: 16px;
   bottom: 30px;
+  z-index: 1000;
+}
+
+.gm-controls-toggle-btn.active {
+  background: #1a73e8;
+  color: #ffffff;
+}
+
+.gm-map-controls {
+  position: absolute;
+  right: 16px;
+  bottom: 78px;
   z-index: 999;
-  display: flex;
+  display: none;
   flex-direction: column;
   gap: 8px;
+}
+
+.gm-map-controls.is-visible {
+  display: flex;
 }
 
 .gm-control-btn {

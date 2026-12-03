@@ -193,6 +193,11 @@ window.gmLivePageUrl = <?php echo wp_json_encode(home_url('/video/')); ?>;
             <i class="fa-solid fa-magnifying-glass"></i> Search this area
         </button>
 
+        <!-- Nút bật/tắt các công cụ bản đồ góc phải dưới -->
+        <button type="button" id="gm-controls-toggle-btn" class="gm-control-btn gm-controls-toggle-btn" title="Map Controls" aria-label="Map Controls" aria-expanded="false">
+            <i class="fa-solid fa-sliders"></i>
+        </button>
+
         <!-- Cụm nút điều khiển kiểu Google Maps góc phải dưới -->
         <div class="gm-map-controls">
             <button type="button" id="gm-my-location-btn" class="gm-control-btn" title="Your Location" aria-label="Your Location">
