@@ -650,9 +650,18 @@ body.membership-account-page .site-sub-header {
 /* =====================================================
    CUSTOM MEMBERSHIP ACCOUNT PAGE LAYOUT (/membership-account/)
    ===================================================== */
+body.pmpro-page,
+body.pmpro-page .site,
+body.pmpro-page .site-content,
 body.pmpro-page .site-main,
+body.pmpro-page #primary,
+body.pmpro-page .entry-content,
+body.pmpro-page article.page,
+body.membership-account-page,
+body.membership-account-page .site,
+body.membership-account-page .site-content,
 body.membership-account-page .site-main {
-  background: #f4f7fb;
+  background: #f4f7fb !important;
 }
 
 .pt-pmpro-acc-page {
