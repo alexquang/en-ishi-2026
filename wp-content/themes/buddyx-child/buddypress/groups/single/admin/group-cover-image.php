@@ -136,13 +136,13 @@ if (!bp_is_group_create() && function_exists('bp_get_current_group_id') && funct
 
 	<div class="pt-gch-wrap" id="pt-group-cover-history" data-group-id="<?php echo esc_attr((string) $group_id); ?>">
 		<div class="pt-gch-head">
-			<h3><?php esc_html_e('Danh sách Cover Image đã upload', 'buddyx-child'); ?></h3>
-			<span class="pt-gch-count" id="pt-gch-count"><?php echo esc_html((string) count($history)); ?> ảnh</span>
+			<h3><?php esc_html_e('Uploaded Cover Images', 'buddyx-child'); ?></h3>
+			<span class="pt-gch-count" id="pt-gch-count"><?php echo esc_html(sprintf(_n('%d image', '%d images', count($history), 'buddyx-child'), count($history))); ?></span>
 		</div>
 
 		<div class="pt-gch-grid" id="pt-gch-grid">
 			<?php if (empty($history)) : ?>
-				<p class="pt-gch-empty" id="pt-gch-empty"><?php esc_html_e('Chưa có ảnh cover nào được lưu. Ảnh mới upload sẽ hiển thị tại đây.', 'buddyx-child'); ?></p>
+				<p class="pt-gch-empty" id="pt-gch-empty"><?php esc_html_e('No cover images saved yet. Newly uploaded images will appear here.', 'buddyx-child'); ?></p>
 			<?php else : ?>
 				<?php foreach ($history as $item) :
 					$hid   = (string) ($item['id'] ?? '');
@@ -157,10 +157,10 @@ if (!bp_is_group_create() && function_exists('bp_get_current_group_id') && funct
 							<span class="pt-gch-date"><?php echo esc_html($hdate); ?></span>
 							<div class="pt-gch-actions">
 								<button type="button" class="pt-gch-btn pt-gch-btn--use" data-gch-use="<?php echo esc_attr($hid); ?>">
-									<?php esc_html_e('Dùng làm Cover', 'buddyx-child'); ?>
+									<?php esc_html_e('Set as Cover', 'buddyx-child'); ?>
 								</button>
-								<button type="button" class="pt-gch-btn pt-gch-btn--del" data-gch-del="<?php echo esc_attr($hid); ?>" title="<?php esc_attr_e('Xóa khỏi danh sách', 'buddyx-child'); ?>">
-									<?php esc_html_e('Xóa', 'buddyx-child'); ?>
+								<button type="button" class="pt-gch-btn pt-gch-btn--del" data-gch-del="<?php echo esc_attr($hid); ?>" title="<?php esc_attr_e('Remove from list', 'buddyx-child'); ?>">
+									<?php esc_html_e('Delete', 'buddyx-child'); ?>
 								</button>
 							</div>
 						</div>
@@ -183,10 +183,10 @@ if (!bp_is_group_create() && function_exists('bp_get_current_group_id') && funct
 		function updateCount() {
 			if (!grid || !countEl) return;
 			var n = grid.querySelectorAll('.pt-gch-card').length;
-			countEl.textContent = n + ' ảnh';
+			countEl.textContent = n === 1 ? '1 image' : (n + ' images');
 			var empty = document.getElementById('pt-gch-empty');
 			if (n === 0 && !empty) {
-				grid.innerHTML = '<p class="pt-gch-empty" id="pt-gch-empty">Chưa có ảnh cover nào được lưu. Ảnh mới upload sẽ hiển thị tại đây.</p>';
+				grid.innerHTML = '<p class="pt-gch-empty" id="pt-gch-empty">No cover images saved yet. Newly uploaded images will appear here.</p>';
 			}
 		}
 
@@ -208,10 +208,10 @@ if (!bp_is_group_create() && function_exists('bp_get_current_group_id') && funct
 			card.innerHTML =
 				'<div class="pt-gch-thumb"><img src="' + esc(item.url) + '" alt="' + esc(item.name || 'Cover Image') + '" /></div>' +
 				'<div class="pt-gch-meta">' +
-					'<span class="pt-gch-date">Vừa upload</span>' +
+					'<span class="pt-gch-date">Just uploaded</span>' +
 					'<div class="pt-gch-actions">' +
-						'<button type="button" class="pt-gch-btn pt-gch-btn--use" data-gch-use="' + esc(item.id) + '">Dùng làm Cover</button>' +
-						'<button type="button" class="pt-gch-btn pt-gch-btn--del" data-gch-del="' + esc(item.id) + '">Xóa</button>' +
+						'<button type="button" class="pt-gch-btn pt-gch-btn--use" data-gch-use="' + esc(item.id) + '">Set as Cover</button>' +
+						'<button type="button" class="pt-gch-btn pt-gch-btn--del" data-gch-del="' + esc(item.id) + '">Delete</button>' +
 					'</div>' +
 				'</div>';
 			grid.insertBefore(card, grid.firstChild);
@@ -223,7 +223,7 @@ if (!bp_is_group_create() && function_exists('bp_get_current_group_id') && funct
 			if (useBtn) {
 				var hid = useBtn.getAttribute('data-gch-use');
 				useBtn.disabled = true;
-				useBtn.textContent = 'Đang áp dụng...';
+				useBtn.textContent = 'Applying...';
 				$.post(ajaxUrl, {
 					action: 'pt_set_group_cover_from_history',
 					nonce: nonce,
@@ -238,7 +238,7 @@ if (!bp_is_group_create() && function_exists('bp_get_current_group_id') && funct
 					}
 				}).always(function () {
 					useBtn.disabled = false;
-					useBtn.textContent = 'Dùng làm Cover';
+					useBtn.textContent = 'Set as Cover';
 				});
 				return;
 			}
