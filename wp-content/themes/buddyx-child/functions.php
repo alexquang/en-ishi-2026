@@ -1151,6 +1151,47 @@ add_filter('nsl_login_redirect', function ($url, $provider) {
 }, 10, 2);
 
 /**
+ * Trang đăng nhập Admin WordPress (/wp-login.php):
+ * 1. Ẩn các nút đăng nhập Google (Nextend Social Login) trên wp-login.php.
+ * 2. Sau khi đăng nhập thành công qua wp-login.php -> chuyển thẳng về Dashboard (/wp-admin/).
+ */
+add_action('login_init', static function () {
+    if (class_exists('NextendSocialLogin')) {
+        remove_action('login_form', ['NextendSocialLogin', 'addLoginFormButtons']);
+        remove_action('register_form', ['NextendSocialLogin', 'addRegisterFormButtons']);
+        remove_filter('login_form_bottom', ['NextendSocialLogin', 'filterAddEmbeddedLoginFormButtons']);
+    }
+}, 99);
+
+add_action('login_head', static function () {
+    ?>
+    <style>
+        .nsl-container,
+        #nsl-custom-login-form-main,
+        .nsl-container-login-layout-below,
+        .nsl-container-login-layout-above,
+        .nsl-separator {
+            display: none !important;
+        }
+    </style>
+    <?php
+});
+
+add_filter('login_redirect', static function ($redirect_to, $requested_redirect_to, $user) {
+    $is_wp_login = (($GLOBALS['pagenow'] ?? '') === 'wp-login.php')
+        || (strpos((string) ($_SERVER['REQUEST_URI'] ?? ''), 'wp-login.php') !== false);
+
+    if ($is_wp_login && empty($_REQUEST['loginSocial']) && ($user instanceof WP_User)) {
+        if (!empty($requested_redirect_to) && strpos((string) $requested_redirect_to, 'wp-admin') !== false) {
+            return $requested_redirect_to;
+        }
+        return admin_url();
+    }
+
+    return $redirect_to;
+}, 999, 3);
+
+/**
  * =========================================================
  * DETECT COUNTRY FROM IP
  * =========================================================
