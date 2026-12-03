@@ -2728,8 +2728,8 @@ document.addEventListener("DOMContentLoaded", function () {
         saveUserCoordsToStorage(userCoords);
         const movedSignificantly =
           !prevCoords ||
-          Math.abs(prevCoords.lat - userCoords.lat) > 0.0005 ||
-          Math.abs(prevCoords.lng - userCoords.lng) > 0.0005;
+          Math.abs(prevCoords.lat - userCoords.lat) > 0.0001 ||
+          Math.abs(prevCoords.lng - userCoords.lng) > 0.0001;
 
         if (map && !mapRestoredFromState && (!hadCachedCoords || movedSignificantly)) {
           map.setCenter(userCoords);
