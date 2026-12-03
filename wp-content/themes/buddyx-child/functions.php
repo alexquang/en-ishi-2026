@@ -231,6 +231,15 @@ add_filter('buddynext_rail_items', static function ($items) {
     return $items;
 }, 999);
 
+// Ẩn trang /settings/appearance/ -> chuyển hướng về /settings/account/
+add_action('template_redirect', static function () {
+    $req_path = trim((string) wp_parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH), '/');
+    if ($req_path === 'settings/appearance') {
+        wp_safe_redirect(home_url('/settings/account/'), 302);
+        exit;
+    }
+}, 1);
+
 add_action('rest_api_init', function () {
 
     register_rest_route('enishi/v1', '/livekit-token', [

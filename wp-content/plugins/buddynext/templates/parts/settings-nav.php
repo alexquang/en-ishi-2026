@@ -21,12 +21,11 @@ $bn_settings_tabs = array(
 	'account'       => __( 'Account', 'buddynext' ),
 	'notifications' => __( 'Notifications', 'buddynext' ),
 	'privacy'       => __( 'Privacy', 'buddynext' ),
-	'appearance'    => __( 'Appearance', 'buddynext' ),
 );
 ?>
 <header class="bn-settings__head">
 	<h1 class="bn-settings__title"><?php esc_html_e( 'Settings', 'buddynext' ); ?></h1>
-	<p class="bn-settings__sub"><?php esc_html_e( 'Manage your account, notifications, privacy, and appearance.', 'buddynext' ); ?></p>
+	<p class="bn-settings__sub"><?php esc_html_e( 'Manage your account, notifications, and privacy.', 'buddynext' ); ?></p>
 </header>
 <nav class="bn-tabs bn-settings-tabs" role="tablist" aria-label="<?php esc_attr_e( 'Settings sections', 'buddynext' ); ?>">
 	<?php
