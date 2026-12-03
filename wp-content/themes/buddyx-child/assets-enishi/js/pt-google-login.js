@@ -284,11 +284,159 @@
     }
   } catch (e) {}
 
+  var lastNslPopup = null;
+
+  function openNslPopupFallback(url, title, w, h) {
+    window._nslHasOpenedPopup = true;
+
+    if (typeof BroadcastChannel === "function") {
+      try {
+        var bc = new BroadcastChannel("nsl_login_broadcast_channel");
+        bc.onmessage = function (event) {
+          if (
+            window._nslHasOpenedPopup &&
+            event.data &&
+            event.data.action === "redirect"
+          ) {
+            window._nslHasOpenedPopup = false;
+            var targetUrl = event.data.href;
+            bc.close();
+            if (typeof window.nslRedirect === "function") {
+              window.nslRedirect(targetUrl);
+            } else {
+              window.location.assign(targetUrl);
+            }
+          }
+        };
+      } catch (err) {}
+    }
+
+    var width = parseInt(w, 10) || 600;
+    var height = parseInt(h, 10) || 600;
+    var screenX =
+      window.screenX !== undefined ? window.screenX : window.screenLeft;
+    var screenY =
+      window.screenY !== undefined ? window.screenY : window.screenTop;
+    var outerWidth =
+      window.outerWidth !== undefined
+        ? window.outerWidth
+        : document.documentElement.clientWidth;
+    var outerHeight =
+      window.outerHeight !== undefined
+        ? window.outerHeight
+        : document.documentElement.clientHeight - 22;
+    var left = parseInt(screenX + (outerWidth - width) / 2, 10);
+    var top = parseInt(screenY + (outerHeight - height) / 2.5, 10);
+    var features =
+      "width=" +
+      width +
+      ",height=" +
+      height +
+      ",left=" +
+      left +
+      ",top=" +
+      top +
+      ",scrollbars=1,resizable=1";
+
+    var popup = window.open(url, title || "nsl-social-connect", features);
+    if (popup && popup.focus) {
+      popup.focus();
+    }
+    return popup;
+  }
+
+  function buildNslPopupUrl(linkEl) {
+    var href = linkEl.href;
+    if (!href) return "";
+
+    try {
+      var parsed = new URL(href, window.location.origin);
+      var redirectTo = linkEl.getAttribute("data-redirect");
+      if (!parsed.searchParams.has("redirect")) {
+        if (redirectTo === "current") {
+          parsed.searchParams.set("redirect", window.location.href);
+        } else if (redirectTo) {
+          parsed.searchParams.set("redirect", redirectTo);
+        }
+      }
+      if (!parsed.searchParams.has("display")) {
+        parsed.searchParams.set("display", "popup");
+      }
+      return parsed.toString();
+    } catch (err) {
+      var sep = href.indexOf("?") !== -1 ? "&" : "?";
+      var next = href;
+      if (href.indexOf("redirect=") === -1) {
+        var dataRedirect = linkEl.getAttribute("data-redirect");
+        if (dataRedirect === "current") {
+          next += sep + "redirect=" + encodeURIComponent(window.location.href);
+          sep = "&";
+        } else if (dataRedirect) {
+          next += sep + "redirect=" + encodeURIComponent(dataRedirect);
+          sep = "&";
+        }
+      }
+      if (next.indexOf("display=") === -1) {
+        next += sep + "display=popup";
+      }
+      return next;
+    }
+  }
+
   document.addEventListener(
     "click",
     function (e) {
+      var nslLink = e.target
+        ? e.target.closest(
+            'a[data-plugin="nsl"][data-action="connect"], a[data-plugin="nsl"][data-action="link"]'
+          )
+        : null;
+
+      if (nslLink) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof e.stopImmediatePropagation === "function") {
+          e.stopImmediatePropagation();
+        }
+
+        installSeamlessGoogleLoginHook();
+
+        if (lastNslPopup && !lastNslPopup.closed) {
+          try {
+            lastNslPopup.focus();
+            return;
+          } catch (err) {}
+        }
+
+        var popupUrl = buildNslPopupUrl(nslLink);
+        if (!popupUrl) return;
+
+        var width = nslLink.getAttribute("data-popupwidth") || 600;
+        var height = nslLink.getAttribute("data-popupheight") || 600;
+
+        if (typeof window.NSLPopup === "function") {
+          lastNslPopup = window.NSLPopup(
+            popupUrl,
+            "nsl-social-connect",
+            width,
+            height
+          );
+        } else {
+          lastNslPopup = openNslPopupFallback(
+            popupUrl,
+            "nsl-social-connect",
+            width,
+            height
+          );
+        }
+
+        if (!lastNslPopup) {
+          window.location.assign(nslLink.href);
+        }
+        return;
+      }
+
       if (
-        e.target.closest('a[data-plugin="nsl"]') ||
         e.target.closest("#gmNextendGoogleLogin a") ||
         e.target.closest(".gm-login-btn")
       ) {
