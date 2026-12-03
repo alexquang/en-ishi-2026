@@ -330,12 +330,15 @@ class AuthController {
 
 		wp_set_password( $candidate, $user_id );
 
-		// wp_set_password() destroys all session tokens — re-authenticate so the
-		// current request's cookie stays valid for the response/redirect chain.
-		wp_set_auth_cookie( $user_id, false, is_ssl() );
+		// Log the user out after password change and redirect to /maps.
+		wp_logout();
 
 		return new WP_REST_Response(
-			array( 'saved' => true ),
+			array(
+				'saved'        => true,
+				'logged_out'   => true,
+				'redirect_url' => home_url( '/maps' ),
+			),
 			200
 		);
 	}

@@ -2036,7 +2036,10 @@ const profileStore = store( 'buddynext/profile', {
 					if ( conInput ) { conInput.value = ''; }
 					ctx.passwordStrength = 0;
 					ctx.passwordStrengthLabel = '';
-					bnToast( t( 'passwordUpdated', 'Password updated.' ), { tone: 'success' } );
+					bnToast( t( 'passwordUpdated', 'Password updated. Logging out...' ), { tone: 'success' } );
+					setTimeout( function () {
+						window.location.href = ( json && json.redirect_url ) ? json.redirect_url : '/maps';
+					}, 600 );
 				} else if ( res.status === 422 && json && json.errors ) {
 					ctx.errors = Object.assign( {}, ctx.errors || {}, json.errors );
 				} else {

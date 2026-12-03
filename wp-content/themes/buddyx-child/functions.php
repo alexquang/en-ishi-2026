@@ -231,6 +231,37 @@ add_filter('buddynext_rail_items', static function ($items) {
     return $items;
 }, 999);
 
+// Thêm mục Change Password vào Header User Menu (trước Log Out)
+add_filter('buddynext_user_links', static function ($items) {
+    if (!is_array($items)) {
+        return $items;
+    }
+
+    $change_pw_item = [
+        'token'      => '#bn-change-password',
+        'label'      => __('Change Password', 'buddyx-child'),
+        'icon'       => 'lock',
+        'visibility' => 'logged_in',
+        'url'        => home_url('/settings/account/?change_password=1'),
+    ];
+
+    $result   = [];
+    $inserted = false;
+    foreach ($items as $item) {
+        if (!$inserted && is_array($item) && ($item['token'] ?? '') === '#bn-logout') {
+            $result[] = $change_pw_item;
+            $inserted = true;
+        }
+        $result[] = $item;
+    }
+
+    if (!$inserted) {
+        $result[] = $change_pw_item;
+    }
+
+    return $result;
+});
+
 // Ẩn trang /settings/appearance/ -> chuyển hướng về /settings/account/
 add_action('template_redirect', static function () {
     $req_path = trim((string) wp_parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH), '/');
