@@ -657,11 +657,16 @@ body.pmpro-page .site-main,
 body.pmpro-page #primary,
 body.pmpro-page .entry-content,
 body.pmpro-page article.page,
+body.pmpro-page .site-footer,
+body.pmpro-page .site-footer-wrapper,
 body.membership-account-page,
 body.membership-account-page .site,
 body.membership-account-page .site-content,
-body.membership-account-page .site-main {
+body.membership-account-page .site-main,
+body.membership-account-page .site-footer,
+body.membership-account-page .site-footer-wrapper {
   background: #f4f7fb !important;
+  border-top: none !important;
 }
 
 .pt-pmpro-acc-page {
