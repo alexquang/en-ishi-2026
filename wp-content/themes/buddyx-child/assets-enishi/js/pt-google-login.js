@@ -293,21 +293,6 @@
         e.target.closest(".gm-login-btn")
       ) {
         installSeamlessGoogleLoginHook();
-
-  try {
-    var curParams = new URLSearchParams(window.location.search || "");
-    if (curParams.get("nsl_admin_blocked") === "1") {
-      showGlobalLoginToast(
-        "Administrator accounts cannot log in with Google. Please use /wp-login.php."
-      );
-      curParams.delete("nsl_admin_blocked");
-      var cleanUrl =
-        window.location.pathname +
-        (curParams.toString() ? "?" + curParams.toString() : "") +
-        window.location.hash;
-      window.history.replaceState({}, "", cleanUrl);
-    }
-  } catch (e) {}
       }
     },
     true
