@@ -945,6 +945,36 @@ body.bn-page.admin-bar.sticky-header.has-sticky-header .bn-app__rail {
   }
 }
 
+/* ==========================================================================
+   Fix BuddyX Sticky Header Scroll Jitter (prevent layout jump at scrollTop >= 1)
+   ========================================================================== */
+body.sticky-header .site {
+  overflow-x: clip;
+  padding-top: 0 !important;
+}
+
+body.sticky-header .site-header-wrapper,
+body.sticky-header .site-header-wrapper.has-sticky-header {
+  position: sticky !important;
+  top: 0;
+  left: 0;
+  right: 0;
+  width: 100%;
+  z-index: 999;
+}
+
+body.admin-bar.sticky-header .site-header-wrapper,
+body.admin-bar.sticky-header .site-header-wrapper.has-sticky-header {
+  top: 32px;
+}
+
+@media screen and (max-width: 782px) {
+  body.admin-bar.sticky-header .site-header-wrapper,
+  body.admin-bar.sticky-header .site-header-wrapper.has-sticky-header {
+    top: 46px;
+  }
+}
+
 
 
 
