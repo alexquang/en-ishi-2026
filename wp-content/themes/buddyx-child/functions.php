@@ -5881,28 +5881,9 @@ add_filter('bp_user_can_create_groups', function ($can_create) {
 }, 999);
 
 add_filter('bp_nouveau_get_groups_directory_nav_items', function ($nav_items) {
-    if (!is_array($nav_items)) {
-        return $nav_items;
-    }
-
-    if (!isset($nav_items['create'])) {
-        $create_url = function_exists('bp_groups_get_create_url')
-            ? bp_groups_get_create_url()
-            : home_url('/groups/create/');
-
-        $nav_items['create'] = [
-            'component' => 'groups',
-            'slug'      => 'create',
-            'li_class'  => ['no-ajax', 'group-create', 'create-button'],
-            'link'      => $create_url,
-            'text'      => __('Create Group', 'buddypress'),
-            'count'     => false,
-            'position'  => 999,
-        ];
-    } else {
+    if (is_array($nav_items) && isset($nav_items['create'])) {
         $nav_items['create']['text'] = __('Create Group', 'buddypress');
     }
-
     return $nav_items;
 }, 999);
 
