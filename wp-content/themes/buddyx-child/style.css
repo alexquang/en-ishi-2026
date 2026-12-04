@@ -331,7 +331,7 @@ textarea,
   border-radius: 20px;
   font-size: 13px;
   font-weight: 600;
-  line-height: 34px;
+  line-height: 1;
   white-space: nowrap;
 
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
@@ -345,21 +345,34 @@ textarea,
   box-shadow: 0 4px 12px rgba(15, 23, 42, 0.22);
 }
 .pt-member-level a {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  height: 100% !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  line-height: 1 !important;
+  color: #fff !important;
+  text-decoration: none !important;
+}
+.pt-member-level a > span:not(.pt-member-level-ico) {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  color: #fff !important;
-  text-decoration: none;
+  line-height: 1;
 }
 .pt-member-level-ico {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  line-height: 0;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-shrink: 0 !important;
+  width: 16px;
+  height: 16px;
+  line-height: 0 !important;
 }
 .pt-member-level-ico svg {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
   display: block;
 }
 /* ===== Layout ===== */
