@@ -6,7 +6,7 @@
     <?php
     $playcanvas_ver = defined( 'PLUGIN_VERSION' ) ? PLUGIN_VERSION : '2.1.2';
     $site_name      = get_bloginfo( 'name' ) ?: 'Metaverse';
-    $back_url       = home_url( '/maps/' );
+    $back_url       = home_url( '/metaverse/' );
     $plugin_assets  = plugin_dir_url( __DIR__ ) . 'assets/images/';
     echo '<link rel="stylesheet" href="' . esc_url( plugins_url( '/styles.css', __FILE__ ) . '?ver=' . rawurlencode( $playcanvas_ver ) ) . '" type="text/css" media="screen" />' . "\n";
     echo '<link rel="manifest" href="' . esc_url( plugins_url( '/manifest.json', __FILE__ ) ) . '" />' . "\n";
@@ -50,11 +50,30 @@ if ( ! function_exists( 'vmaplus_option_is_iterable' ) ) {
     }
 }
 
-// Load per-user Metaverse Config (?mv_user=ID or current logged-in user)
-$mv_owner_id      = isset( $_GET['mv_user'] ) ? absint( $_GET['mv_user'] ) : get_current_user_id();
+// Load room info if ?room_id= is provided, and per-user Metaverse Config
+$oc_room_id     = isset( $_GET['room_id'] ) ? preg_replace( '/[^a-zA-Z0-9_-]/', '', wp_unslash( $_GET['room_id'] ) ) : '';
+$oc_room_info   = null;
+if ( $oc_room_id !== '' && function_exists( 'pt_mv_get_rooms_raw' ) ) {
+    $all_rooms = pt_mv_get_rooms_raw();
+    if ( isset( $all_rooms[ $oc_room_id ] ) ) {
+        $oc_room_info = $all_rooms[ $oc_room_id ];
+    }
+}
+
+$mv_owner_id = isset( $_GET['mv_user'] ) ? absint( $_GET['mv_user'] ) : 0;
+if ( $mv_owner_id === 0 && $oc_room_info && ! empty( $oc_room_info['owner_id'] ) ) {
+    $mv_owner_id = (int) $oc_room_info['owner_id'];
+}
+if ( $mv_owner_id === 0 ) {
+    $mv_owner_id = get_current_user_id();
+}
+
 $user_mv_config   = ( $mv_owner_id > 0 && function_exists( 'pt_mv_get_user_config' ) )
     ? pt_mv_get_user_config( $mv_owner_id )
     : array( 'default_scene' => 'Gallery', 'items' => array() );
+if ( $oc_room_info && ! empty( $oc_room_info['scene'] ) ) {
+    $user_mv_config['default_scene'] = $oc_room_info['scene'];
+}
 $user_mv_items    = $user_mv_config['items'] ?? array();
 $user_mv_images   = array();
 $user_mv_videos   = array();
@@ -105,6 +124,8 @@ if ( ! empty( $user_mv_images ) ) {
 ?>
 <input type="hidden" id="DefaultSceneName" value="<?php echo esc_attr( $user_mv_config['default_scene'] ?? 'Gallery' ); ?>">
 <script>
+window.OC_ROOM_ID = <?php echo wp_json_encode( $oc_room_id ); ?>;
+window.OC_ROOM_NAME = <?php echo wp_json_encode( $oc_room_info['name'] ?? '' ); ?>;
 window.OC_DEMO_IMAGES = <?php echo wp_json_encode( array_values( array_map( function ( $p ) { return $p['image']; }, array_slice( $active_posters, 0, 3 ) ) ) ); ?>;
 window.OC_USER_VIDEOS = <?php echo wp_json_encode( array_values( array_map( function ( $v ) { return array( 'title' => $v['title'] ?? '', 'url' => $v['url'] ?? '' ); }, $user_mv_videos ) ) ); ?>;
 </script>
@@ -152,7 +173,7 @@ window.OC_USER_VIDEOS = <?php echo wp_json_encode( array_values( array_map( func
             <div class="oc-space-switcher">
                 <button type="button" class="oc-pill oc-space-select-btn" id="ocSpaceBtn" aria-expanded="false" aria-haspopup="true">
                     <span class="oc-live-dot" aria-hidden="true"></span>
-                    <span class="oc-space-title" id="ocCurrentSpaceLabel">Gallery · Demo</span>
+                    <span class="oc-space-title" id="ocCurrentSpaceLabel"><?php echo esc_html( ! empty( $oc_room_info['name'] ) ? $oc_room_info['name'] : 'Gallery · Demo' ); ?></span>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <polyline points="6 9 12 15 18 9"></polyline>
                     </svg>

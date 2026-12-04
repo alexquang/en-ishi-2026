@@ -6008,8 +6008,8 @@ add_filter('wp_nav_menu_objects', function ($sorted_menu_items, $args) {
     foreach ($sorted_menu_items as $item) {
         $raw_url = trim((string) ($item->url ?? ''));
         $title   = strtolower(trim(wp_strip_all_tags((string) ($item->title ?? ''))));
-        if (strpos($title, 'metaverse') !== false && ($raw_url === '' || $raw_url === '#')) {
-            $item->url = home_url('/playcanvas/');
+        if (strpos($title, 'metaverse') !== false && ($raw_url === '' || $raw_url === '#' || strpos($raw_url, '/playcanvas') !== false)) {
+            $item->url = home_url('/metaverse/');
             $raw_url   = $item->url;
         }
         $root_id = $get_root_id((int) $item->ID);
@@ -6734,6 +6734,7 @@ add_action('wp_footer', function () {
 
 require_once get_stylesheet_directory() . '/inc/metaverse-chat.php';
 require_once get_stylesheet_directory() . '/inc/metaverse-config.php';
+require_once get_stylesheet_directory() . '/inc/metaverse-rooms.php';
 
 
 

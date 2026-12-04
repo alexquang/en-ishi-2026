@@ -10,7 +10,7 @@
         : "Guest-" + Math.floor(100 + Math.random() * 900);
 
     var peerId = "p_" + Math.random().toString(36).slice(2, 10) + "_" + Date.now().toString(36);
-    var currentRoom = "Gallery";
+    var currentRoom = window.OC_ROOM_ID || "Gallery";
     var knownMessageIds = new Set();
     var knownPeerMap = {};
     var remoteAvatars = {};
