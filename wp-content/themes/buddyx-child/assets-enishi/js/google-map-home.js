@@ -7,6 +7,7 @@ let marker;
 let userLocationMarker = null;
 let userLocationCircle = null;
 const PT_USER_COORDS_STORAGE_KEY = "pt_maps_user_coords";
+const PT_USER_COORDS_MAX_AGE_MS = 60 * 60 * 1000;
 
 function loadUserCoordsFromStorage() {
   try {
@@ -18,7 +19,8 @@ function loadUserCoordsFromStorage() {
       typeof parsed.lat === "number" &&
       typeof parsed.lng === "number" &&
       Number.isFinite(parsed.lat) &&
-      Number.isFinite(parsed.lng)
+      Number.isFinite(parsed.lng) &&
+      (!parsed.updatedAt || Date.now() - parsed.updatedAt <= PT_USER_COORDS_MAX_AGE_MS)
     ) {
       return { lat: parsed.lat, lng: parsed.lng };
     }
@@ -45,6 +47,71 @@ function saveUserCoordsToStorage(coords) {
       );
     }
   } catch (e) {}
+}
+
+function isMapIdleForAutoCenter() {
+  const pacInput = document.getElementById("pac-input");
+  const dirPanel = document.getElementById("gm-directions-panel");
+  const hasSearch = Boolean(pacInput && pacInput.value.trim());
+  const hasActiveCat = Boolean(document.querySelector(".cat-btn.active"));
+  const hasDirOpen = Boolean(dirPanel && dirPanel.style.display !== "none");
+  return !currentPlaceDetails && !hasSearch && !hasActiveCat && !hasDirOpen;
+}
+
+function refreshUserGeolocation(options) {
+  const opts = options || {};
+  if (!navigator.geolocation) {
+    if (typeof opts.onError === "function") {
+      opts.onError(new Error("Geolocation unsupported"));
+    }
+    return;
+  }
+
+  navigator.geolocation.getCurrentPosition(
+    function (pos) {
+      const hadCachedCoords = !!userCoords;
+      const prevCoords = userCoords;
+      userCoords = {
+        lat: pos.coords.latitude,
+        lng: pos.coords.longitude,
+      };
+      saveUserCoordsToStorage(userCoords);
+
+      const movedSignificantly =
+        !prevCoords ||
+        Math.abs(prevCoords.lat - userCoords.lat) > 0.0001 ||
+        Math.abs(prevCoords.lng - userCoords.lng) > 0.0001;
+
+      if (map) {
+        renderUserLocationDot(userCoords);
+        const shouldCenter =
+          opts.forceCenter ||
+          (!mapRestoredFromState && (!hadCachedCoords || movedSignificantly)) ||
+          (opts.centerIfIdle && isMapIdleForAutoCenter() && (!hadCachedCoords || movedSignificantly));
+
+        if (shouldCenter) {
+          if (opts.pan) {
+            map.panTo(userCoords);
+          } else {
+            map.setCenter(userCoords);
+          }
+          map.setZoom(opts.zoom || 15);
+          loadNearbyPlaces(userCoords.lat, userCoords.lng);
+        }
+      }
+
+      if (typeof opts.onSuccess === "function") {
+        opts.onSuccess(userCoords);
+      }
+    },
+    function (err) {
+      console.warn("GPS unavailable:", err.message);
+      if (typeof opts.onError === "function") {
+        opts.onError(err);
+      }
+    },
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+  );
 }
 
 let userCoords = loadUserCoordsFromStorage();
@@ -587,7 +654,9 @@ function initMap(userLat, userLng) {
     },
   });
 
-  renderUserLocationDot(center);
+  if (userLat && userLng) {
+    renderUserLocationDot(center);
+  }
 
   // Autocomplete cho ô tìm kiếm chính
   const input = document.getElementById("pac-input");
@@ -1760,6 +1829,7 @@ function openDirectionsToPlace(destinationText) {
             lat: pos.coords.latitude,
             lng: pos.coords.longitude,
           };
+          saveUserCoordsToStorage(userCoords);
           renderUserLocationDot(userCoords);
           originInput.value = `${userCoords.lat.toFixed(6)}, ${userCoords.lng.toFixed(6)}`;
           originInput.dataset.lat = userCoords.lat;
@@ -1773,7 +1843,7 @@ function openDirectionsToPlace(destinationText) {
             calculateAndDisplayRoute();
           }
         },
-        { timeout: 8000 }
+        { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
       );
     } else if (map) {
       const c = map.getCenter();
@@ -2175,11 +2245,23 @@ function restoreMapStateIfAny() {
       return false;
     }
 
+    const hasRestoredContext = Boolean(
+      state.searchQuery ||
+        state.activeCategory ||
+        state.selectedPlaceId ||
+        (state.pendingAction && gmUserLoggedIn)
+    );
+
     if (typeof state.lat === "number" && typeof state.lng === "number" && map) {
-      mapRestoredFromState = true;
-      map.setCenter({ lat: state.lat, lng: state.lng });
-      if (state.zoom) {
-        map.setZoom(state.zoom);
+      mapRestoredFromState = hasRestoredContext;
+      if (hasRestoredContext || !userCoords) {
+        map.setCenter({ lat: state.lat, lng: state.lng });
+        if (state.zoom) {
+          map.setZoom(state.zoom);
+        }
+      } else {
+        map.setCenter(userCoords);
+        map.setZoom(15);
       }
     }
 
@@ -2275,6 +2357,9 @@ window.addEventListener("pt:google_login_success", function (e) {
 
   hideLoginRequiredDialog();
   resumePendingLoginAction();
+
+  // Re-sync fresh GPS after Google login so location dot and idle map stay accurate
+  refreshUserGeolocation({ centerIfIdle: true });
 
   if (map && (!Array.isArray(markers) || markers.length === 0)) {
     const c = map.getCenter();
@@ -2716,36 +2801,7 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   // 2. Lấy GPS ban đầu của người dùng và lưu vào localStorage
-  if (navigator.geolocation) {
-    navigator.geolocation.getCurrentPosition(
-      function (pos) {
-        const hadCachedCoords = !!userCoords;
-        const prevCoords = userCoords;
-        userCoords = {
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-        };
-        saveUserCoordsToStorage(userCoords);
-        const movedSignificantly =
-          !prevCoords ||
-          Math.abs(prevCoords.lat - userCoords.lat) > 0.0001 ||
-          Math.abs(prevCoords.lng - userCoords.lng) > 0.0001;
-
-        if (map && !mapRestoredFromState && (!hadCachedCoords || movedSignificantly)) {
-          map.setCenter(userCoords);
-          map.setZoom(15);
-          renderUserLocationDot(userCoords);
-          loadNearbyPlaces(userCoords.lat, userCoords.lng);
-        } else if (map) {
-          renderUserLocationDot(userCoords);
-        }
-      },
-      function (err) {
-        console.warn("GPS unavailable:", err.message);
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
-    );
-  }
+  refreshUserGeolocation();
 
   // 3. Ô tìm kiếm chính, nút xóa nhanh & nút tìm kiếm
   if (pacInput) {
@@ -2818,13 +2874,15 @@ document.addEventListener("DOMContentLoaded", function () {
               lat: pos.coords.latitude,
               lng: pos.coords.longitude,
             };
+            saveUserCoordsToStorage(userCoords);
             renderUserLocationDot(userCoords);
             originInput.value = `${userCoords.lat.toFixed(6)}, ${userCoords.lng.toFixed(6)}`;
             calculateAndDisplayRoute();
           },
           function () {
             showToast("Unable to retrieve your GPS location.");
-          }
+          },
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
         );
       }
     });
@@ -2956,27 +3014,18 @@ document.addEventListener("DOMContentLoaded", function () {
         return;
       }
       this.classList.add("locating");
-      navigator.geolocation.getCurrentPosition(
-        function (pos) {
+      refreshUserGeolocation({
+        forceCenter: true,
+        pan: true,
+        zoom: 16,
+        onSuccess: function () {
           myLocBtn.classList.remove("locating");
-          userCoords = {
-            lat: pos.coords.latitude,
-            lng: pos.coords.longitude,
-          };
-          saveUserCoordsToStorage(userCoords);
-          if (map) {
-            map.panTo(userCoords);
-            map.setZoom(16);
-            renderUserLocationDot(userCoords);
-            loadNearbyPlaces(userCoords.lat, userCoords.lng);
-          }
         },
-        function () {
+        onError: function () {
           myLocBtn.classList.remove("locating");
           showToast("Please allow location access in your browser.");
         },
-        { enableHighAccuracy: true, timeout: 10000 }
-      );
+      });
     });
   }
 
