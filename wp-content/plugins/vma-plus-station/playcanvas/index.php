@@ -494,7 +494,7 @@ window.OC_DEMO_IMAGES = <?php echo wp_json_encode( array(
     <script src="<?php echo esc_url( plugin_dir_url( __FILE__ ) . '__modules__.js' ); ?>"></script>
     <script src="<?php echo esc_url( plugin_dir_url( __FILE__ ) . '__start__.js' ); ?>"></script>
     <script src="<?php echo esc_url( plugin_dir_url( __FILE__ ) . '__loading__.js?ver=' . rawurlencode( $playcanvas_ver . '.1' ) ); ?>"></script>
-    <script src="<?php echo esc_url( plugin_dir_url( __FILE__ ) . 'oncyber-avatar.js?ver=' . rawurlencode( $playcanvas_ver . '.1' ) ); ?>"></script>
+    <script src="<?php echo esc_url( plugin_dir_url( __FILE__ ) . 'oncyber-avatar.js?ver=' . rawurlencode( $playcanvas_ver . '.2' ) ); ?>"></script>
     <script src="<?php echo esc_url( plugin_dir_url( __FILE__ ) . 'oncyber-demo-media.js?ver=' . rawurlencode( $playcanvas_ver . '.1' ) ); ?>"></script>
     <script src="<?php echo esc_url( plugin_dir_url( __DIR__ ) . 'bootstrap.bundle.js' ); ?>"></script>
 </body>

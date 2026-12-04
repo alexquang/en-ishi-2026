@@ -1,7 +1,9 @@
 /**
- * Stylized oncyber.io-style 3D Avatar overlay for Vma plus Station (PlayCanvas)
- * Replaces the default character visual mesh while preserving PlayCanvas physics,
- * movement, jumping, and camera controls.
+ * Avatar Manager & Stylized oncyber.io Avatar for Vma plus Station (PlayCanvas)
+ * - Keeps the default rigged PlayCanvas 3D actors (Robot / Female / Male) enabled by default
+ *   with a crisp floating name tag pill above the head.
+ * - Includes "Oncyber Pink" as a 4th selectable avatar mode when clicking the HUD Avatar button,
+ *   with rounded capsule proportions, white JPG tee sleeves, and non-mirrored name tag.
  */
 (function () {
     "use strict";
@@ -9,6 +11,9 @@
     var PINK_HEX = "#ff1468";
     var NAVY_HEX = "#131b2e";
     var SHOE_HEX = "#1c1c22";
+
+    // Cycle: 0,1,2 = built-in PlayCanvas rigged avatars; 3 = Oncyber Pink
+    var avatarModeIndex = 0;
 
     function createColor(hex) {
         var c = new pc.Color();
@@ -58,19 +63,17 @@
             ctx.fillStyle = "#0b0b0e";
             ctx.fillRect(0, 0, w, h);
 
-            // Subtle frame highlight
             ctx.strokeStyle = "#27272a";
             ctx.lineWidth = 6;
             ctx.strokeRect(3, 3, w - 6, h - 6);
 
-            // Draw two crisp white X eyes
             ctx.strokeStyle = "#ffffff";
             ctx.lineWidth = 14;
             ctx.lineCap = "round";
 
             var centers = [68, 188];
             var cy = 64;
-            var r = 22;
+            var r = 20;
             centers.forEach(function (cx) {
                 ctx.beginPath();
                 ctx.moveTo(cx - r, cy - r);
@@ -87,15 +90,13 @@
             ctx.fillStyle = "#f4f6fb";
             ctx.fillRect(0, 0, w, h);
 
-            // Subtle blue cyber shoulder/edge shading
             var grad = ctx.createLinearGradient(0, 0, w, h);
-            grad.addColorStop(0, "rgba(59, 130, 246, 0.16)");
+            grad.addColorStop(0, "rgba(59, 130, 246, 0.14)");
             grad.addColorStop(0.5, "rgba(255, 255, 255, 0)");
-            grad.addColorStop(1, "rgba(59, 130, 246, 0.16)");
+            grad.addColorStop(1, "rgba(59, 130, 246, 0.14)");
             ctx.fillStyle = grad;
             ctx.fillRect(0, 0, w, h);
 
-            // Blue file icon box in center
             var fx = 166;
             var fy = 150;
             var fw = 180;
@@ -113,7 +114,6 @@
             ctx.closePath();
             ctx.stroke();
 
-            // Blue JPG banner
             ctx.fillStyle = "#2563eb";
             ctx.fillRect(fx + 14, fy + 86, fw - 28, 62);
 
@@ -123,7 +123,6 @@
             ctx.textBaseline = "middle";
             ctx.fillText("JPG", w / 2, fy + 118);
 
-            // Pink accent squiggles
             ctx.strokeStyle = "#ec4899";
             ctx.lineWidth = 6;
             ctx.beginPath();
@@ -147,7 +146,6 @@
             ctx.fillStyle = "#f1f5f9";
             ctx.fillRect(0, 0, w, h);
 
-            // Two blue horizontal stripes near the top of the sock
             ctx.fillStyle = "#2563eb";
             ctx.fillRect(0, 34, w, 16);
             ctx.fillRect(0, 64, w, 16);
@@ -158,14 +156,13 @@
         return makeCanvasTexture(app, 512, 128, function (ctx, w, h) {
             ctx.clearRect(0, 0, w, h);
 
-            // Pill background
             var padX = 36;
             var padY = 20;
             var rw = w - padX * 2;
             var rh = h - padY * 2;
             var r = rh / 2;
 
-            ctx.fillStyle = "rgba(18, 18, 24, 0.85)";
+            ctx.fillStyle = "rgba(18, 18, 24, 0.86)";
             ctx.beginPath();
             ctx.moveTo(padX + r, padY);
             ctx.lineTo(padX + rw - r, padY);
@@ -183,15 +180,13 @@
             ctx.lineWidth = 4;
             ctx.stroke();
 
-            // Pink avatar dot
             ctx.fillStyle = PINK_HEX;
             ctx.beginPath();
             ctx.arc(padX + 46, h / 2, 18, 0, Math.PI * 2);
             ctx.fill();
 
-            // Name text
             ctx.fillStyle = "#ffffff";
-            ctx.font = "600 40px Inter, Arial, sans-serif";
+            ctx.font = "600 38px Inter, Arial, sans-serif";
             ctx.textAlign = "left";
             ctx.textBaseline = "middle";
             ctx.fillText((label || "Avatar").slice(0, 14), padX + 82, h / 2 + 2);
@@ -212,22 +207,62 @@
         return e;
     }
 
-    function hideDefaultMeshes(rootEntity) {
+    function setDefaultMeshesVisible(rootEntity, visible) {
         var renders = rootEntity.findComponents("render");
         renders.forEach(function (r) {
-            r.enabled = false;
+            if (r.entity && r.entity.name && r.entity.name.indexOf("OC_") === 0) return;
+            r.enabled = visible;
         });
         var models = rootEntity.findComponents("model");
         models.forEach(function (m) {
-            m.enabled = false;
+            if (m.entity && m.entity.name && m.entity.name.indexOf("OC_") === 0) return;
+            m.enabled = visible;
         });
+    }
+
+    function attachNameTag(app, parentEntity, yOffset) {
+        var oldTag = parentEntity.findByName("OC_FloatingNameTag");
+        if (oldTag) oldTag.destroy();
+
+        var tagTex = createNameTagTexture(app, window.OC_AVATAR_NAME || "Avatar");
+        var tagMat = createMat({
+            diffuse: "#ffffff",
+            diffuseMap: tagTex,
+            emissive: "#ffffff",
+            emissiveMap: tagTex,
+            emissiveIntensity: 0.9,
+            opacityMap: tagTex,
+            alphaTest: 0.1,
+            cull: pc.CULLFACE_NONE
+        });
+
+        // Negative X scale (-0.75) corrects horizontal mirroring after lookAt() + rotateLocal(90,0,0)
+        var nameTag = makePart("OC_FloatingNameTag", "plane", [0, yOffset, 0], [-0.75, 1, 0.19], tagMat, [90, 0, 0]);
+        nameTag.render.castShadows = false;
+        nameTag.render.receiveShadows = false;
+        parentEntity.addChild(nameTag);
+
+        var onTagUpdate = function () {
+            if (!nameTag || nameTag._destroyed || !parentEntity || parentEntity._destroyed) {
+                app.off("update", onTagUpdate);
+                return;
+            }
+            if (window.globalPlayerCamera) {
+                var camPos = window.globalPlayerCamera.getPosition();
+                var camDist = camPos.distance(parentEntity.getPosition());
+                nameTag.enabled = camDist > 0.65;
+                nameTag.lookAt(camPos);
+                nameTag.rotateLocal(90, 0, 0);
+            }
+        };
+        app.on("update", onTagUpdate);
     }
 
     function buildOncyberRig(app, targetEntity) {
         var existing = targetEntity.findByName("OncyberAvatarRoot");
         if (existing) existing.destroy();
 
-        hideDefaultMeshes(targetEntity);
+        setDefaultMeshesVisible(targetEntity, false);
 
         var pinkMat = createMat({
             diffuse: PINK_HEX,
@@ -244,6 +279,7 @@
         var navyMat = createMat({ diffuse: NAVY_HEX, gloss: 0.25 });
         var shoeMat = createMat({ diffuse: SHOE_HEX, gloss: 0.35 });
         var frameMat = createMat({ diffuse: "#09090b", gloss: 0.7 });
+        var whiteTeeMat = createMat({ diffuse: "#f4f6fb", gloss: 0.2 });
         var collarMat = createMat({ diffuse: "#2563eb", gloss: 0.2 });
 
         var glassesMat = createMat({
@@ -268,29 +304,28 @@
         });
 
         var root = new pc.Entity("OncyberAvatarRoot");
-        // Align feet with PlayCanvas character capsule bottom
         root.setLocalPosition(0, 0, 0);
 
-        // Torso (White JPG t-shirt)
-        var torso = makePart("OC_Torso", "box", [0, 1.05, 0], [0.42, 0.50, 0.24], shirtMat);
+        // Rounded capsule torso (white JPG t-shirt)
+        var torso = makePart("OC_Torso", "capsule", [0, 1.04, 0], [0.42, 0.34, 0.28], shirtMat);
         root.addChild(torso);
 
-        // Blue collar accent
-        var collar = makePart("OC_Collar", "cylinder", [0, 1.31, 0], [0.16, 0.06, 0.16], collarMat);
+        // Blue collar
+        var collar = makePart("OC_Collar", "cylinder", [0, 1.32, 0], [0.15, 0.05, 0.15], collarMat);
         root.addChild(collar);
 
-        // Head (Hot pink sphere)
+        // Head
         var headGroup = new pc.Entity("OC_HeadGroup");
         headGroup.setLocalPosition(0, 1.56, 0);
         root.addChild(headGroup);
 
-        var head = makePart("OC_Head", "sphere", [0, 0, 0], [0.40, 0.40, 0.40], pinkMat);
+        var head = makePart("OC_Head", "sphere", [0, 0, 0], [0.38, 0.38, 0.38], pinkMat);
         headGroup.addChild(head);
 
-        // Spiky magenta crown/halo triangles around head (like oncyber avatar)
+        // Spiky magenta halo around head
         for (var i = 0; i < 9; i++) {
             var angle = (-72 + i * 18) * (Math.PI / 180);
-            var dist = 0.255;
+            var dist = 0.245;
             var sx = Math.sin(angle) * dist;
             var sy = Math.cos(angle) * dist;
             var degZ = -(-72 + i * 18);
@@ -298,77 +333,57 @@
                 "OC_Spike_" + i,
                 "cone",
                 [sx, sy, 0],
-                [0.045, 0.09, 0.045],
+                [0.04, 0.085, 0.04],
                 spikeMat,
                 [0, 0, degZ]
             );
             headGroup.addChild(spike);
         }
 
-        // Sunglasses front + arms (+Z or -Z depending on forward; PlayCanvas forward is -Z)
-        var glassesFront = makePart("OC_GlassesFront", "box", [0, 0.01, -0.195], [0.34, 0.13, 0.04], glassesMat);
+        // Sunglasses
+        var glassesFront = makePart("OC_GlassesFront", "box", [0, 0.01, -0.185], [0.32, 0.12, 0.04], glassesMat);
         headGroup.addChild(glassesFront);
+        headGroup.addChild(makePart("OC_GlassArmL", "box", [-0.165, 0.03, -0.07], [0.024, 0.024, 0.22], frameMat, [-8, 0, 0]));
+        headGroup.addChild(makePart("OC_GlassArmR", "box", [0.165, 0.03, -0.07], [0.024, 0.024, 0.22], frameMat, [-8, 0, 0]));
 
-        var armL = makePart("OC_GlassArmL", "box", [-0.175, 0.03, -0.08], [0.025, 0.025, 0.24], frameMat, [-8, 0, 0]);
-        var armR = makePart("OC_GlassArmR", "box", [0.175, 0.03, -0.08], [0.025, 0.025, 0.24], frameMat, [-8, 0, 0]);
-        headGroup.addChild(armL);
-        headGroup.addChild(armR);
-
-        // Arms (pivoted at shoulders)
+        // Natural angled arms with white tee sleeves
         var leftArmPivot = new pc.Entity("OC_LeftArmPivot");
-        leftArmPivot.setLocalPosition(-0.27, 1.24, 0);
+        leftArmPivot.setLocalPosition(-0.25, 1.24, 0);
         root.addChild(leftArmPivot);
-        leftArmPivot.addChild(makePart("OC_SleeveL", "cylinder", [0, -0.05, 0], [0.13, 0.14, 0.13], collarMat));
-        leftArmPivot.addChild(makePart("OC_ArmL", "cylinder", [0, -0.28, 0], [0.065, 0.44, 0.065], pinkMat));
-        leftArmPivot.addChild(makePart("OC_HandL", "sphere", [0, -0.52, 0], [0.085, 0.095, 0.085], pinkMat));
+        leftArmPivot.addChild(makePart("OC_SleeveL", "capsule", [0, -0.05, 0], [0.13, 0.11, 0.13], whiteTeeMat));
+        leftArmPivot.addChild(makePart("OC_ArmL", "capsule", [0, -0.28, 0], [0.065, 0.25, 0.065], pinkMat));
+        leftArmPivot.addChild(makePart("OC_HandL", "sphere", [0, -0.51, 0], [0.08, 0.09, 0.08], pinkMat));
 
         var rightArmPivot = new pc.Entity("OC_RightArmPivot");
-        rightArmPivot.setLocalPosition(0.27, 1.24, 0);
+        rightArmPivot.setLocalPosition(0.25, 1.24, 0);
         root.addChild(rightArmPivot);
-        rightArmPivot.addChild(makePart("OC_SleeveR", "cylinder", [0, -0.05, 0], [0.13, 0.14, 0.13], collarMat));
-        rightArmPivot.addChild(makePart("OC_ArmR", "cylinder", [0, -0.28, 0], [0.065, 0.44, 0.065], pinkMat));
-        rightArmPivot.addChild(makePart("OC_HandR", "sphere", [0, -0.52, 0], [0.085, 0.095, 0.085], pinkMat));
+        rightArmPivot.addChild(makePart("OC_SleeveR", "capsule", [0, -0.05, 0], [0.13, 0.11, 0.13], whiteTeeMat));
+        rightArmPivot.addChild(makePart("OC_ArmR", "capsule", [0, -0.28, 0], [0.065, 0.25, 0.065], pinkMat));
+        rightArmPivot.addChild(makePart("OC_HandR", "sphere", [0, -0.51, 0], [0.08, 0.09, 0.08], pinkMat));
 
         // Shorts waist
-        var waist = makePart("OC_Waist", "box", [0, 0.76, 0], [0.40, 0.16, 0.23], navyMat);
-        root.addChild(waist);
+        root.addChild(makePart("OC_Waist", "capsule", [0, 0.76, 0], [0.38, 0.14, 0.25], navyMat));
 
-        // Legs (pivoted at hips)
+        // Legs
         var leftLegPivot = new pc.Entity("OC_LeftLegPivot");
-        leftLegPivot.setLocalPosition(-0.11, 0.70, 0);
+        leftLegPivot.setLocalPosition(-0.10, 0.70, 0);
         root.addChild(leftLegPivot);
-        leftLegPivot.addChild(makePart("OC_ShortL", "cylinder", [0, -0.09, 0], [0.16, 0.20, 0.16], navyMat));
-        leftLegPivot.addChild(makePart("OC_ThighL", "cylinder", [0, -0.27, 0], [0.075, 0.22, 0.075], pinkMat));
-        leftLegPivot.addChild(makePart("OC_SockL", "cylinder", [0, -0.49, 0], [0.085, 0.26, 0.085], sockMat));
+        leftLegPivot.addChild(makePart("OC_ShortL", "cylinder", [0, -0.09, 0], [0.15, 0.20, 0.15], navyMat));
+        leftLegPivot.addChild(makePart("OC_ThighL", "cylinder", [0, -0.27, 0], [0.072, 0.22, 0.072], pinkMat));
+        leftLegPivot.addChild(makePart("OC_SockL", "cylinder", [0, -0.49, 0], [0.082, 0.26, 0.082], sockMat));
         leftLegPivot.addChild(makePart("OC_ShoeL", "box", [0, -0.65, -0.03], [0.11, 0.09, 0.20], shoeMat));
 
         var rightLegPivot = new pc.Entity("OC_RightLegPivot");
-        rightLegPivot.setLocalPosition(0.11, 0.70, 0);
+        rightLegPivot.setLocalPosition(0.10, 0.70, 0);
         root.addChild(rightLegPivot);
-        rightLegPivot.addChild(makePart("OC_ShortR", "cylinder", [0, -0.09, 0], [0.16, 0.20, 0.16], navyMat));
-        rightLegPivot.addChild(makePart("OC_ThighR", "cylinder", [0, -0.27, 0], [0.075, 0.22, 0.075], pinkMat));
-        rightLegPivot.addChild(makePart("OC_SockR", "cylinder", [0, -0.49, 0], [0.085, 0.26, 0.085], sockMat));
+        rightLegPivot.addChild(makePart("OC_ShortR", "cylinder", [0, -0.09, 0], [0.15, 0.20, 0.15], navyMat));
+        rightLegPivot.addChild(makePart("OC_ThighR", "cylinder", [0, -0.27, 0], [0.072, 0.22, 0.072], pinkMat));
+        rightLegPivot.addChild(makePart("OC_SockR", "cylinder", [0, -0.49, 0], [0.082, 0.26, 0.082], sockMat));
         rightLegPivot.addChild(makePart("OC_ShoeR", "box", [0, -0.65, -0.03], [0.11, 0.09, 0.20], shoeMat));
 
-        // Floating name tag above head
-        var tagTex = createNameTagTexture(app, window.OC_AVATAR_NAME || "Avatar");
-        var tagMat = createMat({
-            diffuse: "#ffffff",
-            diffuseMap: tagTex,
-            emissive: "#ffffff",
-            emissiveMap: tagTex,
-            emissiveIntensity: 0.85,
-            opacityMap: tagTex,
-            alphaTest: 0.1,
-            cull: pc.CULLFACE_NONE
-        });
-        var nameTag = makePart("OC_NameTag", "plane", [0, 1.98, 0], [0.75, 1, 0.19], tagMat, [90, 0, 0]);
-        nameTag.render.castShadows = false;
-        root.addChild(nameTag);
-
         targetEntity.addChild(root);
+        attachNameTag(app, targetEntity, 1.98);
 
-        // Animate walk/idle/head bob & billboard name tag
         var walkPhase = 0;
         var lastPos = targetEntity.getPosition().clone();
 
@@ -390,34 +405,29 @@
                 var swing = Math.sin(walkPhase) * 32;
                 leftLegPivot.setLocalEulerAngles(swing, 0, 0);
                 rightLegPivot.setLocalEulerAngles(-swing, 0, 0);
-                leftArmPivot.setLocalEulerAngles(-swing * 0.75, 0, 4);
-                rightArmPivot.setLocalEulerAngles(swing * 0.75, 0, -4);
+                leftArmPivot.setLocalEulerAngles(-swing * 0.75, 0, 10);
+                rightArmPivot.setLocalEulerAngles(swing * 0.75, 0, -10);
                 headGroup.setLocalPosition(0, 1.56 + Math.abs(Math.sin(walkPhase)) * 0.025, 0);
             } else {
                 walkPhase += dt * 2.2;
                 leftLegPivot.setLocalEulerAngles(0, 0, 0);
                 rightLegPivot.setLocalEulerAngles(0, 0, 0);
-                leftArmPivot.setLocalEulerAngles(Math.sin(walkPhase) * 2, 0, 5);
-                rightArmPivot.setLocalEulerAngles(-Math.sin(walkPhase) * 2, 0, -5);
+                leftArmPivot.setLocalEulerAngles(Math.sin(walkPhase) * 2, 0, 11);
+                rightArmPivot.setLocalEulerAngles(-Math.sin(walkPhase) * 2, 0, -11);
                 headGroup.setLocalPosition(0, 1.56 + Math.sin(walkPhase) * 0.012, 0);
             }
 
-            // Hide avatar in 1st-person close zoom
             if (window.globalPlayerCamera) {
                 var camPos = window.globalPlayerCamera.getPosition();
                 var camDist = camPos.distance(curPos);
                 root.enabled = camDist > 0.65;
-
-                // Keep name tag facing camera
-                nameTag.lookAt(camPos);
-                nameTag.rotateLocal(90, 0, 0);
             }
         };
 
         app.on("update", onUpdate);
     }
 
-    function applyOncyberAvatarToActiveCharacter() {
+    function applyAvatarStyle() {
         var app = typeof pc !== "undefined" && pc.Application ? pc.Application.getApplication() : null;
         if (!app) return;
 
@@ -430,8 +440,15 @@
             var found = app.root.findByTag("localPlayer");
             if (found && found.length > 0) target = found[0];
         }
-        if (target) {
+        if (!target) return;
+
+        if (avatarModeIndex === 3) {
             buildOncyberRig(app, target);
+        } else {
+            var existing = target.findByName("OncyberAvatarRoot");
+            if (existing) existing.destroy();
+            setDefaultMeshesVisible(target, true);
+            attachNameTag(app, target, 2.05);
         }
     }
 
@@ -443,14 +460,14 @@
         }
 
         app.on("SceneManager:sceneChangeComplete", function () {
-            setTimeout(applyOncyberAvatarToActiveCharacter, 120);
+            setTimeout(applyAvatarStyle, 140);
         });
         app.on("CharacterManager:SwapCharacter", function () {
-            setTimeout(applyOncyberAvatarToActiveCharacter, 220);
+            avatarModeIndex = (avatarModeIndex + 1) % 4;
+            setTimeout(applyAvatarStyle, 220);
         });
 
-        // In case scene already completed before hook attached
-        setTimeout(applyOncyberAvatarToActiveCharacter, 400);
+        setTimeout(applyAvatarStyle, 450);
     }
 
     initHook();
