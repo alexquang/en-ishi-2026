@@ -14,15 +14,31 @@ if ( ! function_exists( 'pt_mv_user_has_paid_membership' ) ) {
         if ( ! function_exists( 'pmpro_getMembershipLevelForUser' ) ) {
             return true;
         }
-        $level = pmpro_getMembershipLevelForUser( $user_id );
-        if ( empty( $level ) || empty( $level->id ) ) {
+        $levels = function_exists( 'pmpro_getMembershipLevelsForUser' )
+            ? pmpro_getMembershipLevelsForUser( $user_id )
+            : array();
+
+        if ( empty( $levels ) || ! is_array( $levels ) ) {
+            $single = pmpro_getMembershipLevelForUser( $user_id, true );
+            $levels = ! empty( $single ) ? array( $single ) : array();
+        }
+
+        if ( empty( $levels ) ) {
             return false;
         }
-        $name = strtolower( trim( (string) ( $level->name ?? '' ) ) );
-        if ( $name === 'free' || strpos( $name, 'free' ) !== false ) {
-            return false;
+
+        foreach ( $levels as $level ) {
+            $lvl_id = (int) ( $level->id ?? $level->ID ?? 0 );
+            if ( $lvl_id <= 0 ) {
+                continue;
+            }
+            $name = strtolower( trim( (string) ( $level->name ?? '' ) ) );
+            if ( $name !== '' && $name !== 'free' && strpos( $name, 'free' ) === false ) {
+                return true;
+            }
         }
-        return true;
+
+        return false;
     }
 }
 

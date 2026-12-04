@@ -405,9 +405,9 @@ $pmpro_levels_url    = function_exists( 'pmpro_url' ) ? pmpro_url( 'levels' ) : 
     <div style="width:100%;max-width:400px;background:#ffffff;border-radius:18px;padding:26px 24px;box-shadow:0 20px 50px rgba(15,23,42,0.28);text-align:center;position:relative;">
         <button type="button" id="ptMvFreeDialogClose" aria-label="Close" style="position:absolute;top:14px;right:14px;width:28px;height:28px;border-radius:50%;border:none;background:#f1f5f9;color:#475569;font-size:16px;cursor:pointer;">&times;</button>
         <div style="width:48px;height:48px;margin:0 auto 12px;border-radius:50%;background:#fef2f2;color:#ef4444;display:flex;align-items:center;justify-content:center;font-size:20px;">&#128274;</div>
-        <h3 style="margin:0 0 8px;font-size:18px;font-weight:700;color:#0f172a;">Notice</h3>
+        <h3 style="margin:0 0 8px;font-size:18px;font-weight:700;color:#0f172a;">Upgrade Required</h3>
         <p style="margin:0 0 20px;font-size:14px;color:#475569;line-height:1.5;">
-            Free accounts cannot use this feature.
+            Free accounts cannot use Metaverse Config. Please upgrade your membership plan to unlock this feature.
         </p>
         <div style="display:flex;justify-content:center;gap:10px;">
             <button type="button" id="ptMvFreeDialogOk" class="pt-mv-btn-secondary">Close</button>
@@ -437,7 +437,7 @@ $pmpro_levels_url    = function_exists( 'pmpro_url' ) ? pmpro_url( 'levels' ) : 
     }
 
     document.addEventListener('click', function (e) {
-        var tabBtn = e.target.closest('[data-tab="metaverse-config"], a[href*="tab=metaverse-config"], button[data-wp-context*="metaverse-config"]');
+        var tabBtn = e.target.closest('[data-tab="metaverse-config"], [id*="metaverse-config"], a[href*="metaverse-config"], button[data-wp-context*="metaverse-config"]');
         if (tabBtn) {
             showFreeDialog();
         }
