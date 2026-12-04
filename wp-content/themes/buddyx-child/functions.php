@@ -1150,13 +1150,52 @@ add_filter('nsl_login_redirect', function ($url, $provider) {
     return $url;
 }, 10, 2);
 
+if (!function_exists('pt_is_admin_account')) {
+    /**
+     * Kiểm tra user có phải tài khoản Administrator hay không.
+     */
+    function pt_is_admin_account($user = null)
+    {
+        if (!$user) {
+            $user = wp_get_current_user();
+        }
+        if (!($user instanceof WP_User) || empty($user->ID)) {
+            return false;
+        }
+        return user_can($user, 'manage_options') || in_array('administrator', (array) $user->roles, true);
+    }
+}
+
+/**
+ * Chặn tài khoản Administrator đăng nhập từ mọi link / form ngoài website (frontend, WooCommerce, PMPro, Google Login).
+ * Admin chỉ được phép đăng nhập trực tiếp tại /wp-login.php bằng tài khoản WordPress.
+ */
+add_filter('wp_authenticate_user', static function ($user) {
+    if (!($user instanceof WP_User) || !pt_is_admin_account($user)) {
+        return $user;
+    }
+
+    $request_uri = (string) ($_SERVER['REQUEST_URI'] ?? '');
+    $is_wp_login = (($GLOBALS['pagenow'] ?? '') === 'wp-login.php')
+        || (strpos($request_uri, 'wp-login.php') !== false);
+
+    if (!$is_wp_login || !empty($_REQUEST['loginSocial'])) {
+        return new WP_Error(
+            'admin_frontend_login_blocked',
+            __('Administrator accounts cannot log in on the public website. Please use the WordPress Admin login page.', 'buddyx-child')
+        );
+    }
+
+    return $user;
+}, 999);
+
 /**
  * Chặn tài khoản Administrator đăng nhập bằng Google (Nextend Social Login) ở frontend.
  * Admin chỉ được phép đăng nhập qua trang quản trị /wp-login.php.
  */
 add_filter('nsl_google_is_login_allowed', static function ($allowed, $provider, $user_id) {
     $user = get_userdata((int) $user_id);
-    if ($user && (user_can($user, 'manage_options') || in_array('administrator', (array) $user->roles, true))) {
+    if ($user && pt_is_admin_account($user)) {
         add_filter('nsl_disabled_login_error_message', static function () {
             return __('Administrator accounts cannot sign in with Google. Please use the WordPress Admin login page.', 'buddyx-child');
         }, 99);
@@ -1168,8 +1207,23 @@ add_filter('nsl_google_is_login_allowed', static function ($allowed, $provider, 
     return $allowed;
 }, 10, 3);
 
+add_action('wp_footer', static function () {
+    if (empty($_GET['nsl_admin_blocked'])) {
+        return;
+    }
+    ?>
+    <div id="pt-admin-blocked-toast" role="alert" style="position:fixed;top:20px;right:20px;z-index:999999;max-width:380px;background:#ffffff;border:1px solid #fecaca;border-left:4px solid #dc2626;border-radius:10px;padding:14px 16px;box-shadow:0 12px 30px rgba(15,23,42,0.16);font-family:Poppins,sans-serif;font-size:13px;color:#0f172a;display:flex;align-items:flex-start;gap:10px;">
+        <div style="flex:1;line-height:1.45;">
+            <strong style="display:block;color:#b91c1c;margin-bottom:2px;"><?php esc_html_e('Admin Login Restricted', 'buddyx-child'); ?></strong>
+            <span><?php esc_html_e('Administrator accounts can only be used inside WordPress Admin (/wp-login.php), not on public website pages.', 'buddyx-child'); ?></span>
+        </div>
+        <button type="button" onclick="this.parentElement.remove();" aria-label="Close" style="border:0;background:transparent;color:#64748b;font-size:16px;line-height:1;cursor:pointer;padding:2px;">&times;</button>
+    </div>
+    <?php
+}, 99);
+
 /**
- * Tự động đăng xuất tài khoản Administrator nếu đang ở trang frontend (ví dụ /maps/).
+ * Tự động đăng xuất tài khoản Administrator nếu đang ở trang frontend (ví dụ /maps/, /groups/...).
  * Admin chỉ được giữ phiên đăng nhập trong khu vực quản trị /wp-admin/ và /wp-login.php.
  */
 add_action('template_redirect', static function () {
@@ -1191,7 +1245,7 @@ add_action('template_redirect', static function () {
     }
 
     $user = wp_get_current_user();
-    if (!$user || !(user_can($user, 'manage_options') || in_array('administrator', (array) $user->roles, true))) {
+    if (!pt_is_admin_account($user)) {
         return;
     }
 
@@ -1199,7 +1253,7 @@ add_action('template_redirect', static function () {
     wp_clear_auth_cookie();
     wp_set_current_user(0);
 
-    $request_uri = isset($_SERVER['REQUEST_URI']) ? wp_unslash((string) $_SERVER['REQUEST_URI']) : '/';
+    $request_uri  = isset($_SERVER['REQUEST_URI']) ? wp_unslash((string) $_SERVER['REQUEST_URI']) : '/';
     $redirect_url = home_url($request_uri);
 
     if (!headers_sent()) {
@@ -1211,7 +1265,7 @@ add_action('template_redirect', static function () {
 /**
  * Trang đăng nhập Admin WordPress (/wp-login.php):
  * 1. Ẩn các nút đăng nhập Google (Nextend Social Login) trên wp-login.php.
- * 2. Sau khi đăng nhập thành công qua wp-login.php -> chuyển thẳng về Dashboard (/wp-admin/).
+ * 2. Sau khi đăng nhập thành công bằng tài khoản Admin -> luôn chuyển thẳng về /wp-admin/.
  */
 add_action('login_init', static function () {
     if (class_exists('NextendSocialLogin')) {
@@ -1239,6 +1293,13 @@ add_filter('login_redirect', static function ($redirect_to, $requested_redirect_
     $is_wp_login = (($GLOBALS['pagenow'] ?? '') === 'wp-login.php')
         || (strpos((string) ($_SERVER['REQUEST_URI'] ?? ''), 'wp-login.php') !== false)
         || isset($_POST['wp-submit']);
+
+    if (($user instanceof WP_User) && pt_is_admin_account($user)) {
+        if (!empty($requested_redirect_to) && strpos((string) $requested_redirect_to, 'wp-admin') !== false) {
+            return $requested_redirect_to;
+        }
+        return admin_url();
+    }
 
     if ($is_wp_login && empty($_REQUEST['loginSocial']) && ($user instanceof WP_User)) {
         if (!empty($requested_redirect_to) && strpos((string) $requested_redirect_to, 'wp-admin') !== false) {
