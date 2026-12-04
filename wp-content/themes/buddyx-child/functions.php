@@ -1116,7 +1116,7 @@ add_action('pt_buddymeet_group_opened', static function ($group_id, $opener_id, 
     $group_name  = (string) ($group->name ?? 'Group');
 
     if ($meet_url === '' && function_exists('bp_get_group_url')) {
-        $meet_url = trailingslashit(bp_get_group_url($group)) . (function_exists('buddymeet_get_slug') ? buddymeet_get_slug() : 'meet-group') . '/group/';
+        $meet_url = trailingslashit(bp_get_group_url($group)) . (function_exists('buddymeet_get_slug') ? buddymeet_get_slug() : 'buddymeet') . '/';
     }
 
     if (!function_exists('groups_get_group_members')) {

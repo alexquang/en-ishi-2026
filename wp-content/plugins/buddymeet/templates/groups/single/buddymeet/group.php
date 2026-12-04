@@ -3,7 +3,7 @@ if ( !defined( 'ABSPATH' ) ) exit;
 
 $group = groups_get_current_group();
 $group_name = $group ? $group->name : __('Group Meeting', 'buddymeet');
-$meet_url = $group ? trailingslashit(bp_get_group_url($group)) . buddymeet_get_slug() . '/group/' : '';
+$meet_url = $group ? trailingslashit(bp_get_group_url($group)) . buddymeet_get_slug() . '/' : '';
 
 if (is_user_logged_in() && $group && !empty($group->id)) {
     do_action('pt_buddymeet_group_opened', (int) $group->id, get_current_user_id(), $meet_url);
