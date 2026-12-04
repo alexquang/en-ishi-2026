@@ -503,7 +503,8 @@ do_action( 'buddynext_part_profile_tab_panel_before', $args );
 			<div class="bn-pf-tab-pane<?php echo 'messages' === $bn_pf_active ? ' is-active' : ''; ?>" data-tab-panel="messages" role="tabpanel" style="<?php echo 'messages' === $bn_pf_active ? '' : 'display:none;'; ?>"<?php echo 'messages' === $bn_pf_active ? '' : ' hidden'; ?>>
 				<style>
 					.pt-inbox-wrap {
-						max-width: 880px;
+						width: 100%;
+						max-width: 100%;
 						display: flex;
 						flex-direction: column;
 						gap: 14px;
@@ -548,22 +549,22 @@ do_action( 'buddynext_part_profile_tab_panel_before', $args );
 					.pt-inbox-filter-btn {
 						padding: 5px 12px;
 						border-radius: 999px;
-						border: 1px solid #e2e8f0;
-						background: #f8fafc;
-						color: #475569;
+						border: 1px solid #e2e8f0 !important;
+						background: #f8fafc !important;
+						color: #475569 !important;
 						font-size: 12px;
 						font-weight: 600;
 						cursor: pointer;
 						transition: all 0.15s ease;
 					}
 					.pt-inbox-filter-btn:hover {
-						background: #f1f5f9;
-						color: #0f172a;
+						background: #f1f5f9 !important;
+						color: #0f172a !important;
 					}
 					.pt-inbox-filter-btn.is-active {
-						background: #012068;
-						border-color: #012068;
-						color: #ffffff;
+						background: #012068 !important;
+						border-color: #012068 !important;
+						color: #ffffff !important;
 					}
 					#pt-profile-inbox-list {
 						display: flex;
@@ -715,9 +716,9 @@ do_action( 'buddynext_part_profile_tab_panel_before', $args );
 						display: inline-flex;
 						align-items: center;
 						gap: 6px;
-						background: #eff6ff;
-						border: 1px solid #bfdbfe;
-						color: #1d4ed8;
+						background: #eff6ff !important;
+						border: 1px solid #bfdbfe !important;
+						color: #1d4ed8 !important;
 						padding: 6px 14px;
 						border-radius: 8px;
 						font-size: 12.5px;
@@ -726,7 +727,7 @@ do_action( 'buddynext_part_profile_tab_panel_before', $args );
 						transition: background 0.15s ease;
 					}
 					.pt-msg-reply-toggle:hover {
-						background: #dbeafe;
+						background: #dbeafe !important;
 					}
 					.pt-msg-locked-box {
 						position: relative;
