@@ -272,7 +272,7 @@ class BuddyMeet_Component extends BP_Component {
 
         $group = groups_get_group( $group_id );
         $group_link = buddymeet_get_group_url( $group );
-        $meet_link = $group_link  . 'buddymeet/members/';
+        $meet_link = $group_link . buddymeet_get_slug() . '/members/';
         $return = array('redirect' => $meet_link);
 
         die(json_encode($return));

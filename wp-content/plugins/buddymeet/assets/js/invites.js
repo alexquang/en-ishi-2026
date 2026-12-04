@@ -198,11 +198,14 @@ jQuery(document).ready( function() {
 			api.addListener("videoConferenceLeft", function () {
 				 leaveMeeting(args.groupId);
 				const url = window.location.href;
-
-				const index = url.indexOf("/buddymeet/");
+				const slug = '/meet-group/';
+				const index = url.indexOf(slug);
+				const legacyIndex = index === -1 ? url.indexOf('/buddymeet/') : -1;
 
 				if (index !== -1) {
-					window.location.href = url.substring(0, index + "/buddymeet/".length);
+					window.location.href = url.substring(0, index + slug.length);
+				} else if (legacyIndex !== -1) {
+					window.location.href = url.substring(0, legacyIndex) + slug;
 				}
 
 			});

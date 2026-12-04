@@ -115,7 +115,7 @@ class BuddyMeet {
 		$this->lang_dir  = apply_filters( 'buddymeet_lang_dir', trailingslashit( $this->plugin_dir . 'languages' ) );
 
 		// BuddyMeet slug and name
-		$this->buddymeet_slug = apply_filters( 'buddymeet_slug', 'buddymeet' );
+		$this->buddymeet_slug = apply_filters( 'buddymeet_slug', 'meet-group' );
 		$this->buddymeet_name = apply_filters( 'buddymeet_name', 'BuddyMeet' );
 
 		$this->domain           = 'buddymeet';

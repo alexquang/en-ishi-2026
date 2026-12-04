@@ -1046,6 +1046,29 @@ function pt_rename_buddymeet_context($translated, $text, $context, $domain)
     return $translated;
 }
 
+add_filter('buddymeet_slug', static function () {
+    return 'meet-group';
+}, 99);
+
+add_filter('buddymeet_get_slug', static function () {
+    return 'meet-group';
+}, 99);
+
+/**
+ * Chuyển hướng URL cũ /groups/.../buddymeet/... sang /groups/.../meet-group/...
+ */
+add_action('template_redirect', static function () {
+    if (is_admin() || wp_doing_ajax() || wp_doing_cron() || (defined('REST_REQUEST') && REST_REQUEST)) {
+        return;
+    }
+    $req_uri = isset($_SERVER['REQUEST_URI']) ? wp_unslash((string) $_SERVER['REQUEST_URI']) : '';
+    if ($req_uri !== '' && preg_match('#^(/groups/[^/]+/)buddymeet(/.*)?$#i', $req_uri, $m)) {
+        $target = home_url($m[1] . 'meet-group' . ($m[2] ?? '/'));
+        wp_safe_redirect($target, 301);
+        exit;
+    }
+}, 2);
+
 /**
  * Gửi notification tới tất cả thành viên trong Group khi có thành viên mở Meet.
  * Có cooldown 15 phút cho mỗi (group_id, opener_id) để tránh spam khi reload trang.
