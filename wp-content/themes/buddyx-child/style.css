@@ -317,6 +317,8 @@ textarea,
   display: none !important;
 }
 .pt-member-level {
+  position: relative;
+  overflow: hidden;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -334,17 +336,39 @@ textarea,
   line-height: 1;
   white-space: nowrap;
 
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
-  transition: all 0.25s ease;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.18), 0 0 0 0 rgba(255, 255, 255, 0.35);
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease, filter 0.25s ease;
+  animation: ptMemberPulse 3.2s ease-in-out infinite;
   cursor: pointer;
 }
 
-.pt-member-level:hover {
-  transform: translateY(-1px);
-  filter: brightness(1.06);
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.22);
+.pt-member-level::after {
+  content: "";
+  position: absolute;
+  top: -20%;
+  left: -75%;
+  width: 55%;
+  height: 140%;
+  background: linear-gradient(
+    115deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.34) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  transform: skewX(-20deg);
+  pointer-events: none;
+  animation: ptMemberShimmer 3.6s ease-in-out infinite;
 }
+
+.pt-member-level:hover {
+  transform: translateY(-2px) scale(1.03);
+  filter: brightness(1.08);
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.24), 0 0 12px rgba(255, 255, 255, 0.28);
+}
+
 .pt-member-level a {
+  position: relative;
+  z-index: 1;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
@@ -356,12 +380,16 @@ textarea,
   color: #fff !important;
   text-decoration: none !important;
 }
+
 .pt-member-level a > span:not(.pt-member-level-ico) {
   display: inline-flex;
   align-items: center;
   line-height: 1;
 }
+
 .pt-member-level-ico {
+  position: relative;
+  top: 0.5px;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
@@ -369,11 +397,58 @@ textarea,
   width: 16px;
   height: 16px;
   line-height: 0 !important;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: ptMemberIcoFloat 2.8s ease-in-out infinite;
 }
+
+.pt-member-level:hover .pt-member-level-ico {
+  transform: scale(1.14) rotate(-6deg);
+}
+
 .pt-member-level-ico svg {
   width: 16px;
   height: 16px;
   display: block;
+}
+
+@keyframes ptMemberShimmer {
+  0%, 55% {
+    left: -75%;
+    opacity: 0;
+  }
+  65% {
+    opacity: 1;
+  }
+  100% {
+    left: 135%;
+    opacity: 0;
+  }
+}
+
+@keyframes ptMemberPulse {
+  0%, 100% {
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.18), 0 0 0 0 rgba(255, 255, 255, 0.28);
+  }
+  50% {
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.24), 0 0 0 4px rgba(255, 255, 255, 0);
+  }
+}
+
+@keyframes ptMemberIcoFloat {
+  0%, 100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-1px) scale(1.06);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pt-member-level,
+  .pt-member-level::after,
+  .pt-member-level-ico {
+    animation: none !important;
+  }
 }
 /* ===== Layout ===== */
 
