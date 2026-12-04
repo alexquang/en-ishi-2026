@@ -313,9 +313,9 @@ $pmpro_levels_url    = function_exists( 'pmpro_url' ) ? pmpro_url( 'levels' ) : 
         <?php if ( ! $has_paid_membership ) : ?>
             <div style="text-align:center;padding:36px 20px;">
                 <div style="width:56px;height:56px;margin:0 auto 14px;border-radius:50%;background:#fef2f2;color:#ef4444;display:flex;align-items:center;justify-content:center;font-size:24px;">&#128274;</div>
-                <h3 class="pt-mv-title" style="margin-bottom:8px;">Membership Upgrade Required</h3>
+                <h3 class="pt-mv-title" style="margin-bottom:8px;">Upgrade Required</h3>
                 <p class="pt-mv-subtitle" style="max-width:440px;margin:0 auto 20px;">
-                    Free accounts cannot use Metaverse Config. Please upgrade your Paid Memberships Pro plan to upload custom images, video clips, and customize your 3D space.
+                    You need to upgrade your account to use this feature.
                 </p>
                 <a href="<?php echo esc_url( $pmpro_levels_url ); ?>" class="pt-mv-btn-primary" style="display:inline-flex;align-items:center;text-decoration:none;padding:0 22px;">
                     Upgrade Membership
@@ -407,7 +407,7 @@ $pmpro_levels_url    = function_exists( 'pmpro_url' ) ? pmpro_url( 'levels' ) : 
         <div style="width:48px;height:48px;margin:0 auto 12px;border-radius:50%;background:#fef2f2;color:#ef4444;display:flex;align-items:center;justify-content:center;font-size:20px;">&#128274;</div>
         <h3 style="margin:0 0 8px;font-size:18px;font-weight:700;color:#0f172a;">Upgrade Required</h3>
         <p style="margin:0 0 20px;font-size:14px;color:#475569;line-height:1.5;">
-            Free accounts cannot use Metaverse Config. Please upgrade your membership plan to unlock this feature.
+            You need to upgrade your account to use this feature.
         </p>
         <div style="display:flex;justify-content:center;gap:10px;">
             <button type="button" id="ptMvFreeDialogOk" class="pt-mv-btn-secondary">Close</button>
@@ -441,7 +441,7 @@ $pmpro_levels_url    = function_exists( 'pmpro_url' ) ? pmpro_url( 'levels' ) : 
         if (tabBtn) {
             showFreeDialog();
         }
-    });
+    }, true);
 
     <?php if ( 'metaverse-config' === $active_tab ) : ?>
     showFreeDialog();

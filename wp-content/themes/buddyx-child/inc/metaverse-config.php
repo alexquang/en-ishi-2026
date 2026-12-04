@@ -11,34 +11,28 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 if ( ! function_exists( 'pt_mv_user_has_paid_membership' ) ) {
     function pt_mv_user_has_paid_membership( int $user_id ): bool {
-        if ( ! function_exists( 'pmpro_getMembershipLevelForUser' ) ) {
-            return true;
-        }
-        $levels = function_exists( 'pmpro_getMembershipLevelsForUser' )
-            ? pmpro_getMembershipLevelsForUser( $user_id )
-            : array();
-
-        if ( empty( $levels ) || ! is_array( $levels ) ) {
-            $single = pmpro_getMembershipLevelForUser( $user_id, true );
-            $levels = ! empty( $single ) ? array( $single ) : array();
-        }
-
-        if ( empty( $levels ) ) {
+        if ( $user_id <= 0 ) {
             return false;
         }
 
-        foreach ( $levels as $level ) {
-            $lvl_id = (int) ( $level->id ?? $level->ID ?? 0 );
-            if ( $lvl_id <= 0 ) {
-                continue;
+        if ( function_exists( 'pt_get_member_level_name' ) ) {
+            $lvl_name = strtolower( trim( (string) pt_get_member_level_name( $user_id ) ) );
+            if ( $lvl_name === '' || $lvl_name === 'free' || strpos( $lvl_name, 'free' ) !== false ) {
+                return false;
             }
-            $name = strtolower( trim( (string) ( $level->name ?? '' ) ) );
-            if ( $name !== '' && $name !== 'free' && strpos( $name, 'free' ) === false ) {
-                return true;
-            }
+            return true;
         }
 
-        return false;
+        if ( ! function_exists( 'pmpro_getMembershipLevelForUser' ) ) {
+            return true;
+        }
+
+        $single = pmpro_getMembershipLevelForUser( $user_id, true );
+        if ( empty( $single ) ) {
+            return false;
+        }
+        $name = strtolower( trim( (string) ( $single->name ?? '' ) ) );
+        return ( $name !== '' && $name !== 'free' && strpos( $name, 'free' ) === false );
     }
 }
 
