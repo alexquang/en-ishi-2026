@@ -280,6 +280,20 @@ class BuddyMeet_Component extends BP_Component {
 
     public function format_notifications($action, $item_id, $secondary_item_id, $total_items, $format = 'string'){
         switch ( $action ) {
+            case 'group_meet_opened':
+                $group_id          = (int) $item_id;
+                $opener_id         = (int) $secondary_item_id;
+                $notification_id   = bp_get_the_notification_id();
+                $group             = groups_get_group( $group_id );
+                $user_fullname     = bp_core_get_user_displayname( $opener_id );
+                $group_name        = $group ? $group->name : __( 'Group', 'buddymeet' );
+                $group_link        = $group ? buddymeet_get_group_url( $group ) : home_url( '/groups/' );
+                $notification_link = trailingslashit( $group_link ) . buddymeet_get_slug() . '/';
+                $text              = sprintf( __( '%1$s opened Meet in group "%2$s"', 'buddymeet' ), $user_fullname, $group_name );
+
+                bp_notifications_mark_notification( $notification_id, false );
+
+                return apply_filters( 'buddymeet_' . $action . '_notification', '<a href="' . esc_url( $notification_link ) . '">' . esc_html( $text ) . '</a>', $group_link, $user_fullname, $group_name, $text, $notification_link );
             case 'members_send_invites':
                 $group_id = $item_id;
 

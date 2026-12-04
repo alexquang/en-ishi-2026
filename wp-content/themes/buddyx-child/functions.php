@@ -1046,6 +1046,102 @@ function pt_rename_buddymeet_context($translated, $text, $context, $domain)
     return $translated;
 }
 
+/**
+ * Gửi notification tới tất cả thành viên trong Group khi có thành viên mở Meet.
+ * Có cooldown 15 phút cho mỗi (group_id, opener_id) để tránh spam khi reload trang.
+ */
+add_action('pt_buddymeet_group_opened', static function ($group_id, $opener_id, $meet_url = '') {
+    $group_id  = (int) $group_id;
+    $opener_id = (int) $opener_id;
+    if ($group_id <= 0 || $opener_id <= 0 || !function_exists('groups_get_group')) {
+        return;
+    }
+
+    $cooldown_key = 'pt_meet_open_notif_' . $group_id . '_' . $opener_id;
+    if (get_transient($cooldown_key)) {
+        return;
+    }
+    set_transient($cooldown_key, 1, 15 * MINUTE_IN_SECONDS);
+
+    $group = groups_get_group($group_id);
+    if (!$group || empty($group->id)) {
+        return;
+    }
+
+    $opener = get_userdata($opener_id);
+    $opener_name = $opener ? ($opener->display_name ?: $opener->user_login) : ('User #' . $opener_id);
+    $group_name  = (string) ($group->name ?? 'Group');
+
+    if ($meet_url === '' && function_exists('bp_get_group_url')) {
+        $meet_url = trailingslashit(bp_get_group_url($group)) . (function_exists('buddymeet_get_slug') ? buddymeet_get_slug() : 'buddymeet') . '/';
+    }
+
+    if (!function_exists('groups_get_group_members')) {
+        return;
+    }
+
+    $members_res = groups_get_group_members([
+        'group_id'            => $group_id,
+        'exclude_admins_mods' => false,
+        'exclude_banned'      => true,
+        'per_page'            => 500,
+        'page'                => 1,
+    ]);
+
+    $members = !empty($members_res['members']) && is_array($members_res['members']) ? $members_res['members'] : [];
+    if (empty($members)) {
+        return;
+    }
+
+    $notif_msg  = sprintf('%s is opening Meet in group "%s". Join now!', $opener_name, $group_name);
+    $notif_svc  = function_exists('buddynext_service') ? buddynext_service('notifications') : null;
+    $has_bn_svc = is_object($notif_svc) && method_exists($notif_svc, 'create');
+    $has_bp_not = function_exists('bp_is_active') && bp_is_active('notifications') && function_exists('bp_notifications_add_notification');
+    $comp_slug  = function_exists('buddymeet_get_slug') ? buddymeet_get_slug() : 'buddymeet';
+
+    foreach ($members as $member) {
+        $member_id = (int) ($member->ID ?? 0);
+        if ($member_id <= 0 || $member_id === $opener_id) {
+            continue;
+        }
+
+        if ($has_bn_svc) {
+            try {
+                $notif_svc->create([
+                    'recipient_id' => $member_id,
+                    'actor_id'     => $opener_id,
+                    'sender_id'    => $opener_id,
+                    'type'         => 'groups',
+                    'object_type'  => 'buddymeet',
+                    'object_id'    => $group_id,
+                    'data'         => [
+                        'url'     => $meet_url,
+                        'message' => $notif_msg,
+                    ],
+                    'url'          => $meet_url,
+                    'title'        => $group_name . ' - Meet',
+                    'message'      => $notif_msg,
+                    'body'         => $notif_msg,
+                ]);
+            } catch (\Throwable $e) {
+            }
+        }
+
+        if ($has_bp_not) {
+            bp_notifications_add_notification([
+                'user_id'           => $member_id,
+                'item_id'           => $group_id,
+                'secondary_item_id' => $opener_id,
+                'component_name'    => $comp_slug,
+                'component_action'  => 'group_meet_opened',
+                'date_notified'     => bp_core_current_time(),
+                'is_new'            => 1,
+                'allow_duplicate'   => false,
+            ]);
+        }
+    }
+}, 10, 3);
+
 add_filter('bp_nouveau_get_nav_link_text', function ($link_text, $nav_item, $displayed_nav) {
 
     if (

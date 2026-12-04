@@ -4,6 +4,10 @@ if ( !defined( 'ABSPATH' ) ) exit;
 $group = groups_get_current_group();
 $group_name = $group ? $group->name : __('Group Meeting', 'buddymeet');
 $meet_url = $group ? trailingslashit(bp_get_group_url($group)) . buddymeet_get_slug() . '/' : '';
+
+if (is_user_logged_in() && $group && !empty($group->id)) {
+    do_action('pt_buddymeet_group_opened', (int) $group->id, get_current_user_id(), $meet_url);
+}
 ?>
 
 <div class="group-meet pt-buddymeet-container" style="background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:16px;box-shadow:0 2px 10px rgba(15,23,42,0.04);">
