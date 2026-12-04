@@ -127,13 +127,30 @@ defined('ABSPATH') || exit;
         </div>
 
         <!-- Membership Level -->
+        <?php
+        $bal_level_icon = function_exists('enishi_get_membership_level_icon_data')
+            ? enishi_get_membership_level_icon_data((string) ($summary['level_name'] ?? 'Free'))
+            : null;
+        ?>
         <div class="pt-bal-stat-card pt-bal-stat-card--level rounded-2xl p-4 bg-gradient-to-br from-amber-50 to-orange-50/60 border border-amber-200/80 flex flex-col justify-between">
             <div class="pt-bal-stat-top flex items-center justify-between mb-2">
                 <span class="pt-bal-stat-label text-xs font-semibold uppercase tracking-wider text-amber-700">
                     <?php esc_html_e('Membership Level', 'buddyx-child'); ?>
                 </span>
-                <span class="pt-bal-stat-badge w-7 h-7 rounded-lg bg-amber-500/15 text-amber-600 flex items-center justify-center text-xs">
-                    <i class="fa-solid fa-medal"></i>
+                <span
+                    class="pt-bal-stat-badge w-7 h-7 rounded-lg flex items-center justify-center text-xs"
+                    style="<?php echo $bal_level_icon ? esc_attr(sprintf('background:%s;color:%s;', $bal_level_icon['ico_bg'], $bal_level_icon['ico_fg'])) : ''; ?>"
+                >
+                    <?php if ($bal_level_icon) : ?>
+                        <span class="w-4 h-4 inline-flex items-center justify-center [&>svg]:w-4 [&>svg]:h-4" aria-hidden="true">
+                            <?php
+                            // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+                            echo $bal_level_icon['svg'];
+                            ?>
+                        </span>
+                    <?php else : ?>
+                        <i class="fa-solid fa-medal"></i>
+                    <?php endif; ?>
                 </span>
             </div>
             <div class="pt-bal-stat-value text-lg font-bold text-slate-900 truncate">

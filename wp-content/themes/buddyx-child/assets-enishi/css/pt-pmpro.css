@@ -1010,15 +1010,15 @@ body.membership-account-page .site-footer-wrapper {
   gap: 12px;
   padding: 12px 14px;
   border-radius: 12px;
-  background: #eff6ff;
+  background: var(--pt-plan-bg, #eff6ff);
 }
 
 .pt-pmpro-acc-plan-ico {
   width: 34px;
   height: 34px;
   border-radius: 9px;
-  background: #1d4ed8;
-  color: #ffffff;
+  background: var(--pt-plan-ico-bg, #1d4ed8);
+  color: var(--pt-plan-ico-fg, #ffffff);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1278,6 +1278,29 @@ body.membership-account-page .site-footer-wrapper {
   font-size: 15px;
   font-weight: 700;
   color: #0f172a;
+}
+
+.pmpro .pt-pmpro-level-name-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pmpro .pt-pmpro-level-ico {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--pt-plan-ico-bg, #1d4ed8);
+  color: var(--pt-plan-ico-fg, #ffffff);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.pmpro .pt-pmpro-level-ico svg {
+  width: 18px;
+  height: 18px;
 }
 
 .pmpro .pmpro_levels_table .pmpro_level-price {

@@ -191,9 +191,29 @@ if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $orders_table)) === $or
                 </a>
             </div>
 
-            <div class="pt-pmpro-acc-plan-box">
+            <?php
+            $plan_icon = function_exists('enishi_get_membership_level_icon_data')
+                ? enishi_get_membership_level_icon_data($level_name, $active_level_id)
+                : [
+                    'key'    => 'default',
+                    'bg'     => '#eff6ff',
+                    'ico_bg' => '#1d4ed8',
+                    'ico_fg' => '#ffffff',
+                    'svg'    => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
+                ];
+            $plan_style = sprintf(
+                '--pt-plan-bg:%s;--pt-plan-ico-bg:%s;--pt-plan-ico-fg:%s;',
+                esc_attr($plan_icon['bg']),
+                esc_attr($plan_icon['ico_bg']),
+                esc_attr($plan_icon['ico_fg'])
+            );
+            ?>
+            <div class="pt-pmpro-acc-plan-box is-level-<?php echo esc_attr($plan_icon['key']); ?>" style="<?php echo $plan_style; ?>">
                 <span class="pt-pmpro-acc-plan-ico" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                    <?php
+                    // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+                    echo $plan_icon['svg'];
+                    ?>
                 </span>
                 <span class="pt-pmpro-acc-plan-name">
                     <?php echo esc_html($level_name . ' ' . __('Plan', 'buddyx-child')); ?>
