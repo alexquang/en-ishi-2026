@@ -288,7 +288,7 @@ class BuddyMeet_Component extends BP_Component {
                 $user_fullname     = bp_core_get_user_displayname( $opener_id );
                 $group_name        = $group ? $group->name : __( 'Group', 'buddymeet' );
                 $group_link        = $group ? buddymeet_get_group_url( $group ) : home_url( '/groups/' );
-                $notification_link = trailingslashit( $group_link ) . buddymeet_get_slug() . '/';
+                $notification_link = trailingslashit( $group_link ) . buddymeet_get_slug() . '/group/';
                 $text              = sprintf( __( '%1$s opened Meet in group "%2$s"', 'buddymeet' ), $user_fullname, $group_name );
 
                 bp_notifications_mark_notification( $notification_id, false );
