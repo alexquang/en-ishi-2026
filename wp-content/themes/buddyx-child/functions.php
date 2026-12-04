@@ -6736,6 +6736,7 @@ require_once get_stylesheet_directory() . '/inc/metaverse-chat.php';
 require_once get_stylesheet_directory() . '/inc/metaverse-config.php';
 require_once get_stylesheet_directory() . '/inc/metaverse-rooms.php';
 require_once get_stylesheet_directory() . '/inc/error-handler.php';
+require_once get_stylesheet_directory() . '/inc/pmpro-google-login.php';
 
 
 

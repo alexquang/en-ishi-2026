@@ -11,8 +11,13 @@
 defined('ABSPATH') || exit;
 
 if (!is_user_logged_in()) {
-    // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-    echo pmpro_shortcode_account('');
+    if (function_exists('enishi_render_google_login_card')) {
+        // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+        echo enishi_render_google_login_card(home_url('/membership-account/'));
+    } else {
+        // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+        echo pmpro_shortcode_account('');
+    }
     return;
 }
 
