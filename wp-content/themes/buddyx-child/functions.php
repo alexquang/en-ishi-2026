@@ -6732,6 +6732,8 @@ add_action('wp_footer', function () {
     <?php
 }, 1000);
 
+require_once get_stylesheet_directory() . '/inc/metaverse-chat.php';
+
 
 
 

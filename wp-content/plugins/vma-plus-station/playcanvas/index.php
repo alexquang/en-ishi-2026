@@ -21,6 +21,7 @@
         $oc_user = is_user_logged_in() ? wp_get_current_user() : null;
         echo wp_json_encode( $oc_user && $oc_user->display_name ? $oc_user->display_name : 'Avatar' );
         ?>;
+        window.OC_AJAX_URL = <?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>;
     </script>
     <script src="<?php echo esc_url( plugin_dir_url( __FILE__ ) . '__settings__.js' ); ?>"></script>
     <link href="<?php echo esc_url( plugin_dir_url( __DIR__ ) . 'bootstrap.css' ); ?>" rel="stylesheet">
@@ -152,9 +153,30 @@ window.OC_DEMO_IMAGES = <?php echo wp_json_encode( array(
                     </button>
                 </div>
             </div>
+
+            <div class="oc-online-wrap">
+                <button type="button" class="oc-pill oc-online-btn" id="ocOnlineBtn" title="Online Users" aria-label="Online Users">
+                    <span class="oc-live-dot" aria-hidden="true"></span>
+                    <span id="ocOnlineCount">1</span>
+                    <span>online</span>
+                </button>
+                <div class="oc-online-popover" id="ocOnlinePopover">
+                    <div class="oc-online-title">People in Space</div>
+                    <div id="ocOnlineList"></div>
+                </div>
+            </div>
         </div>
 
         <div class="oc-hud-actions">
+            <button type="button" class="oc-icon-btn oc-avatar-btn oc-mic-btn" id="ocMicBtn" title="Voice Chat (Microphone)" aria-label="Toggle Microphone">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                    <line x1="12" y1="19" x2="12" y2="23"></line>
+                    <line x1="8" y1="23" x2="16" y2="23"></line>
+                </svg>
+                <span>Mic Off</span>
+            </button>
             <button type="button" class="oc-icon-btn oc-avatar-btn" id="ocMediaBtn" title="Gallery &amp; Clips" aria-label="Gallery and Clips">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
@@ -206,6 +228,33 @@ window.OC_DEMO_IMAGES = <?php echo wp_json_encode( array(
             <span class="oc-hint-item"><span class="oc-kbd">Click</span> Interact</span>
             <button type="button" class="oc-bar-close" id="ocBarClose" title="Hide hints" aria-label="Hide hints">&times;</button>
         </div>
+    </div>
+</div>
+
+<!-- Bottom-Left Live Chat Panel -->
+<div class="oc-chat-panel" id="ocChatPanel">
+    <div class="oc-chat-header" id="ocChatToggleBtn" title="Toggle Chat">
+        <span class="oc-chat-header-title">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+            </svg>
+            <span>Space Chat</span>
+            <span class="oc-chat-unread" id="ocChatUnread">0</span>
+        </span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="6 9 12 15 18 9"></polyline>
+        </svg>
+    </div>
+    <div class="oc-chat-body" id="ocChatMessages"></div>
+    <div class="oc-chat-reacts">
+        <button type="button" class="oc-react-btn" data-emoji="👋">👋</button>
+        <button type="button" class="oc-react-btn" data-emoji="🔥">🔥</button>
+        <button type="button" class="oc-react-btn" data-emoji="👏">👏</button>
+        <button type="button" class="oc-react-btn" data-emoji="❤️">❤️</button>
+    </div>
+    <div class="oc-chat-form">
+        <input type="text" class="oc-chat-input" id="ocChatInput" placeholder="Say something..." maxlength="300" autocomplete="off">
+        <button type="button" class="oc-chat-send" id="ocChatSendBtn">Send</button>
     </div>
 </div>
 
@@ -496,6 +545,7 @@ window.OC_DEMO_IMAGES = <?php echo wp_json_encode( array(
     <script src="<?php echo esc_url( plugin_dir_url( __FILE__ ) . '__loading__.js?ver=' . rawurlencode( $playcanvas_ver . '.1' ) ); ?>"></script>
     <script src="<?php echo esc_url( plugin_dir_url( __FILE__ ) . 'oncyber-avatar.js?ver=' . rawurlencode( $playcanvas_ver . '.2' ) ); ?>"></script>
     <script src="<?php echo esc_url( plugin_dir_url( __FILE__ ) . 'oncyber-demo-media.js?ver=' . rawurlencode( $playcanvas_ver . '.1' ) ); ?>"></script>
+    <script src="<?php echo esc_url( plugin_dir_url( __FILE__ ) . 'oncyber-chat.js?ver=' . rawurlencode( $playcanvas_ver . '.1' ) ); ?>"></script>
     <script src="<?php echo esc_url( plugin_dir_url( __DIR__ ) . 'bootstrap.bundle.js' ); ?>"></script>
 </body>
 </html>
