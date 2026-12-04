@@ -501,7 +501,284 @@ do_action( 'buddynext_part_profile_tab_panel_before', $args );
 
 			<?php if ( $bn_pf_is_owner ) : ?>
 			<div class="bn-pf-tab-pane<?php echo 'messages' === $bn_pf_active ? ' is-active' : ''; ?>" data-tab-panel="messages" role="tabpanel" style="<?php echo 'messages' === $bn_pf_active ? '' : 'display:none;'; ?>"<?php echo 'messages' === $bn_pf_active ? '' : ' hidden'; ?>>
-				<div id="pt-profile-inbox-list" style="display:flex;flex-direction:column;gap:12px;">
+				<style>
+					.pt-inbox-wrap {
+						max-width: 880px;
+						display: flex;
+						flex-direction: column;
+						gap: 14px;
+					}
+					.pt-inbox-toolbar {
+						display: flex;
+						flex-wrap: wrap;
+						align-items: center;
+						justify-content: space-between;
+						gap: 10px;
+						padding: 12px 16px;
+						background: #ffffff;
+						border: 1px solid #e2e8f0;
+						border-radius: 14px;
+					}
+					.pt-inbox-title-row {
+						display: flex;
+						align-items: center;
+						gap: 8px;
+						font-size: 15px;
+						font-weight: 700;
+						color: #0f172a;
+					}
+					.pt-inbox-count {
+						display: inline-flex;
+						align-items: center;
+						justify-content: center;
+						min-width: 22px;
+						height: 22px;
+						padding: 0 7px;
+						border-radius: 999px;
+						background: #eff6ff;
+						color: #1d4ed8;
+						font-size: 12px;
+						font-weight: 700;
+					}
+					.pt-inbox-filters {
+						display: flex;
+						flex-wrap: wrap;
+						gap: 6px;
+					}
+					.pt-inbox-filter-btn {
+						padding: 5px 12px;
+						border-radius: 999px;
+						border: 1px solid #e2e8f0;
+						background: #f8fafc;
+						color: #475569;
+						font-size: 12px;
+						font-weight: 600;
+						cursor: pointer;
+						transition: all 0.15s ease;
+					}
+					.pt-inbox-filter-btn:hover {
+						background: #f1f5f9;
+						color: #0f172a;
+					}
+					.pt-inbox-filter-btn.is-active {
+						background: #012068;
+						border-color: #012068;
+						color: #ffffff;
+					}
+					#pt-profile-inbox-list {
+						display: flex;
+						flex-direction: column;
+						gap: 12px;
+					}
+					.pt-msg-card {
+						padding: 16px 18px !important;
+						border: 1px solid #e2e8f0 !important;
+						border-radius: 14px !important;
+						background: #ffffff !important;
+						box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+						transition: border-color 0.15s ease, box-shadow 0.15s ease;
+					}
+					.pt-msg-card:hover {
+						border-color: #cbd5e1 !important;
+						box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06);
+					}
+					.pt-msg-header {
+						display: flex;
+						justify-content: space-between;
+						align-items: flex-start;
+						gap: 12px;
+						margin-bottom: 12px;
+					}
+					.pt-msg-sender-wrap {
+						display: flex;
+						align-items: center;
+						gap: 11px;
+						min-width: 0;
+					}
+					.pt-msg-avatar {
+						width: 38px;
+						height: 38px;
+						border-radius: 50%;
+						color: #ffffff;
+						font-size: 13px;
+						font-weight: 700;
+						display: inline-flex;
+						align-items: center;
+						justify-content: center;
+						flex-shrink: 0;
+						letter-spacing: 0.03em;
+					}
+					.pt-msg-sender-info {
+						min-width: 0;
+					}
+					.pt-msg-sender-name {
+						font-size: 14.5px;
+						font-weight: 700;
+						color: #0f172a;
+						line-height: 1.25;
+					}
+					.pt-msg-place-pill {
+						display: inline-flex;
+						align-items: center;
+						gap: 4px;
+						margin-top: 3px;
+						padding: 2px 8px;
+						border-radius: 999px;
+						background: #fef2f2;
+						color: #dc2626;
+						font-size: 11.5px;
+						font-weight: 600;
+					}
+					.pt-msg-right-meta {
+						display: flex;
+						flex-direction: column;
+						align-items: flex-end;
+						gap: 4px;
+						flex-shrink: 0;
+					}
+					.pt-msg-time {
+						font-size: 11.5px;
+						color: #64748b;
+					}
+					.pt-msg-status-pill {
+						display: inline-flex;
+						align-items: center;
+						gap: 4px;
+						padding: 2px 9px;
+						border-radius: 999px;
+						font-size: 11px;
+						font-weight: 700;
+					}
+					.pt-msg-status-pill.is-replied {
+						background: #ecfdf5;
+						color: #059669;
+					}
+					.pt-msg-status-pill.is-pending {
+						background: #eff6ff;
+						color: #2563eb;
+					}
+					.pt-msg-status-pill.is-locked {
+						background: #f1f5f9;
+						color: #64748b;
+					}
+					.pt-msg-body-box {
+						background: #f8fafc;
+						border: 1px solid #f1f5f9;
+						border-radius: 10px;
+						padding: 12px 14px;
+					}
+					.pt-msg-subject {
+						font-size: 13.5px;
+						font-weight: 700;
+						color: #1e293b;
+						margin-bottom: 5px;
+					}
+					.pt-msg-text {
+						font-size: 13.5px;
+						color: #334155;
+						line-height: 1.6;
+						white-space: pre-line;
+					}
+					.pt-msg-reply-bubble {
+						margin-top: 10px;
+						margin-left: 18px;
+						padding: 10px 14px;
+						background: #f0fdf4;
+						border: 1px solid #bbf7d0;
+						border-left: 3px solid #16a34a;
+						border-radius: 10px;
+					}
+					.pt-msg-reply-head {
+						display: flex;
+						align-items: center;
+						justify-content: space-between;
+						gap: 8px;
+						font-size: 11.5px;
+						font-weight: 700;
+						color: #15803d;
+						margin-bottom: 4px;
+					}
+					.pt-msg-reply-text {
+						font-size: 13px;
+						color: #166534;
+						line-height: 1.5;
+						white-space: pre-line;
+					}
+					.pt-msg-actions {
+						margin-top: 10px;
+						display: flex;
+						align-items: center;
+						justify-content: flex-end;
+						gap: 8px;
+					}
+					.pt-msg-reply-toggle {
+						display: inline-flex;
+						align-items: center;
+						gap: 6px;
+						background: #eff6ff;
+						border: 1px solid #bfdbfe;
+						color: #1d4ed8;
+						padding: 6px 14px;
+						border-radius: 8px;
+						font-size: 12.5px;
+						font-weight: 600;
+						cursor: pointer;
+						transition: background 0.15s ease;
+					}
+					.pt-msg-reply-toggle:hover {
+						background: #dbeafe;
+					}
+					.pt-msg-locked-box {
+						position: relative;
+						padding: 16px 14px;
+						border-radius: 10px;
+						background: #f8fafc;
+						border: 1px dashed #cbd5e1;
+					}
+					.pt-msg-locked-blur {
+						filter: blur(5px);
+						user-select: none;
+						color: #94a3b8;
+						font-size: 13px;
+					}
+					.pt-msg-locked-overlay {
+						position: absolute;
+						inset: 0;
+						display: flex;
+						align-items: center;
+						justify-content: center;
+						gap: 10px;
+						flex-wrap: wrap;
+						font-size: 13px;
+						font-weight: 600;
+						color: #334155;
+						padding: 8px 12px;
+						text-align: center;
+					}
+					.pt-msg-upgrade-btn {
+						background: linear-gradient(135deg, #ef4444, #dc2626);
+						color: #ffffff !important;
+						padding: 5px 12px;
+						border-radius: 8px;
+						font-size: 12px;
+						font-weight: 700;
+						text-decoration: none !important;
+						box-shadow: 0 2px 6px rgba(220, 38, 38, 0.25);
+					}
+				</style>
+				<div class="pt-inbox-wrap">
+					<div class="pt-inbox-toolbar">
+						<div class="pt-inbox-title-row">
+							<span><?php esc_html_e( 'Inbox Messages', 'buddynext' ); ?></span>
+							<span class="pt-inbox-count" id="pt-inbox-total-count">0</span>
+						</div>
+						<div class="pt-inbox-filters" role="group" aria-label="Filter messages">
+							<button type="button" class="pt-inbox-filter-btn is-active" data-filter="all">Tất cả</button>
+							<button type="button" class="pt-inbox-filter-btn" data-filter="pending">Chờ phản hồi</button>
+							<button type="button" class="pt-inbox-filter-btn" data-filter="replied">Đã trả lời</button>
+						</div>
+					</div>
+					<div id="pt-profile-inbox-list">
 				<?php
 				if ( function_exists( 'pt_get_place_inbox_for_viewer' ) ) {
 					$pt_inbox_data = pt_get_place_inbox_for_viewer( $bn_pf_uid );
@@ -513,31 +790,63 @@ do_action( 'buddynext_part_profile_tab_panel_before', $args );
 				$pt_upgrade_url = (string) $pt_inbox_data['upgrade_url'];
 				if ( ! empty( $pt_inbox ) ) :
 					foreach ( $pt_inbox as $pt_msg ) :
-						$pt_locked = ! empty( $pt_msg['locked'] );
+						$pt_locked   = ! empty( $pt_msg['locked'] );
+						$pt_replied  = ! empty( $pt_msg['replied'] ) && ! empty( $pt_msg['reply_text'] );
+						$pt_sname    = (string) ( $pt_msg['sender_name'] ?? 'User' );
+						$pt_words    = preg_split( '/\s+/', trim( $pt_sname ) );
+						$pt_initials = ! empty( $pt_words[0] ) ? mb_strtoupper( mb_substr( $pt_words[0], 0, 1 ) ) : 'U';
+						if ( is_array( $pt_words ) && count( $pt_words ) > 1 ) {
+							$pt_initials .= mb_strtoupper( mb_substr( end( $pt_words ), 0, 1 ) );
+						}
 				?>
-						<div class="bn-card" style="padding:14px 16px;border:1px solid #e2e8f0;border-radius:10px;background:#fff;">
-							<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
-								<strong><?php echo esc_html( (string) ( $pt_msg['sender_name'] ?? 'User' ) ); ?></strong>
-								<span style="font-size:12px;color:#64748b;"><?php echo esc_html( (string) ( $pt_msg['created_at'] ?? '' ) ); ?></span>
+						<div class="bn-card pt-msg-card">
+							<div class="pt-msg-header">
+								<div class="pt-msg-sender-wrap">
+									<span class="pt-msg-avatar" style="background:linear-gradient(135deg,#012068,#2563eb);"><?php echo esc_html( $pt_initials ); ?></span>
+									<div class="pt-msg-sender-info">
+										<div class="pt-msg-sender-name"><?php echo esc_html( $pt_sname ); ?></div>
+										<?php if ( ! empty( $pt_msg['place_name'] ) ) : ?>
+											<span class="pt-msg-place-pill">📍 <?php echo esc_html( (string) $pt_msg['place_name'] ); ?></span>
+										<?php endif; ?>
+									</div>
+								</div>
+								<div class="pt-msg-right-meta">
+									<?php if ( $pt_locked ) : ?>
+										<span class="pt-msg-status-pill is-locked">🔒 Đã khóa</span>
+									<?php elseif ( $pt_replied ) : ?>
+										<span class="pt-msg-status-pill is-replied">✓ Đã trả lời</span>
+									<?php else : ?>
+										<span class="pt-msg-status-pill is-pending">● Chờ phản hồi</span>
+									<?php endif; ?>
+									<span class="pt-msg-time"><?php echo esc_html( (string) ( $pt_msg['created_at'] ?? '' ) ); ?></span>
+								</div>
 							</div>
-							<?php if ( ! empty( $pt_msg['place_name'] ) ) : ?>
-								<div style="font-size:12px;color:#ef4444;margin-bottom:4px;">📍 <?php echo esc_html( (string) $pt_msg['place_name'] ); ?></div>
-							<?php endif; ?>
 							<?php if ( $pt_locked ) : ?>
-								<div style="position:relative;padding:10px 12px;border-radius:8px;background:#f1f5f9;">
-									<div style="filter:blur(4px);user-select:none;color:#64748b;">██████ ████ ███████ ██████ ████</div>
-									<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:8px;font-size:13px;font-weight:600;color:#334155;">
-										🔒 Nâng cấp gói PMP Pro trả phí để đọc tin nhắn này
+								<div class="pt-msg-locked-box">
+									<div class="pt-msg-locked-blur">██████ ████ ███████ ██████ ████ ███████ ████</div>
+									<div class="pt-msg-locked-overlay">
+										<span>🔒 Nâng cấp gói PMP Pro trả phí để đọc tin nhắn này</span>
 										<?php if ( $pt_upgrade_url ) : ?>
-											<a href="<?php echo esc_url( $pt_upgrade_url ); ?>" style="background:#ef4444;color:#fff;padding:3px 10px;border-radius:6px;text-decoration:none;">Nâng cấp</a>
+											<a href="<?php echo esc_url( $pt_upgrade_url ); ?>" class="pt-msg-upgrade-btn">Nâng cấp</a>
 										<?php endif; ?>
 									</div>
 								</div>
 							<?php else : ?>
-								<?php if ( ! empty( $pt_msg['subject'] ) ) : ?>
-									<div style="font-weight:600;margin-bottom:4px;"><?php echo esc_html( (string) $pt_msg['subject'] ); ?></div>
+								<div class="pt-msg-body-box">
+									<?php if ( ! empty( $pt_msg['subject'] ) ) : ?>
+										<div class="pt-msg-subject"><?php echo esc_html( (string) $pt_msg['subject'] ); ?></div>
+									<?php endif; ?>
+									<div class="pt-msg-text"><?php echo esc_html( (string) ( $pt_msg['message'] ?? '' ) ); ?></div>
+								</div>
+								<?php if ( $pt_replied ) : ?>
+									<div class="pt-msg-reply-bubble">
+										<div class="pt-msg-reply-head">
+											<span>✓ Bạn đã trả lời</span>
+											<span><?php echo esc_html( (string) ( $pt_msg['replied_at'] ?? '' ) ); ?></span>
+										</div>
+										<div class="pt-msg-reply-text"><?php echo esc_html( (string) $pt_msg['reply_text'] ); ?></div>
+									</div>
 								<?php endif; ?>
-								<div style="font-size:14px;color:#334155;white-space:pre-line;"><?php echo esc_html( (string) ( $pt_msg['message'] ?? '' ) ); ?></div>
 							<?php endif; ?>
 						</div>
 				<?php
@@ -548,17 +857,56 @@ do_action( 'buddynext_part_profile_tab_panel_before', $args );
 						<div class="bn-empty-title"><?php esc_html_e( 'No messages received yet', 'buddynext' ); ?></div>
 					</div>
 				<?php endif; ?>
+					</div>
 				</div>
 				<script>
 				(function () {
 					const listEl = document.getElementById('pt-profile-inbox-list');
 					const paneEl = listEl ? listEl.closest('[data-tab-panel="messages"]') : null;
+					const countEl = document.getElementById('pt-inbox-total-count');
 					if (!listEl || !paneEl) return;
 					const ajaxUrl = <?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>;
 					const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 					const emojis = ['😀','😂','😍','🥰','👍','❤️','🙏','🎉','🔥','👏','😢','😮'];
+					const avatarPalette = [
+						'linear-gradient(135deg,#012068,#2563eb)',
+						'linear-gradient(135deg,#0f766e,#14b8a6)',
+						'linear-gradient(135deg,#7c3aed,#a855f7)',
+						'linear-gradient(135deg,#b45309,#f59e0b)',
+						'linear-gradient(135deg,#be123c,#f43f5e)'
+					];
 					let lastSig = '';
 					let activeReplyId = '';
+					let currentFilter = 'all';
+
+					function getAvatarInfo(name) {
+						const clean = String(name || 'User').trim();
+						const parts = clean.split(/\s+/);
+						let init = parts[0] ? parts[0].charAt(0).toUpperCase() : 'U';
+						if (parts.length > 1) init += parts[parts.length - 1].charAt(0).toUpperCase();
+						let hash = 0;
+						for (let i = 0; i < clean.length; i++) hash = ((hash << 5) - hash) + clean.charCodeAt(i);
+						const bg = avatarPalette[Math.abs(hash) % avatarPalette.length];
+						return { init, bg };
+					}
+
+					function applyFilter() {
+						const cards = listEl.querySelectorAll('.pt-msg-card');
+						cards.forEach((card) => {
+							const st = card.getAttribute('data-status') || 'pending';
+							const show = currentFilter === 'all' || currentFilter === st;
+							card.style.display = show ? '' : 'none';
+						});
+					}
+
+					paneEl.querySelectorAll('.pt-inbox-filter-btn').forEach((btn) => {
+						btn.addEventListener('click', () => {
+							paneEl.querySelectorAll('.pt-inbox-filter-btn').forEach((b) => b.classList.remove('is-active'));
+							btn.classList.add('is-active');
+							currentFilter = btn.getAttribute('data-filter') || 'all';
+							applyFilter();
+						});
+					});
 
 					async function refreshInbox(force) {
 						try {
@@ -569,6 +917,7 @@ do_action( 'buddynext_part_profile_tab_panel_before', $args );
 							const msgs = json.data.messages;
 							const isPaid = !!json.data.is_paid;
 							const upgradeUrl = json.data.upgrade_url || '';
+							if (countEl) countEl.textContent = String(msgs.length);
 							const sig = msgs.map((m) => (m.id || '') + (m.replied ? '1' : '0')).join('|') + ':' + (isPaid ? 1 : 0);
 							if (!force && sig === lastSig) return;
 							lastSig = sig;
@@ -577,47 +926,77 @@ do_action( 'buddynext_part_profile_tab_panel_before', $args );
 								return;
 							}
 							const lockedHtml =
-								'<div style="position:relative;padding:10px 12px;border-radius:8px;background:#f1f5f9;">' +
-									'<div style="filter:blur(4px);user-select:none;color:#64748b;">██████ ████ ███████ ██████ ████</div>' +
-									'<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:8px;font-size:13px;font-weight:600;color:#334155;">' +
-										'🔒 Nâng cấp gói PMP Pro trả phí để đọc tin nhắn này' +
-										(upgradeUrl ? ' <a href="' + esc(upgradeUrl) + '" style="background:#ef4444;color:#fff;padding:3px 10px;border-radius:6px;text-decoration:none;">Nâng cấp</a>' : '') +
+								'<div class="pt-msg-locked-box">' +
+									'<div class="pt-msg-locked-blur">██████ ████ ███████ ██████ ████ ███████ ████</div>' +
+									'<div class="pt-msg-locked-overlay">' +
+										'<span>🔒 Nâng cấp gói PMP Pro trả phí để đọc tin nhắn này</span>' +
+										(upgradeUrl ? '<a href="' + esc(upgradeUrl) + '" class="pt-msg-upgrade-btn">Nâng cấp</a>' : '') +
 									'</div>' +
 								'</div>';
 							const emojiButtonsHtml = emojis.map((em) =>
 								'<button type="button" class="pt-msg-emoji-item" data-emoji="' + em + '" style="background:none;border:none;font-size:18px;cursor:pointer;padding:2px 4px;border-radius:4px;">' + em + '</button>'
 							).join('');
 
-							listEl.innerHTML = msgs.map((m) => (
-								'<div class="bn-card pt-msg-card" data-msg-id="' + esc(m.id || '') + '" style="padding:14px 16px;border:1px solid #e2e8f0;border-radius:10px;background:#fff;">' +
-									'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">' +
-										'<strong>' + esc(m.sender_name || 'User') + '</strong>' +
-										'<span style="font-size:12px;color:#64748b;">' + esc(m.created_at || '') + '</span>' +
-									'</div>' +
-									(m.place_name ? '<div style="font-size:12px;color:#ef4444;margin-bottom:4px;">📍 ' + esc(m.place_name) + '</div>' : '') +
-									(m.locked ? lockedHtml : (
-										(m.subject ? '<div style="font-weight:600;margin-bottom:4px;">' + esc(m.subject) + '</div>' : '') +
-										'<div style="font-size:14px;color:#334155;white-space:pre-line;">' + esc(m.message || '') + '</div>' +
-										(m.replied && m.reply_text ? '<div style="margin-top:8px;padding:6px 10px;background:#f0fdf4;border-left:3px solid #22c55e;border-radius:6px;font-size:12px;color:#166534;">✓ Đã trả lời: ' + esc(m.reply_text) + '</div>' : '') +
-										(isPaid ? (
-											'<div style="margin-top:10px;display:flex;align-items:center;gap:8px;">' +
-												'<button type="button" class="pt-msg-reply-toggle" style="background:#f1f5f9;border:1px solid #cbd5e1;color:#334155;padding:4px 12px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;">↩ Trả lời</button>' +
-											'</div>' +
-											'<div class="pt-msg-reply-box" style="display:none;margin-top:10px;padding:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;">' +
-												'<textarea class="pt-msg-reply-input" rows="2" placeholder="Nhập nội dung trả lời..." style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;resize:vertical;box-sizing:border-box;"></textarea>' +
-												'<div class="pt-msg-emoji-bar" style="display:none;flex-wrap:wrap;gap:4px;margin-top:6px;padding:6px;background:#fff;border:1px solid #e2e8f0;border-radius:6px;">' + emojiButtonsHtml + '</div>' +
-												'<div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">' +
-													'<button type="button" class="pt-msg-emoji-toggle" title="Chèn emoji" style="background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:4px 10px;font-size:14px;cursor:pointer;">😊 Emoji</button>' +
-													'<div style="display:flex;gap:6px;">' +
-														'<button type="button" class="pt-msg-reply-cancel" style="background:#fff;border:1px solid #cbd5e1;color:#475569;padding:5px 12px;border-radius:6px;font-size:12px;cursor:pointer;">Hủy</button>' +
-														'<button type="button" class="pt-msg-reply-send" style="background:#2563eb;border:none;color:#fff;padding:5px 14px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;">Gửi trả lời</button>' +
-													'</div>' +
+							listEl.innerHTML = msgs.map((m) => {
+								const av = getAvatarInfo(m.sender_name);
+								const isReplied = !!(m.replied && m.reply_text);
+								const statusKey = m.locked ? 'locked' : (isReplied ? 'replied' : 'pending');
+								const statusBadge = m.locked
+									? '<span class="pt-msg-status-pill is-locked">🔒 Đã khóa</span>'
+									: (isReplied
+										? '<span class="pt-msg-status-pill is-replied">✓ Đã trả lời</span>'
+										: '<span class="pt-msg-status-pill is-pending">● Chờ phản hồi</span>');
+
+								return (
+									'<div class="bn-card pt-msg-card" data-msg-id="' + esc(m.id || '') + '" data-status="' + statusKey + '">' +
+										'<div class="pt-msg-header">' +
+											'<div class="pt-msg-sender-wrap">' +
+												'<span class="pt-msg-avatar" style="background:' + av.bg + ';">' + esc(av.init) + '</span>' +
+												'<div class="pt-msg-sender-info">' +
+													'<div class="pt-msg-sender-name">' + esc(m.sender_name || 'User') + '</div>' +
+													(m.place_name ? '<span class="pt-msg-place-pill">📍 ' + esc(m.place_name) + '</span>' : '') +
 												'</div>' +
-											'</div>'
-										) : '')
-									)) +
-								'</div>'
-							)).join('');
+											'</div>' +
+											'<div class="pt-msg-right-meta">' +
+												statusBadge +
+												'<span class="pt-msg-time">' + esc(m.created_at || '') + '</span>' +
+											'</div>' +
+										'</div>' +
+										(m.locked ? lockedHtml : (
+											'<div class="pt-msg-body-box">' +
+												(m.subject ? '<div class="pt-msg-subject">' + esc(m.subject) + '</div>' : '') +
+												'<div class="pt-msg-text">' + esc(m.message || '') + '</div>' +
+											'</div>' +
+											(isReplied ? (
+												'<div class="pt-msg-reply-bubble">' +
+													'<div class="pt-msg-reply-head">' +
+														'<span>✓ Bạn đã trả lời</span>' +
+														'<span>' + esc(m.replied_at || '') + '</span>' +
+													'</div>' +
+													'<div class="pt-msg-reply-text">' + esc(m.reply_text) + '</div>' +
+												'</div>'
+											) : '') +
+											(isPaid ? (
+												'<div class="pt-msg-actions">' +
+													'<button type="button" class="pt-msg-reply-toggle">↩ Trả lời</button>' +
+												'</div>' +
+												'<div class="pt-msg-reply-box" style="display:none;margin-top:10px;padding:12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;">' +
+													'<textarea class="pt-msg-reply-input" rows="2" placeholder="Nhập nội dung trả lời..." style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;resize:vertical;box-sizing:border-box;"></textarea>' +
+													'<div class="pt-msg-emoji-bar" style="display:none;flex-wrap:wrap;gap:4px;margin-top:6px;padding:6px;background:#fff;border:1px solid #e2e8f0;border-radius:6px;">' + emojiButtonsHtml + '</div>' +
+													'<div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">' +
+														'<button type="button" class="pt-msg-emoji-toggle" title="Chèn emoji" style="background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:4px 10px;font-size:13px;cursor:pointer;">😊 Emoji</button>' +
+														'<div style="display:flex;gap:6px;">' +
+															'<button type="button" class="pt-msg-reply-cancel" style="background:#fff;border:1px solid #cbd5e1;color:#475569;padding:5px 12px;border-radius:6px;font-size:12px;cursor:pointer;">Hủy</button>' +
+															'<button type="button" class="pt-msg-reply-send" style="background:#012068;border:none;color:#fff;padding:5px 14px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;">Gửi trả lời</button>' +
+														'</div>' +
+													'</div>' +
+												'</div>'
+											) : '')
+										)) +
+									'</div>'
+								);
+							}).join('');
+							applyFilter();
 						} catch (e) {}
 					}
 
