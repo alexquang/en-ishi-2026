@@ -1,6 +1,6 @@
 <?php
 /**
- * BuddyNext Profile - Friend Tab Template
+ * BuddyNext Profile - Friend Tab Template (Self-contained Modern Layout)
  *
  * @var int    $profile_user_id
  * @var int    $viewer_id
@@ -16,8 +16,221 @@ defined('ABSPATH') || exit;
 $friend_nonce = wp_create_nonce('pt_profile_friend_nonce');
 $ajax_url     = admin_url('admin-ajax.php');
 ?>
+<style>
+.pt-fr-panel {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 22px 24px;
+  margin-top: 14px;
+  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.04);
+  font-family: "Poppins", -apple-system, BlinkMacSystemFont, sans-serif;
+  color: #0f172a;
+}
+.pt-fr-section + .pt-fr-section {
+  margin-top: 26px;
+  padding-top: 22px;
+  border-top: 1px solid #f1f5f9;
+}
+.pt-fr-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.pt-fr-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.pt-fr-icon-box {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  flex-shrink: 0;
+}
+.pt-fr-icon-box.is-blue {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+.pt-fr-icon-box.is-green {
+  background: #ecfdf5;
+  color: #059669;
+}
+.pt-fr-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.25;
+}
+.pt-fr-sub {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: #64748b;
+}
+.pt-fr-count-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.pt-fr-count-pill.is-blue {
+  background: #1d4ed8;
+  color: #ffffff;
+}
+.pt-fr-count-pill.is-slate {
+  background: #f1f5f9;
+  color: #334155;
+}
+.pt-fr-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.pt-fr-grid.is-friends {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.pt-fr-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 13px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+.pt-fr-card.is-friend {
+  background: #ffffff;
+}
+.pt-fr-card:hover {
+  border-color: #cbd5e1;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+}
+.pt-fr-user {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+.pt-fr-avatar {
+  width: 44px !important;
+  height: 44px !important;
+  border-radius: 50% !important;
+  object-fit: cover !important;
+  border: 1px solid #e2e8f0 !important;
+  flex-shrink: 0;
+}
+.pt-fr-user-meta {
+  min-width: 0;
+}
+.pt-fr-name {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  color: #0f172a !important;
+  text-decoration: none !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pt-fr-name:hover {
+  color: #1d4ed8 !important;
+}
+.pt-fr-handle {
+  font-size: 12px;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pt-fr-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.pt-fr-btn {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 12px !important;
+  border-radius: 8px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  line-height: 1.25 !important;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition: all 0.15s ease;
+}
+.pt-fr-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.pt-fr-btn--accept {
+  background: #1d4ed8 !important;
+  border: 1px solid #1d4ed8 !important;
+  color: #ffffff !important;
+}
+.pt-fr-btn--accept:hover {
+  background: #1e40af !important;
+}
+.pt-fr-btn--decline {
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #334155 !important;
+}
+.pt-fr-btn--decline:hover {
+  background: #f1f5f9 !important;
+}
+.pt-fr-btn--remove {
+  background: #fef2f2 !important;
+  border: 1px solid #fecaca !important;
+  color: #dc2626 !important;
+}
+.pt-fr-btn--remove:hover {
+  background: #fee2e2 !important;
+}
+.pt-fr-empty {
+  grid-column: 1 / -1;
+  padding: 24px 16px;
+  text-align: center;
+  border: 1px dashed #cbd5e1;
+  border-radius: 12px;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 13.5px;
+}
+@media (max-width: 1024px) {
+  .pt-fr-grid.is-friends {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 680px) {
+  .pt-fr-panel {
+    padding: 16px;
+  }
+  .pt-fr-grid,
+  .pt-fr-grid.is-friends {
+    grid-template-columns: 1fr;
+  }
+}
+</style>
+
 <div
-    class="bn-card pt-bn-friend-panel p-5 sm:p-6 bg-white border border-slate-200/90 rounded-2xl shadow-sm mt-3"
+    class="bn-card pt-fr-panel"
     id="<?php echo esc_attr($panel_id); ?>"
     data-tab-panel="friend"
     data-wp-context='<?php echo esc_attr(wp_json_encode(['tabSlug' => 'friend'])); ?>'
@@ -25,132 +238,97 @@ $ajax_url     = admin_url('admin-ajax.php');
     <?php echo ('friend' === $active_tab) ? '' : 'hidden'; ?>
 >
     <?php if ($is_owner) : ?>
-        <!-- Incoming Friend Requests -->
-        <div class="mb-7">
-            <div class="flex items-center justify-between gap-3 pb-3 mb-4 border-b border-slate-100">
-                <div class="flex items-center gap-2.5">
-                    <span class="w-9 h-9 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center text-sm">
+        <div class="pt-fr-section">
+            <div class="pt-fr-section-head">
+                <div class="pt-fr-title-wrap">
+                    <span class="pt-fr-icon-box is-blue" aria-hidden="true">
                         <i class="fa-solid fa-user-plus"></i>
                     </span>
                     <div>
-                        <h3 class="text-base font-bold text-slate-900 m-0 leading-tight">
-                            <?php esc_html_e('Friend Requests', 'buddyx-child'); ?>
-                        </h3>
-                        <p class="text-xs text-slate-500 m-0 mt-0.5">
-                            <?php esc_html_e('Pending requests from members who want to connect with you.', 'buddyx-child'); ?>
-                        </p>
+                        <h3 class="pt-fr-title"><?php esc_html_e('Friend Requests', 'buddyx-child'); ?></h3>
+                        <p class="pt-fr-sub"><?php esc_html_e('Pending requests from members who want to connect with you.', 'buddyx-child'); ?></p>
                     </div>
                 </div>
-                <span id="pt-friend-req-count" class="inline-flex items-center justify-center min-w-[26px] h-6 px-2 rounded-full bg-blue-600 text-white text-xs font-bold">
+                <span id="pt-friend-req-count" class="pt-fr-count-pill is-blue">
                     <?php echo esc_html((string) count($incoming_requests)); ?>
                 </span>
             </div>
 
-            <div id="pt-friend-requests-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div id="pt-friend-requests-grid" class="pt-fr-grid">
                 <?php if (!empty($incoming_requests)) : ?>
                     <?php foreach ($incoming_requests as $req) : ?>
-                        <div class="pt-fr-card flex items-center justify-between gap-3 p-3.5 rounded-xl border border-slate-200 bg-slate-50/70" data-user-id="<?php echo esc_attr((string) $req['user_id']); ?>">
-                            <div class="flex items-center gap-3 min-w-0">
-                                <a href="<?php echo esc_url($req['profile_url']); ?>" class="shrink-0">
-                                    <img src="<?php echo esc_url($req['avatar_url']); ?>" alt="" class="w-11 h-11 rounded-full object-cover border border-slate-200" />
+                        <div class="pt-fr-card" data-user-id="<?php echo esc_attr((string) $req['user_id']); ?>">
+                            <div class="pt-fr-user">
+                                <a href="<?php echo esc_url($req['profile_url']); ?>">
+                                    <img src="<?php echo esc_url($req['avatar_url']); ?>" alt="" class="pt-fr-avatar" />
                                 </a>
-                                <div class="min-w-0">
-                                    <a href="<?php echo esc_url($req['profile_url']); ?>" class="block text-sm font-bold text-slate-900 truncate no-underline hover:text-blue-700">
-                                        <?php echo esc_html($req['display_name']); ?>
-                                    </a>
-                                    <div class="text-xs text-slate-500 truncate">@<?php echo esc_html($req['user_login']); ?></div>
+                                <div class="pt-fr-user-meta">
+                                    <a href="<?php echo esc_url($req['profile_url']); ?>" class="pt-fr-name"><?php echo esc_html($req['display_name']); ?></a>
+                                    <div class="pt-fr-handle">@<?php echo esc_html($req['user_login']); ?></div>
                                 </div>
                             </div>
-                            <div class="flex items-center gap-2 shrink-0">
-                                <button
-                                    type="button"
-                                    class="pt-fr-action-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 border-0 cursor-pointer transition-colors"
-                                    data-op="accept"
-                                    data-user-id="<?php echo esc_attr((string) $req['user_id']); ?>"
-                                    data-friendship-id="<?php echo esc_attr((string) $req['friendship_id']); ?>"
-                                >
+                            <div class="pt-fr-actions">
+                                <button type="button" class="pt-fr-btn pt-fr-btn--accept pt-fr-action-btn" data-op="accept" data-user-id="<?php echo esc_attr((string) $req['user_id']); ?>" data-friendship-id="<?php echo esc_attr((string) $req['friendship_id']); ?>">
                                     <?php esc_html_e('Accept', 'buddyx-child'); ?>
                                 </button>
-                                <button
-                                    type="button"
-                                    class="pt-fr-action-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 cursor-pointer transition-colors"
-                                    data-op="reject"
-                                    data-user-id="<?php echo esc_attr((string) $req['user_id']); ?>"
-                                    data-friendship-id="<?php echo esc_attr((string) $req['friendship_id']); ?>"
-                                >
+                                <button type="button" class="pt-fr-btn pt-fr-btn--decline pt-fr-action-btn" data-op="reject" data-user-id="<?php echo esc_attr((string) $req['user_id']); ?>" data-friendship-id="<?php echo esc_attr((string) $req['friendship_id']); ?>">
                                     <?php esc_html_e('Decline', 'buddyx-child'); ?>
                                 </button>
                             </div>
                         </div>
                     <?php endforeach; ?>
                 <?php else : ?>
-                    <div id="pt-friend-requests-empty" class="col-span-full py-6 px-4 text-center rounded-xl border border-dashed border-slate-200 text-sm text-slate-500">
-                        <?php esc_html_e('No pending friend requests.', 'buddyx-child'); ?>
-                    </div>
+                    <div class="pt-fr-empty"><?php esc_html_e('No pending friend requests.', 'buddyx-child'); ?></div>
                 <?php endif; ?>
             </div>
         </div>
     <?php endif; ?>
 
-    <!-- Friends List -->
-    <div>
-        <div class="flex items-center justify-between gap-3 pb-3 mb-4 border-b border-slate-100">
-            <div class="flex items-center gap-2.5">
-                <span class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center text-sm">
+    <div class="pt-fr-section">
+        <div class="pt-fr-section-head">
+            <div class="pt-fr-title-wrap">
+                <span class="pt-fr-icon-box is-green" aria-hidden="true">
                     <i class="fa-solid fa-user-group"></i>
                 </span>
                 <div>
-                    <h3 class="text-base font-bold text-slate-900 m-0 leading-tight">
-                        <?php esc_html_e('Friends', 'buddyx-child'); ?>
-                    </h3>
-                    <p class="text-xs text-slate-500 m-0 mt-0.5">
-                        <?php esc_html_e('Connected friends list.', 'buddyx-child'); ?>
-                    </p>
+                    <h3 class="pt-fr-title"><?php esc_html_e('Friends', 'buddyx-child'); ?></h3>
+                    <p class="pt-fr-sub"><?php esc_html_e('Connected friends list.', 'buddyx-child'); ?></p>
                 </div>
             </div>
-            <span id="pt-friend-list-count" class="inline-flex items-center justify-center min-w-[26px] h-6 px-2 rounded-full bg-slate-100 text-slate-700 text-xs font-bold">
+            <span id="pt-friend-list-count" class="pt-fr-count-pill is-slate">
                 <?php echo esc_html((string) count($friends_list)); ?>
             </span>
         </div>
 
-        <div id="pt-friends-list-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        <div id="pt-friends-list-grid" class="pt-fr-grid is-friends">
             <?php if (!empty($friends_list)) : ?>
                 <?php foreach ($friends_list as $fr) : ?>
-                    <div class="pt-fr-item flex items-center justify-between gap-3 p-3.5 rounded-xl border border-slate-200 bg-white hover:border-slate-300 transition-colors" data-user-id="<?php echo esc_attr((string) $fr['user_id']); ?>">
-                        <div class="flex items-center gap-3 min-w-0">
-                            <a href="<?php echo esc_url($fr['profile_url']); ?>" class="shrink-0">
-                                <img src="<?php echo esc_url($fr['avatar_url']); ?>" alt="" class="w-11 h-11 rounded-full object-cover border border-slate-200" />
+                    <div class="pt-fr-card is-friend" data-user-id="<?php echo esc_attr((string) $fr['user_id']); ?>">
+                        <div class="pt-fr-user">
+                            <a href="<?php echo esc_url($fr['profile_url']); ?>">
+                                <img src="<?php echo esc_url($fr['avatar_url']); ?>" alt="" class="pt-fr-avatar" />
                             </a>
-                            <div class="min-w-0">
-                                <a href="<?php echo esc_url($fr['profile_url']); ?>" class="block text-sm font-bold text-slate-900 truncate no-underline hover:text-blue-700">
-                                    <?php echo esc_html($fr['display_name']); ?>
-                                </a>
-                                <div class="text-xs text-slate-500 truncate">@<?php echo esc_html($fr['user_login']); ?></div>
+                            <div class="pt-fr-user-meta">
+                                <a href="<?php echo esc_url($fr['profile_url']); ?>" class="pt-fr-name"><?php echo esc_html($fr['display_name']); ?></a>
+                                <div class="pt-fr-handle">@<?php echo esc_html($fr['user_login']); ?></div>
                             </div>
                         </div>
                         <?php if ($is_owner) : ?>
-                            <button
-                                type="button"
-                                class="pt-fr-action-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 cursor-pointer shrink-0 transition-colors"
-                                data-op="remove"
-                                data-user-id="<?php echo esc_attr((string) $fr['user_id']); ?>"
-                                title="<?php esc_attr_e('Unfriend', 'buddyx-child'); ?>"
-                            >
-                                <?php esc_html_e('Unfriend', 'buddyx-child'); ?>
-                            </button>
+                            <div class="pt-fr-actions">
+                                <button type="button" class="pt-fr-btn pt-fr-btn--remove pt-fr-action-btn" data-op="remove" data-user-id="<?php echo esc_attr((string) $fr['user_id']); ?>">
+                                    <?php esc_html_e('Unfriend', 'buddyx-child'); ?>
+                                </button>
+                            </div>
                         <?php endif; ?>
                     </div>
                 <?php endforeach; ?>
             <?php else : ?>
-                <div class="col-span-full py-8 px-4 text-center rounded-xl border border-dashed border-slate-200 text-sm text-slate-500">
-                    <?php esc_html_e('No friends yet.', 'buddyx-child'); ?>
-                </div>
+                <div class="pt-fr-empty"><?php esc_html_e('No friends yet.', 'buddyx-child'); ?></div>
             <?php endif; ?>
         </div>
     </div>
 </div>
 
-<?php if ($is_owner) : ?>
 <script>
 (function () {
     const panel = document.getElementById(<?php echo wp_json_encode($panel_id); ?>);
@@ -159,6 +337,88 @@ $ajax_url     = admin_url('admin-ajax.php');
 
     const ajaxUrl = <?php echo wp_json_encode($ajax_url); ?>;
     const nonce = <?php echo wp_json_encode($friend_nonce); ?>;
+    const profileUserId = <?php echo (int) $profile_user_id; ?>;
+    const isOwner = <?php echo $is_owner ? 'true' : 'false'; ?>;
+    const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+    function renderLists(data) {
+        const reqGrid = document.getElementById('pt-friend-requests-grid');
+        const reqCount = document.getElementById('pt-friend-req-count');
+        const frGrid = document.getElementById('pt-friends-list-grid');
+        const frCount = document.getElementById('pt-friend-list-count');
+
+        if (isOwner && reqGrid && Array.isArray(data.requests)) {
+            if (reqCount) reqCount.textContent = String(data.requests.length);
+            if (!data.requests.length) {
+                reqGrid.innerHTML = '<div class="pt-fr-empty">No pending friend requests.</div>';
+            } else {
+                reqGrid.innerHTML = data.requests.map((r) => (
+                    '<div class="pt-fr-card" data-user-id="' + esc(r.user_id) + '">' +
+                        '<div class="pt-fr-user">' +
+                            '<a href="' + esc(r.profile_url) + '"><img src="' + esc(r.avatar_url) + '" alt="" class="pt-fr-avatar" /></a>' +
+                            '<div class="pt-fr-user-meta">' +
+                                '<a href="' + esc(r.profile_url) + '" class="pt-fr-name">' + esc(r.display_name) + '</a>' +
+                                '<div class="pt-fr-handle">@' + esc(r.user_login) + '</div>' +
+                            '</div>' +
+                        '</div>' +
+                        '<div class="pt-fr-actions">' +
+                            '<button type="button" class="pt-fr-btn pt-fr-btn--accept pt-fr-action-btn" data-op="accept" data-user-id="' + esc(r.user_id) + '" data-friendship-id="' + esc(r.friendship_id) + '">Accept</button>' +
+                            '<button type="button" class="pt-fr-btn pt-fr-btn--decline pt-fr-action-btn" data-op="reject" data-user-id="' + esc(r.user_id) + '" data-friendship-id="' + esc(r.friendship_id) + '">Decline</button>' +
+                        '</div>' +
+                    '</div>'
+                )).join('');
+            }
+        }
+
+        if (frGrid && Array.isArray(data.friends)) {
+            if (frCount) frCount.textContent = String(data.friends.length);
+            if (!data.friends.length) {
+                frGrid.innerHTML = '<div class="pt-fr-empty">No friends yet.</div>';
+            } else {
+                frGrid.innerHTML = data.friends.map((f) => (
+                    '<div class="pt-fr-card is-friend" data-user-id="' + esc(f.user_id) + '">' +
+                        '<div class="pt-fr-user">' +
+                            '<a href="' + esc(f.profile_url) + '"><img src="' + esc(f.avatar_url) + '" alt="" class="pt-fr-avatar" /></a>' +
+                            '<div class="pt-fr-user-meta">' +
+                                '<a href="' + esc(f.profile_url) + '" class="pt-fr-name">' + esc(f.display_name) + '</a>' +
+                                '<div class="pt-fr-handle">@' + esc(f.user_login) + '</div>' +
+                            '</div>' +
+                        '</div>' +
+                        (isOwner ? '<div class="pt-fr-actions"><button type="button" class="pt-fr-btn pt-fr-btn--remove pt-fr-action-btn" data-op="remove" data-user-id="' + esc(f.user_id) + '">Unfriend</button></div>' : '') +
+                    '</div>'
+                )).join('');
+            }
+        }
+    }
+
+    async function refreshFriendTab() {
+        try {
+            const res = await fetch(ajaxUrl + '?action=pt_get_profile_friends_data&profile_user_id=' + encodeURIComponent(profileUserId), {
+                credentials: 'same-origin',
+                cache: 'no-store'
+            });
+            const json = await res.json();
+            if (json && json.success && json.data) {
+                renderLists(json.data);
+            }
+        } catch (e) {}
+    }
+
+    document.addEventListener('click', function (e) {
+        const tabTrigger = e.target.closest('[data-tab="friend"], a[href*="tab=friend"], a[href*="/friend"]');
+        if (tabTrigger) {
+            setTimeout(refreshFriendTab, 80);
+        }
+    });
+
+    refreshFriendTab();
+    setInterval(function () {
+        if (!panel.hidden && !document.hidden) {
+            refreshFriendTab();
+        }
+    }, 10000);
+
+    if (!isOwner) return;
 
     panel.addEventListener('click', async function (e) {
         const btn = e.target.closest('.pt-fr-action-btn');
@@ -190,28 +450,10 @@ $ajax_url     = admin_url('admin-ajax.php');
                 return;
             }
 
-            if (op === 'accept') {
-                window.location.assign(window.location.pathname + '?tab=friend');
-                return;
-            }
-
-            const row = btn.closest('.pt-fr-card, .pt-fr-item');
-            if (row) row.remove();
-
-            const reqCountEl = document.getElementById('pt-friend-req-count');
-            if (reqCountEl && op === 'reject') {
-                const rem = panel.querySelectorAll('#pt-friend-requests-grid .pt-fr-card').length;
-                reqCountEl.textContent = String(rem);
-            }
-            const listCountEl = document.getElementById('pt-friend-list-count');
-            if (listCountEl && op === 'remove') {
-                const rem = panel.querySelectorAll('#pt-friends-list-grid .pt-fr-item').length;
-                listCountEl.textContent = String(rem);
-            }
+            await refreshFriendTab();
         } catch (err) {
             btn.disabled = false;
         }
     });
 })();
 </script>
-<?php endif; ?>
