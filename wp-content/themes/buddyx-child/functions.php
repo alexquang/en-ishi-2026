@@ -1255,7 +1255,11 @@ add_filter('bp_user_query_uid_clauses', static function ($sql, $query) {
         return $sql;
     }
 
-    $like  = '%' . $wpdb->esc_like($term) . '%';
+    $like     = '%' . $wpdb->esc_like($term) . '%';
+    $digits   = preg_replace('/\D+/', '', $term);
+    $all_ids  = [];
+
+    // 1. wp_users: user_login, user_nicename, display_name
     $u_ids = $wpdb->get_col(
         $wpdb->prepare(
             "SELECT ID FROM {$wpdb->users} WHERE user_login LIKE %s OR user_nicename LIKE %s OR display_name LIKE %s",
@@ -1264,9 +1268,76 @@ add_filter('bp_user_query_uid_clauses', static function ($sql, $query) {
             $like
         )
     );
-
     if (!empty($u_ids)) {
-        $id_list = implode(',', array_map('intval', $u_ids));
+        $all_ids = array_merge($all_ids, array_map('intval', $u_ids));
+    }
+
+    // 2. wp_usermeta: nickname, first_name, last_name & phone fields
+    $meta_ids = $wpdb->get_col(
+        $wpdb->prepare(
+            "SELECT DISTINCT user_id FROM {$wpdb->usermeta}
+             WHERE meta_key IN ('nickname', 'first_name', 'last_name', 'billing_phone', 'phone', 'phone_number', 'place_phone', 'cafe_phone', 'mobile', 'tel')
+               AND meta_value LIKE %s",
+            $like
+        )
+    );
+    if (!empty($meta_ids)) {
+        $all_ids = array_merge($all_ids, array_map('intval', $meta_ids));
+    }
+
+    if (strlen($digits) >= 4) {
+        $digits_like = '%' . $wpdb->esc_like($digits) . '%';
+        $phone_meta_ids = $wpdb->get_col(
+            $wpdb->prepare(
+                "SELECT DISTINCT user_id FROM {$wpdb->usermeta}
+                 WHERE meta_key IN ('billing_phone', 'phone', 'phone_number', 'place_phone', 'cafe_phone', 'mobile', 'tel')
+                   AND REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(meta_value, ' ', ''), '-', ''), '.', ''), '(', ''), ')', '') LIKE %s",
+                $digits_like
+            )
+        );
+        if (!empty($phone_meta_ids)) {
+            $all_ids = array_merge($all_ids, array_map('intval', $phone_meta_ids));
+        }
+    }
+
+    // 3. BuddyPress XProfile data (name, nickname, phone, etc.)
+    $xp_table = $wpdb->prefix . 'bp_xprofile_data';
+    if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $xp_table)) === $xp_table) {
+        $xp_ids = $wpdb->get_col(
+            $wpdb->prepare("SELECT DISTINCT user_id FROM {$xp_table} WHERE value LIKE %s", $like)
+        );
+        if (!empty($xp_ids)) {
+            $all_ids = array_merge($all_ids, array_map('intval', $xp_ids));
+        }
+    }
+
+    // 4. BuddyNext Profile data (name, nickname, phone, etc.)
+    $bn_table = $wpdb->prefix . 'bn_profile_data';
+    if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $bn_table)) === $bn_table) {
+        $bn_ids = $wpdb->get_col(
+            $wpdb->prepare("SELECT DISTINCT user_id FROM {$bn_table} WHERE field_value LIKE %s", $like)
+        );
+        if (!empty($bn_ids)) {
+            $all_ids = array_merge($all_ids, array_map('intval', $bn_ids));
+        }
+        if (strlen($digits) >= 4) {
+            $digits_like = '%' . $wpdb->esc_like($digits) . '%';
+            $bn_phone_ids = $wpdb->get_col(
+                $wpdb->prepare(
+                    "SELECT DISTINCT user_id FROM {$bn_table}
+                     WHERE REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(field_value, ' ', ''), '-', ''), '.', ''), '(', ''), ')', '') LIKE %s",
+                    $digits_like
+                )
+            );
+            if (!empty($bn_phone_ids)) {
+                $all_ids = array_merge($all_ids, array_map('intval', $bn_phone_ids));
+            }
+        }
+    }
+
+    $all_ids = array_values(array_unique(array_filter($all_ids)));
+    if (!empty($all_ids)) {
+        $id_list = implode(',', $all_ids);
         $uid_col = !empty($query->uid_name) ? $query->uid_name : 'ID';
         if (!empty($sql['where']['search'])) {
             $sql['where']['search'] = '(' . $sql['where']['search'] . " OR u.{$uid_col} IN ({$id_list}))";
