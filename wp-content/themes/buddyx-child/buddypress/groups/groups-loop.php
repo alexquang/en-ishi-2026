@@ -386,3 +386,88 @@ bp_nouveau_before_loop(); ?>
 
 <?php
 bp_nouveau_after_loop();
+?>
+<script>
+(function () {
+	if (window.__ptFc2GroupsLoopBound) return;
+	window.__ptFc2GroupsLoopBound = true;
+
+	document.addEventListener('click', function (e) {
+		var resetBtn = e.target.closest('#pt-reset-group-filter');
+		if (resetBtn) {
+			e.preventDefault();
+			document.querySelectorAll('.pt-fc2-filter-chip').forEach(function (chip) {
+				chip.classList.toggle('is-active', chip.dataset.filter === 'all');
+			});
+			document.querySelectorAll('#groups-list .pt-fc2-card-item').forEach(function (item) {
+				item.style.display = '';
+			});
+			var searchInput = document.querySelector('#groups-dir-search input[type="search"], #groups_search');
+			if (searchInput && searchInput.value) {
+				searchInput.value = '';
+				searchInput.dispatchEvent(new Event('keyup', { bubbles: true }));
+			}
+			return;
+		}
+
+		var filterChip = e.target.closest('.pt-fc2-filter-chip');
+		if (filterChip) {
+			e.preventDefault();
+			var mode = filterChip.dataset.filter || 'all';
+			document.querySelectorAll('.pt-fc2-filter-chip').forEach(function (c) {
+				c.classList.toggle('is-active', c === filterChip);
+			});
+			document.querySelectorAll('#groups-list .pt-fc2-card-item').forEach(function (item) {
+				if (mode === 'all') {
+					item.style.display = '';
+				} else if (mode === 'live') {
+					item.style.display = item.dataset.liveState === 'live' ? '' : 'none';
+				} else if (mode === 'standby') {
+					item.style.display = item.dataset.liveState === 'standby' ? '' : 'none';
+				} else if (mode === 'fav') {
+					item.style.display = item.dataset.fav === '1' ? '' : 'none';
+				}
+			});
+			return;
+		}
+
+		var favBtn = e.target.closest('.pt-fc2-fav-btn');
+		if (favBtn) {
+			e.preventDefault();
+			var groupId = favBtn.dataset.groupId;
+			var cardItem = favBtn.closest('.pt-fc2-card-item');
+			var icon = favBtn.querySelector('i');
+			var nextActive = !favBtn.classList.contains('is-active');
+
+			favBtn.classList.toggle('is-active', nextActive);
+			if (icon) {
+				icon.className = nextActive ? 'fa-solid fa-star' : 'fa-regular fa-star';
+			}
+			if (cardItem) {
+				cardItem.dataset.fav = nextActive ? '1' : '0';
+			}
+
+			try {
+				var key = 'pt_fav_groups';
+				var saved = JSON.parse(localStorage.getItem(key) || '[]');
+				var idx = saved.indexOf(String(groupId));
+				if (nextActive && idx === -1) saved.push(String(groupId));
+				if (!nextActive && idx !== -1) saved.splice(idx, 1);
+				localStorage.setItem(key, JSON.stringify(saved));
+			} catch (_) {}
+
+			var body = new URLSearchParams({
+				action: 'pt_toggle_favorite_group',
+				group_id: String(groupId),
+				fav: nextActive ? '1' : '0'
+			});
+			fetch(<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?>, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+				body: body.toString(),
+				credentials: 'same-origin'
+			}).catch(function () {});
+		}
+	});
+})();
+</script>
