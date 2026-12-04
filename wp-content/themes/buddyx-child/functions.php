@@ -6459,6 +6459,31 @@ add_filter('bp_nouveau_get_groups_directory_nav_items', function ($nav_items) {
 }, 999);
 
 /**
+ * Mặc định sắp xếp danh sách Group theo "Newly Created" (mới tạo nhất lên đầu).
+ */
+add_filter('bp_nouveau_get_groups_filters', static function ($filters) {
+    if (!is_array($filters) || !isset($filters['newest'])) {
+        return $filters;
+    }
+    $newest = $filters['newest'];
+    unset($filters['newest']);
+    return array_merge(['newest' => $newest], $filters);
+}, 20);
+
+add_filter('bp_after_has_groups_parse_args', static function ($r) {
+    if (is_admin() && !wp_doing_ajax()) {
+        return $r;
+    }
+
+    $has_explicit_filter = !empty($_POST['filter']) || !empty($_GET['order']) || !empty($_GET['grorder']);
+    if (!$has_explicit_filter && (empty($r['type']) || $r['type'] === 'active')) {
+        $r['type'] = 'newest';
+    }
+
+    return $r;
+}, 20);
+
+/**
  * Ensure BuddyPress Group links opened from BuddyNext Explore perform a clean full-page navigation.
  */
 add_filter('buddynext_client_nav_deny', function ($deny) {
