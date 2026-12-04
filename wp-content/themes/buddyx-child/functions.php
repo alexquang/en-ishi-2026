@@ -1175,6 +1175,53 @@ add_action('pt_buddymeet_group_opened', static function ($group_id, $opener_id, 
     }
 }, 10, 3);
 
+/**
+ * Ẩn Chủ Group (creator) khỏi danh sách Membership List (/groups/{slug}/members/).
+ */
+add_filter('bp_after_group_has_members_parse_args', static function ($r) {
+    if (is_admin() && !wp_doing_ajax()) {
+        return $r;
+    }
+
+    if (function_exists('bp_is_group_admin_page') && bp_is_group_admin_page()) {
+        return $r;
+    }
+
+    $is_members_view = (function_exists('bp_is_group_members') && bp_is_group_members())
+        || (wp_doing_ajax() && (($_REQUEST['object'] ?? '') === 'group_members'));
+
+    if (!$is_members_view) {
+        return $r;
+    }
+
+    $group_id = !empty($r['group_id'])
+        ? (int) $r['group_id']
+        : (function_exists('bp_get_current_group_id') ? (int) bp_get_current_group_id() : 0);
+
+    if ($group_id <= 0 || !function_exists('groups_get_group')) {
+        return $r;
+    }
+
+    $group      = groups_get_group($group_id);
+    $creator_id = ($group && !empty($group->creator_id)) ? (int) $group->creator_id : 0;
+    if ($creator_id <= 0) {
+        return $r;
+    }
+
+    $exclude = [];
+    if (!empty($r['exclude'])) {
+        $exclude = is_array($r['exclude'])
+            ? array_map('intval', $r['exclude'])
+            : array_map('intval', wp_parse_id_list($r['exclude']));
+    }
+    if (!in_array($creator_id, $exclude, true)) {
+        $exclude[] = $creator_id;
+    }
+    $r['exclude'] = array_values(array_filter($exclude));
+
+    return $r;
+}, 20);
+
 add_filter('bp_nouveau_get_nav_link_text', function ($link_text, $nav_item, $displayed_nav) {
 
     if (
