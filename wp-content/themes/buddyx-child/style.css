@@ -325,7 +325,7 @@ textarea,
   padding: 0 14px;
   margin: 0px 10px 0px 10px;
 
-  background: linear-gradient(135deg, #ff9800, #ff6d00);
+  background: var(--pt-pill-bg, linear-gradient(135deg, #ff9800, #ff6d00));
   color: #fff;
 
   border-radius: 20px;
@@ -334,17 +334,33 @@ textarea,
   line-height: 34px;
   white-space: nowrap;
 
-  box-shadow: 0 2px 8px rgba(255, 152, 0, 0.25);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
   transition: all 0.25s ease;
-  cursor: default;
+  cursor: pointer;
 }
 
 .pt-member-level:hover {
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(255, 152, 0, 0.35);
+  filter: brightness(1.06);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.22);
 }
 .pt-member-level a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: #fff !important;
+  text-decoration: none;
+}
+.pt-member-level-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+.pt-member-level-ico svg {
+  width: 15px;
+  height: 15px;
+  display: block;
 }
 /* ===== Layout ===== */
 

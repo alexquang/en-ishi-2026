@@ -123,9 +123,39 @@ $nav_class = 'main-navigation nav--toggle-sub nav--toggle-small';
 	<div class="primary-menu-container buddyx-desktop-menu">
 		<?php buddyx()->display_primary_nav_menu( array( 'menu_id' => 'primary-menu' ) ); ?>
 		<div class="pt-header-language">
-			<?php if ( is_user_logged_in() && ! current_user_can( 'administrator' ) ) { ?>
-			<div class="pt-member-level"><a href="https://dev.pt-solution.vn/membership-account/"><i class="fa-solid fa-medal"></i> <?php echo esc_html( pt_get_member_level_name() ); ?></a></div>
-        	<?php } ?>
+			<?php
+			if ( is_user_logged_in() && ! current_user_can( 'administrator' ) ) {
+				$pt_level_name = function_exists( 'pt_get_member_level_name' ) ? (string) pt_get_member_level_name() : 'Free';
+				$pt_level_id   = 0;
+				if ( function_exists( 'pmpro_getMembershipLevelsForUser' ) ) {
+					$pt_user_levels = pmpro_getMembershipLevelsForUser( get_current_user_id() );
+					if ( ! empty( $pt_user_levels ) && is_array( $pt_user_levels ) ) {
+						$pt_first_lvl = reset( $pt_user_levels );
+						if ( ! empty( $pt_first_lvl->id ) ) {
+							$pt_level_id = (int) $pt_first_lvl->id;
+						}
+					}
+				}
+				$pt_level_icon = function_exists( 'enishi_get_membership_level_icon_data' )
+					? enishi_get_membership_level_icon_data( $pt_level_name, $pt_level_id )
+					: null;
+				$pt_account_url = function_exists( 'pmpro_url' ) && pmpro_url( 'account' )
+					? pmpro_url( 'account' )
+					: home_url( '/membership-account/' );
+				$pt_pill_classes = 'pt-member-level' . ( $pt_level_icon ? ' is-level-' . sanitize_html_class( $pt_level_icon['key'] ) : '' );
+				$pt_pill_style   = $pt_level_icon ? sprintf( '--pt-pill-bg:%s;', esc_attr( $pt_level_icon['ico_bg'] ) ) : '';
+				?>
+			<div class="<?php echo esc_attr( $pt_pill_classes ); ?>"<?php echo $pt_pill_style ? ' style="' . $pt_pill_style . '"' : ''; ?>>
+				<a href="<?php echo esc_url( $pt_account_url ); ?>">
+					<?php if ( $pt_level_icon ) : ?>
+						<span class="pt-member-level-ico" aria-hidden="true"><?php echo $pt_level_icon['svg']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
+					<?php else : ?>
+						<i class="fa-solid fa-medal" aria-hidden="true"></i>
+					<?php endif; ?>
+					<span><?php echo esc_html( $pt_level_name ); ?></span>
+				</a>
+			</div>
+			<?php } ?>
 			<div class="gtranslate_wrapper"></div>
     	</div>
 
