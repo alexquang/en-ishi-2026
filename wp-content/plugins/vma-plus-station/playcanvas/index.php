@@ -17,6 +17,10 @@
     <script>
         var PLUGIN_URL = "<?php echo esc_url( plugin_dir_url( __FILE__ ) ); ?>";
         var SCENE_PATH = "2052152.json";
+        window.OC_AVATAR_NAME = <?php
+        $oc_user = is_user_logged_in() ? wp_get_current_user() : null;
+        echo wp_json_encode( $oc_user && $oc_user->display_name ? $oc_user->display_name : 'Avatar' );
+        ?>;
     </script>
     <script src="<?php echo esc_url( plugin_dir_url( __FILE__ ) . '__settings__.js' ); ?>"></script>
     <link href="<?php echo esc_url( plugin_dir_url( __DIR__ ) . 'bootstrap.css' ); ?>" rel="stylesheet">
@@ -333,6 +337,7 @@ $demo_posters = array(
     <script src="<?php echo esc_url( plugin_dir_url( __FILE__ ) . '__modules__.js' ); ?>"></script>
     <script src="<?php echo esc_url( plugin_dir_url( __FILE__ ) . '__start__.js' ); ?>"></script>
     <script src="<?php echo esc_url( plugin_dir_url( __FILE__ ) . '__loading__.js?ver=' . rawurlencode( $playcanvas_ver . '.1' ) ); ?>"></script>
+    <script src="<?php echo esc_url( plugin_dir_url( __FILE__ ) . 'oncyber-avatar.js?ver=' . rawurlencode( $playcanvas_ver . '.1' ) ); ?>"></script>
     <script src="<?php echo esc_url( plugin_dir_url( __DIR__ ) . 'bootstrap.bundle.js' ); ?>"></script>
 </body>
 </html>
