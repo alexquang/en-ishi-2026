@@ -1232,6 +1232,52 @@ add_filter('bp_after_group_has_members_parse_args', static function ($r) {
     return $r;
 }, 20);
 
+/**
+ * Hỗ trợ tìm kiếm thành viên trong Invite Members theo cả tên hiển thị lẫn @username (ví dụ @quangpham2).
+ */
+add_filter('bp_after_nouveau_ajax_get_users_to_invite_parse_args', static function ($r) {
+    if (!empty($r['search_terms'])) {
+        $r['search_terms'] = ltrim(trim((string) $r['search_terms']), '@');
+    }
+    return $r;
+}, 20);
+
+add_filter('bp_user_query_uid_clauses', static function ($sql, $query) {
+    global $wpdb;
+
+    if (!wp_doing_ajax() || (($_REQUEST['action'] ?? '') !== 'groups_get_group_potential_invites')) {
+        return $sql;
+    }
+
+    $raw_term = isset($query->query_vars['search_terms']) ? (string) $query->query_vars['search_terms'] : '';
+    $term     = ltrim(trim($raw_term), '@');
+    if ($term === '') {
+        return $sql;
+    }
+
+    $like  = '%' . $wpdb->esc_like($term) . '%';
+    $u_ids = $wpdb->get_col(
+        $wpdb->prepare(
+            "SELECT ID FROM {$wpdb->users} WHERE user_login LIKE %s OR user_nicename LIKE %s OR display_name LIKE %s",
+            $like,
+            $like,
+            $like
+        )
+    );
+
+    if (!empty($u_ids)) {
+        $id_list = implode(',', array_map('intval', $u_ids));
+        $uid_col = !empty($query->uid_name) ? $query->uid_name : 'ID';
+        if (!empty($sql['where']['search'])) {
+            $sql['where']['search'] = '(' . $sql['where']['search'] . " OR u.{$uid_col} IN ({$id_list}))";
+        } else {
+            $sql['where']['search'] = "u.{$uid_col} IN ({$id_list})";
+        }
+    }
+
+    return $sql;
+}, 20, 2);
+
 add_filter('bp_nouveau_get_nav_link_text', function ($link_text, $nav_item, $displayed_nav) {
 
     if (
