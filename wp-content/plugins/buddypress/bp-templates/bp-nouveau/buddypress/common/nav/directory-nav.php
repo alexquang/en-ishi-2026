@@ -54,16 +54,6 @@
 
 			<?php endwhile; ?>
 
-<?php if ( bp_is_groups_directory() && ! is_user_logged_in() ) : ?>
-
-    <li class="create-group-nav no-ajax">
-        <a href="<?php echo esc_url( trailingslashit( bp_get_groups_directory_permalink() ) . 'create/' ); ?>" data-requires-login="1">
-            <?php esc_html_e( 'Create Group', 'buddypress' ); ?>
-        </a>
-    </li>
-
-<?php endif; ?>
-
 		</ul><!-- .component-navigation -->
 
 	<?php endif; ?>
