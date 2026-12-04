@@ -1,18 +1,18 @@
 html {
     height: 100%;
     width: 100%;
-    background-color: #1d292c;
+    background-color: #09090b;
 }
 body {
     margin: 0;
     max-height: 100%;
     height: 100%;
     overflow: hidden;
-    background-color: #1d292c;
-    font-family: Helvetica, arial, sans-serif;
+    background-color: #09090b;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     position: relative;
     width: 100%;
-
+    color: #f4f4f5;
     -webkit-tap-highlight-color: transparent;
 }
 
@@ -40,4 +40,301 @@ body {
 
 canvas:focus {
     outline: none;
+}
+
+/* Visually hidden container for PlayCanvas PostersController (keeps innerText readable) */
+.oc-poster-data {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* =========================================================
+   oncyber.io-style Minimalist Dark Glassmorphic HUD
+   ========================================================= */
+.oc-hud {
+    position: fixed;
+    inset: 0;
+    z-index: 900;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: max(16px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+    box-sizing: border-box;
+}
+
+.oc-hud-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.oc-pill {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    height: 40px;
+    padding: 0 14px;
+    border-radius: 9999px;
+    background: rgba(12, 12, 16, 0.68);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+    color: #f4f4f5;
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    text-decoration: none;
+    transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+}
+
+.oc-back-btn {
+    padding: 0 14px 0 10px;
+    cursor: pointer;
+}
+.oc-back-btn:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.24);
+    color: #ffffff;
+    transform: translateY(-1px);
+}
+
+.oc-space-pill {
+    gap: 8px;
+    padding: 0 14px;
+}
+
+.oc-live-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #22c55e;
+    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.6);
+    animation: ocPulse 2s infinite;
+    flex-shrink: 0;
+}
+
+@keyframes ocPulse {
+    0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.55); }
+    70% { box-shadow: 0 0 0 7px rgba(34, 197, 94, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+}
+
+.oc-space-title {
+    font-weight: 600;
+    color: #ffffff;
+    max-width: 200px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.oc-hud-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.oc-hud-actions {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px;
+    border-radius: 9999px;
+    background: rgba(12, 12, 16, 0.68);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+}
+
+.oc-icon-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: none;
+    background: transparent;
+    color: #d4d4d8;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
+    padding: 0;
+}
+
+.oc-icon-btn:hover {
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+}
+
+.oc-icon-btn:active {
+    transform: scale(0.94);
+}
+
+/* Bottom floating controls hint bar */
+.oc-hud-bottom {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.oc-controls-bar {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 14px;
+    padding: 8px 14px;
+    border-radius: 9999px;
+    background: rgba(12, 12, 16, 0.68);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+    font-size: 12px;
+    color: #a1a1aa;
+    transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.oc-controls-bar.is-hidden {
+    opacity: 0;
+    transform: translateY(12px);
+    pointer-events: none;
+}
+
+.oc-hint-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+}
+
+.oc-kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #fafafa;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.oc-bar-close {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(255, 255, 255, 0.08);
+    color: #a1a1aa;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 14px;
+    line-height: 1;
+    padding: 0;
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+.oc-bar-close:hover {
+    background: rgba(255, 255, 255, 0.18);
+    color: #ffffff;
+}
+
+/* Controls Modal */
+.oc-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 950;
+    background: rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+.oc-modal-backdrop.is-open {
+    display: flex;
+}
+.oc-modal {
+    width: 100%;
+    max-width: 380px;
+    background: rgba(18, 18, 24, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 20px;
+    padding: 22px 24px;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+    color: #f4f4f5;
+}
+.oc-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+}
+.oc-modal-header h3 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    color: #ffffff;
+}
+.oc-modal-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    font-size: 13px;
+    color: #d4d4d8;
+}
+.oc-modal-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+/* Toast notification */
+.oc-toast {
+    position: fixed;
+    top: 68px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-8px);
+    z-index: 980;
+    padding: 8px 16px;
+    border-radius: 9999px;
+    background: rgba(24, 24, 30, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 500;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+.oc-toast.is-visible {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+}
+
+@media (max-width: 640px) {
+    .oc-space-pill {
+        display: none;
+    }
+    .oc-controls-bar {
+        display: none;
+    }
 }

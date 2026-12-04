@@ -6008,6 +6008,10 @@ add_filter('wp_nav_menu_objects', function ($sorted_menu_items, $args) {
     foreach ($sorted_menu_items as $item) {
         $raw_url = trim((string) ($item->url ?? ''));
         $title   = strtolower(trim(wp_strip_all_tags((string) ($item->title ?? ''))));
+        if (strpos($title, 'metaverse') !== false && ($raw_url === '' || $raw_url === '#')) {
+            $item->url = home_url('/playcanvas/');
+            $raw_url   = $item->url;
+        }
         $root_id = $get_root_id((int) $item->ID);
 
         if ($community_root === 0 && ((int) $item->menu_item_parent === 0) && ($title === 'community' || strpos($raw_url, '/activity') !== false)) {

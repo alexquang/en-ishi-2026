@@ -1,28 +1,28 @@
 pc.script.createLoadingScreen(function (app) {
     var showSplash = function () {
-        // splash wrapper
         var wrapper = document.createElement('div');
         wrapper.id = 'application-splash-wrapper';
         document.body.appendChild(wrapper);
 
-        // splash
         var splash = document.createElement('div');
         splash.id = 'application-splash';
         wrapper.appendChild(splash);
-        splash.style.display = 'none';
+
+        var badge = document.createElement('div');
+        badge.className = 'oc-loader-badge';
+        badge.textContent = 'METAVERSE 3D';
+        splash.appendChild(badge);
 
         var logo = document.createElement('img');
-        let host = window.location.origin;
-        if(!host.includes("launch.playcanvas")){
-            logo.src = `${PLUGIN_URL}station-wide.png`;
-        } else {
-            logo.src = ``;
+        var host = window.location.origin;
+        if (!host.includes('launch.playcanvas')) {
+            logo.src = PLUGIN_URL + 'station-wide.png';
         }
-        
-        splash.appendChild(logo);
-        logo.onload = function () {
-            splash.style.display = 'block';
+        logo.alt = 'Metaverse Space';
+        logo.onerror = function () {
+            logo.style.display = 'none';
         };
+        splash.appendChild(logo);
 
         var container = document.createElement('div');
         container.id = 'progress-bar-container';
@@ -32,65 +32,91 @@ pc.script.createLoadingScreen(function (app) {
         bar.id = 'progress-bar';
         container.appendChild(bar);
 
+        var status = document.createElement('div');
+        status.id = 'oc-loader-status';
+        status.textContent = 'Entering virtual space...';
+        splash.appendChild(status);
     };
 
     var hideSplash = function () {
         var splash = document.getElementById('application-splash-wrapper');
-        //splash.parentElement.removeChild(splash);
+        if (!splash) return;
+        splash.style.opacity = '0';
+        splash.style.pointerEvents = 'none';
+        setTimeout(function () {
+            if (splash && splash.parentElement) {
+                splash.parentElement.removeChild(splash);
+            }
+        }, 450);
     };
 
     var setProgress = function (value) {
         var bar = document.getElementById('progress-bar');
-        if(bar) {
-            value = Math.min(1, Math.max(0, value));
-            bar.style.width = value * 100 + '%';
+        var status = document.getElementById('oc-loader-status');
+        value = Math.min(1, Math.max(0, value));
+        if (bar) {
+            bar.style.width = (value * 100) + '%';
+        }
+        if (status) {
+            status.textContent = 'Loading 3D space... ' + Math.round(value * 100) + '%';
         }
     };
 
     var createCss = function () {
         var css = [
-            'body {',
-            '    background-color: #283538;',
-            '}',
-            '',
             '#application-splash-wrapper {',
-            '    position: absolute;',
-            '    top: 0;',
-            '    left: 0;',
-            '    height: 100%;',
-            '    width: 100%;',
-            '    background-color: #283538;',
+            '    position: fixed;',
+            '    inset: 0;',
+            '    z-index: 1000;',
+            '    display: flex;',
+            '    align-items: center;',
+            '    justify-content: center;',
+            '    background: radial-gradient(circle at 50% 35%, #181824 0%, #09090b 70%);',
+            '    transition: opacity 0.45s ease;',
             '}',
-            '',
             '#application-splash {',
-            '    position: absolute;',
-            '    top: calc(50% - 28px);',
-            '    width: 264px;',
-            '    left: calc(50% - 132px);',
+            '    width: 300px;',
+            '    max-width: 82vw;',
+            '    display: flex;',
+            '    flex-direction: column;',
+            '    align-items: center;',
+            '    gap: 16px;',
+            '    text-align: center;',
             '}',
-            '',
+            '.oc-loader-badge {',
+            '    font-size: 11px;',
+            '    font-weight: 600;',
+            '    letter-spacing: 0.16em;',
+            '    color: #a1a1aa;',
+            '    padding: 5px 12px;',
+            '    border-radius: 9999px;',
+            '    border: 1px solid rgba(255, 255, 255, 0.12);',
+            '    background: rgba(255, 255, 255, 0.04);',
+            '}',
             '#application-splash img {',
+            '    max-width: 220px;',
             '    width: 100%;',
+            '    height: auto;',
+            '    opacity: 0.92;',
             '}',
-            '',
             '#progress-bar-container {',
-            '    margin: 20px auto 0 auto;',
-            '    height: 2px;',
             '    width: 100%;',
-            '    background-color: #1d292c;',
+            '    height: 3px;',
+            '    border-radius: 9999px;',
+            '    overflow: hidden;',
+            '    background-color: rgba(255, 255, 255, 0.1);',
             '}',
-            '',
             '#progress-bar {',
             '    width: 0%;',
             '    height: 100%;',
-            '    background-color: #f60;',
+            '    border-radius: 9999px;',
+            '    background: linear-gradient(90deg, #6366f1 0%, #a855f7 50%, #ec4899 100%);',
+            '    transition: width 0.18s ease;',
             '}',
-            '',
-            '@media (max-width: 480px) {',
-            '    #application-splash {',
-            '        width: 170px;',
-            '        left: calc(50% - 85px);',
-            '    }',
+            '#oc-loader-status {',
+            '    font-size: 12px;',
+            '    color: #71717a;',
+            '    letter-spacing: 0.02em;',
             '}'
         ].join('\n');
 
@@ -101,7 +127,6 @@ pc.script.createLoadingScreen(function (app) {
         } else {
             style.appendChild(document.createTextNode(css));
         }
-
         document.head.appendChild(style);
     };
 
@@ -113,4 +138,5 @@ pc.script.createLoadingScreen(function (app) {
     });
     app.on('preload:progress', setProgress);
     app.on('start', hideSplash);
+    app.on('SceneManager:sceneChangeComplete', hideSplash);
 });

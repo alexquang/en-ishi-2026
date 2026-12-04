@@ -392,7 +392,7 @@ class Vmaplus_Metaverse_Plugin_Setting {
 		
 			wp_register_script('settings', plugins_url('/__settings__.js', __FILE__), array(),PLUGIN_VERSION , false  );
 			wp_enqueue_script('settings');
-			wp_add_inline_scripts('settings', 'var PLUGIN_URL = ' . plugins_url(), 'before');
+			wp_add_inline_script('settings', 'var PLUGIN_URL = ' . wp_json_encode( plugins_url('/', __FILE__) ) . ';', 'before');
 
 			wp_enqueue_style( 'playcanvas_css', plugins_url('/styles.css', __FILE__), array(),PLUGIN_VERSION , true );
 
