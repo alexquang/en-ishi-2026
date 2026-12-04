@@ -332,7 +332,7 @@ $demo_posters = array(
 
     <script src="<?php echo esc_url( plugin_dir_url( __FILE__ ) . '__modules__.js' ); ?>"></script>
     <script src="<?php echo esc_url( plugin_dir_url( __FILE__ ) . '__start__.js' ); ?>"></script>
-    <script src="<?php echo esc_url( plugin_dir_url( __FILE__ ) . '__loading__.js' ); ?>"></script>
+    <script src="<?php echo esc_url( plugin_dir_url( __FILE__ ) . '__loading__.js?ver=' . rawurlencode( $playcanvas_ver . '.1' ) ); ?>"></script>
     <script src="<?php echo esc_url( plugin_dir_url( __DIR__ ) . 'bootstrap.bundle.js' ); ?>"></script>
 </body>
 </html>
