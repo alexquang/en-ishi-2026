@@ -15,36 +15,44 @@ $is_admin      = current_user_can( 'manage_options' );
 ?>
 
 <style>
+body.page-template-page-pt-metaverse .site-sub-header,
+body.page-template-page-pt-metaverse .entry-header {
+    display: none !important;
+}
+body.page-template-page-pt-metaverse,
+body.page-template-page-pt-metaverse .site,
 body.page-template-page-pt-metaverse #content,
 body.page-template-page-pt-metaverse .site-content,
-body.page-template-page-pt-metaverse .container {
+body.page-template-page-pt-metaverse .container,
+body.page-template-page-pt-metaverse #primary,
+body.page-template-page-pt-metaverse .site-main,
+body.page-template-page-pt-metaverse .site-footer,
+body.page-template-page-pt-metaverse .site-footer-wrapper {
     max-width: 100% !important;
     width: 100% !important;
     padding-left: 0 !important;
     padding-right: 0 !important;
     margin-left: 0 !important;
     margin-right: 0 !important;
+    background: #f4f7fb !important;
+    border-top: none !important;
 }
 body.page-template-page-pt-metaverse .site-main {
     padding: 0 !important;
     margin: 0 !important;
 }
 .pt-mv-lobby {
-    width: 100vw;
-    margin-left: calc(50% - 50vw);
-    margin-right: calc(50% - 50vw);
-    min-height: calc(100vh - 76px);
-    background:
-        radial-gradient(circle at 12% 8%, rgba(239, 68, 68, 0.08) 0%, transparent 38%),
-        radial-gradient(circle at 88% 12%, rgba(99, 102, 241, 0.09) 0%, transparent 40%),
-        linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+    width: 100%;
+    margin: 0;
+    min-height: calc(100vh - 160px);
+    background: #f4f7fb;
     color: #0f172a;
-    padding: 36px 20px 72px;
+    padding: 28px 18px 64px;
     box-sizing: border-box;
-    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    font-family: "Poppins", -apple-system, BlinkMacSystemFont, sans-serif;
 }
 .pt-mv-wrap {
-    max-width: 1200px;
+    max-width: 1080px;
     margin: 0 auto;
     width: 100%;
 }
@@ -81,21 +89,25 @@ body.page-template-page-pt-metaverse .site-main {
 .pt-mv-btn-primary {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 8px;
     height: 42px;
     padding: 0 20px;
-    border-radius: 12px;
+    border-radius: 10px;
     border: none;
-    background: #ef4444;
+    background: linear-gradient(135deg, #012068, #1a3a8f);
     color: #ffffff !important;
+    font-family: "Poppins", sans-serif;
     font-size: 14px;
     font-weight: 600;
     cursor: pointer;
     text-decoration: none !important;
-    transition: background-color 0.15s ease, transform 0.12s ease;
+    box-shadow: 0 3px 10px rgba(1, 32, 104, 0.22);
+    transition: filter 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
 }
 .pt-mv-btn-primary:hover {
-    background: #dc2626;
+    filter: brightness(1.08);
+    box-shadow: 0 5px 14px rgba(1, 32, 104, 0.3);
     transform: translateY(-1px);
     color: #ffffff !important;
 }
@@ -183,8 +195,8 @@ body.page-template-page-pt-metaverse .site-main {
     font-weight: 600;
     padding: 2px 8px;
     border-radius: 9999px;
-    background: #fef2f2;
-    color: #ef4444;
+    background: #eff6ff;
+    color: #1d4ed8;
 }
 .pt-mv-grid {
     display: grid;
@@ -312,7 +324,8 @@ body.page-template-page-pt-metaverse .site-main {
     max-width: 100%;
 }
 .pt-mv-search:focus {
-    border-color: #ef4444;
+    border-color: #012068;
+    box-shadow: 0 0 0 3px rgba(1, 32, 104, 0.1);
 }
 /* Modal */
 .pt-mv-modal-backdrop {
@@ -367,13 +380,36 @@ body.page-template-page-pt-metaverse .site-main {
 }
 .pt-mv-modal input:focus,
 .pt-mv-modal select:focus {
-    border-color: #ef4444;
+    border-color: #012068;
+    box-shadow: 0 0 0 3px rgba(1, 32, 104, 0.1);
 }
 .pt-mv-modal-footer {
     display: flex;
     justify-content: flex-end;
     gap: 10px;
     margin-top: 20px;
+}
+@media (max-width: 640px) {
+    .pt-mv-lobby {
+        padding: 18px 12px 44px;
+    }
+    .pt-mv-hero {
+        padding: 20px;
+    }
+    .pt-mv-hero h1 {
+        font-size: 22px;
+    }
+    .pt-mv-hero-actions {
+        width: 100%;
+    }
+    .pt-mv-hero-actions .pt-mv-btn-primary,
+    .pt-mv-hero-actions .pt-mv-btn-ghost {
+        flex: 1 1 100%;
+        justify-content: center;
+    }
+    .pt-mv-search {
+        width: 100%;
+    }
 }
 </style>
 

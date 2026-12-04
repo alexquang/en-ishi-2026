@@ -117,8 +117,8 @@ $pmpro_levels_url    = function_exists( 'pmpro_url' ) ? pmpro_url( 'levels' ) : 
 }
 .pt-mv-select:focus,
 .pt-mv-input:focus {
-    border-color: #ef4444;
-    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.12);
+    border-color: #012068;
+    box-shadow: 0 0 0 3px rgba(1, 32, 104, 0.1);
 }
 .pt-mv-btn-secondary {
     height: 40px;
@@ -180,15 +180,24 @@ $pmpro_levels_url    = function_exists( 'pmpro_url' ) ? pmpro_url( 'levels' ) : 
     padding: 0 18px;
     border-radius: 10px;
     border: none;
-    background: #ef4444;
+    background: linear-gradient(135deg, #012068, #1a3a8f);
     color: #ffffff;
     font-size: 13px;
     font-weight: 600;
     cursor: pointer;
-    transition: background-color 0.15s ease, opacity 0.15s ease;
+    box-shadow: 0 3px 10px rgba(1, 32, 104, 0.22);
+    transition: filter 0.15s ease, opacity 0.15s ease;
 }
 .pt-mv-btn-primary:hover {
-    background: #dc2626;
+    filter: brightness(1.08);
+}
+@media (max-width: 640px) {
+    .pt-mv-inner {
+        padding: 18px 16px;
+    }
+    .pt-mv-upload-inputs {
+        grid-template-columns: 1fr;
+    }
 }
 .pt-mv-btn-primary:disabled {
     opacity: 0.6;
