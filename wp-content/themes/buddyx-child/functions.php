@@ -5344,6 +5344,52 @@ add_filter('buddynext_part_notification_row_args', function ($args) {
         }
     }
 
+    if ($type === 'groups' || $obj_type === 'buddymeet') {
+        if (!isset($args['payload']) || !is_array($args['payload'])) {
+            $args['payload'] = [];
+        }
+        $group_id = (int) ($row->object_id ?? 0);
+        $meet_url = !empty($raw_data['url']) ? (string) $raw_data['url'] : '';
+        if ($group_id > 0 && function_exists('groups_get_group') && function_exists('bp_get_group_url')) {
+            $grp = groups_get_group($group_id);
+            if ($grp && !empty($grp->id)) {
+                $slug     = function_exists('buddymeet_get_slug') ? buddymeet_get_slug() : 'meet-group';
+                $meet_url = trailingslashit(bp_get_group_url($grp)) . $slug . '/group/';
+            }
+        }
+        if ($meet_url !== '') {
+            $args['payload']['url'] = $meet_url;
+        }
+        if (!empty($raw_data['message'])) {
+            $args['payload']['message'] = (string) $raw_data['message'];
+        }
+        $args['payload']['label'] = __('Meet', 'buddyx-child');
+        $args['payload']['icon']  = 'video';
+        $args['payload']['tone']  = 'success';
+        return $args;
+    }
+
+    if ($type === 'friends' || in_array($obj_type, ['friendship_request', 'friendship_accepted'], true)) {
+        if (!isset($args['payload']) || !is_array($args['payload'])) {
+            $args['payload'] = [];
+        }
+        $recipient_id = !empty($row->recipient_id) ? (int) $row->recipient_id : get_current_user_id();
+        $friend_url   = !empty($raw_data['url']) ? (string) $raw_data['url'] : '';
+        if ($obj_type !== 'friendship_accepted' && $recipient_id > 0 && function_exists('bp_members_get_user_url')) {
+            $friend_url = add_query_arg('tab', 'friend', bp_members_get_user_url($recipient_id));
+        }
+        if ($friend_url !== '') {
+            $args['payload']['url'] = $friend_url;
+        }
+        if (!empty($raw_data['message'])) {
+            $args['payload']['message'] = (string) $raw_data['message'];
+        }
+        $args['payload']['label'] = __('Friend', 'buddyx-child');
+        $args['payload']['icon']  = 'user-plus';
+        $args['payload']['tone']  = 'info';
+        return $args;
+    }
+
     $current_msg = $args['payload']['message'] ?? '';
     $is_fallback_text = empty($current_msg)
         || $current_msg === 'You have a new notification.'
