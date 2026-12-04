@@ -303,6 +303,10 @@ function buddymeet_render_jitsi_meet($room = null, $subject = null){
     global $bp;
     $group_id = bp_get_current_group_id();
 
+    if (is_user_logged_in() && $group_id > 0) {
+        do_action('pt_buddymeet_group_opened', (int) $group_id, get_current_user_id(), '');
+    }
+
     if(is_null($room) || $room === ''){
         $room = buddymeet_groups_get_groupmeta( $group_id, 'buddymeet_room', true);
         if (empty($room)) {

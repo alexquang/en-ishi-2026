@@ -1104,7 +1104,7 @@ add_action('pt_buddymeet_group_opened', static function ($group_id, $opener_id, 
     if (get_transient($cooldown_key)) {
         return;
     }
-    set_transient($cooldown_key, 1, 15 * MINUTE_IN_SECONDS);
+    set_transient($cooldown_key, 1, 2 * MINUTE_IN_SECONDS);
 
     $group = groups_get_group($group_id);
     if (!$group || empty($group->id)) {
@@ -1181,6 +1181,10 @@ add_action('pt_buddymeet_group_opened', static function ($group_id, $opener_id, 
                 'is_new'            => 1,
                 'allow_duplicate'   => false,
             ]);
+        }
+
+        if (function_exists('pt_flush_all_notif_caches')) {
+            pt_flush_all_notif_caches($member_id);
         }
     }
 }, 10, 3);
@@ -1395,6 +1399,10 @@ function pt_join_meeting()
                 'started_at' => current_time('mysql')
             ]
         );
+    }
+
+    if ($group_id > 0 && $user_id > 0) {
+        do_action('pt_buddymeet_group_opened', $group_id, $user_id, '');
     }
 
     wp_send_json_success();
