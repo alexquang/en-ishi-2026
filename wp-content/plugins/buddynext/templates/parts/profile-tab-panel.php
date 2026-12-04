@@ -567,8 +567,9 @@ do_action( 'buddynext_part_profile_tab_panel_before', $args );
 							const json = await res.json();
 							if (!json || !json.success || !json.data || !Array.isArray(json.data.messages)) return;
 							const msgs = json.data.messages;
+							const isPaid = !!json.data.is_paid;
 							const upgradeUrl = json.data.upgrade_url || '';
-							const sig = msgs.map((m) => (m.id || '') + (m.replied ? '1' : '0')).join('|') + ':' + (json.data.is_paid ? 1 : 0);
+							const sig = msgs.map((m) => (m.id || '') + (m.replied ? '1' : '0')).join('|') + ':' + (isPaid ? 1 : 0);
 							if (!force && sig === lastSig) return;
 							lastSig = sig;
 							if (!msgs.length) {
@@ -598,20 +599,22 @@ do_action( 'buddynext_part_profile_tab_panel_before', $args );
 										(m.subject ? '<div style="font-weight:600;margin-bottom:4px;">' + esc(m.subject) + '</div>' : '') +
 										'<div style="font-size:14px;color:#334155;white-space:pre-line;">' + esc(m.message || '') + '</div>' +
 										(m.replied && m.reply_text ? '<div style="margin-top:8px;padding:6px 10px;background:#f0fdf4;border-left:3px solid #22c55e;border-radius:6px;font-size:12px;color:#166534;">✓ Đã trả lời: ' + esc(m.reply_text) + '</div>' : '') +
-										'<div style="margin-top:10px;display:flex;align-items:center;gap:8px;">' +
-											'<button type="button" class="pt-msg-reply-toggle" style="background:#f1f5f9;border:1px solid #cbd5e1;color:#334155;padding:4px 12px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;">↩ Trả lời</button>' +
-										'</div>' +
-										'<div class="pt-msg-reply-box" style="display:none;margin-top:10px;padding:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;">' +
-											'<textarea class="pt-msg-reply-input" rows="2" placeholder="Nhập nội dung trả lời..." style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;resize:vertical;box-sizing:border-box;"></textarea>' +
-											'<div class="pt-msg-emoji-bar" style="display:none;flex-wrap:wrap;gap:4px;margin-top:6px;padding:6px;background:#fff;border:1px solid #e2e8f0;border-radius:6px;">' + emojiButtonsHtml + '</div>' +
-											'<div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">' +
-												'<button type="button" class="pt-msg-emoji-toggle" title="Chèn emoji" style="background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:4px 10px;font-size:14px;cursor:pointer;">😊 Emoji</button>' +
-												'<div style="display:flex;gap:6px;">' +
-													'<button type="button" class="pt-msg-reply-cancel" style="background:#fff;border:1px solid #cbd5e1;color:#475569;padding:5px 12px;border-radius:6px;font-size:12px;cursor:pointer;">Hủy</button>' +
-													'<button type="button" class="pt-msg-reply-send" style="background:#2563eb;border:none;color:#fff;padding:5px 14px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;">Gửi trả lời</button>' +
-												'</div>' +
+										(isPaid ? (
+											'<div style="margin-top:10px;display:flex;align-items:center;gap:8px;">' +
+												'<button type="button" class="pt-msg-reply-toggle" style="background:#f1f5f9;border:1px solid #cbd5e1;color:#334155;padding:4px 12px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;">↩ Trả lời</button>' +
 											'</div>' +
-										'</div>'
+											'<div class="pt-msg-reply-box" style="display:none;margin-top:10px;padding:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;">' +
+												'<textarea class="pt-msg-reply-input" rows="2" placeholder="Nhập nội dung trả lời..." style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;resize:vertical;box-sizing:border-box;"></textarea>' +
+												'<div class="pt-msg-emoji-bar" style="display:none;flex-wrap:wrap;gap:4px;margin-top:6px;padding:6px;background:#fff;border:1px solid #e2e8f0;border-radius:6px;">' + emojiButtonsHtml + '</div>' +
+												'<div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">' +
+													'<button type="button" class="pt-msg-emoji-toggle" title="Chèn emoji" style="background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:4px 10px;font-size:14px;cursor:pointer;">😊 Emoji</button>' +
+													'<div style="display:flex;gap:6px;">' +
+														'<button type="button" class="pt-msg-reply-cancel" style="background:#fff;border:1px solid #cbd5e1;color:#475569;padding:5px 12px;border-radius:6px;font-size:12px;cursor:pointer;">Hủy</button>' +
+														'<button type="button" class="pt-msg-reply-send" style="background:#2563eb;border:none;color:#fff;padding:5px 14px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;">Gửi trả lời</button>' +
+													'</div>' +
+												'</div>' +
+											'</div>'
+										) : '')
 									)) +
 								'</div>'
 							)).join('');

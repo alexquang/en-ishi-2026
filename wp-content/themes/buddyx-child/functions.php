@@ -3959,6 +3959,10 @@ function pt_reply_place_inbox_message_ajax()
     $total      = count($inbox);
     $is_paid    = pt_user_has_paid_pmpro($current_user_id);
 
+    if (!$is_paid) {
+        wp_send_json_error(['message' => 'Tài khoản Free không thể trả lời tin nhắn. Vui lòng nâng cấp gói trả phí.'], 403);
+    }
+
     foreach ($inbox as $i => $msg) {
         if (($msg['id'] ?? '') === $message_id) {
             $is_first = ($i === $total - 1);
