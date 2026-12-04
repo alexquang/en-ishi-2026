@@ -1233,29 +1233,40 @@ add_action('wp_footer', static function () {
 }, 99);
 
 /**
+ * Kiểm tra request hiện tại có thuộc khu vực frontend cần ẩn phiên Administrator hay không.
+ */
+if (!function_exists('pt_is_frontend_admin_restricted_request')) {
+    function pt_is_frontend_admin_restricted_request()
+    {
+        $request_uri = (string) ($_SERVER['REQUEST_URI'] ?? '');
+        if (
+            is_admin()
+            || wp_doing_ajax()
+            || wp_doing_cron()
+            || (defined('REST_REQUEST') && REST_REQUEST)
+            || (($GLOBALS['pagenow'] ?? '') === 'wp-login.php')
+            || strpos($request_uri, '/wp-admin') !== false
+            || strpos($request_uri, 'wp-login.php') !== false
+            || strpos($request_uri, '/wp-json/') !== false
+            || isset($_GET['elementor-preview'])
+            || isset($_GET['preview'])
+            || isset($_GET['customize_changeset_uuid'])
+        ) {
+            return false;
+        }
+        return true;
+    }
+}
+
+/**
  * Không xác thực phiên Administrator ở frontend (chỉ cho phép hoạt động trong /wp-admin/ và /wp-login.php).
- * Tránh gọi wp_logout() + redirect trên template_redirect vì phát sinh nhiều header Set-Cookie gây lỗi 502 Nginx.
+ * Kết hợp determine_current_user + wp_set_current_user(0) ở after_setup_theme/init để:
+ * - Chặn cả trường hợp plugin gọi wp_get_current_user() trước khi theme load.
+ * - Không gọi wp_logout()/redirect nên không phát sinh Set-Cookie dư thừa gây lỗi 502 Nginx.
  */
 add_filter('determine_current_user', static function ($user_id) {
     $user_id = (int) $user_id;
-    if ($user_id <= 0) {
-        return $user_id;
-    }
-
-    $request_uri = (string) ($_SERVER['REQUEST_URI'] ?? '');
-    if (
-        is_admin()
-        || wp_doing_ajax()
-        || wp_doing_cron()
-        || (defined('REST_REQUEST') && REST_REQUEST)
-        || (($GLOBALS['pagenow'] ?? '') === 'wp-login.php')
-        || strpos($request_uri, '/wp-admin') !== false
-        || strpos($request_uri, 'wp-login.php') !== false
-        || strpos($request_uri, '/wp-json/') !== false
-        || isset($_GET['elementor-preview'])
-        || isset($_GET['preview'])
-        || isset($_GET['customize_changeset_uuid'])
-    ) {
+    if ($user_id <= 0 || !pt_is_frontend_admin_restricted_request()) {
         return $user_id;
     }
 
@@ -1266,6 +1277,20 @@ add_filter('determine_current_user', static function ($user_id) {
 
     return $user_id;
 }, 999);
+
+if (!function_exists('pt_reset_admin_user_on_frontend')) {
+    function pt_reset_admin_user_on_frontend()
+    {
+        if (!pt_is_frontend_admin_restricted_request()) {
+            return;
+        }
+        if (is_user_logged_in() && pt_is_admin_account()) {
+            wp_set_current_user(0);
+        }
+    }
+}
+add_action('after_setup_theme', 'pt_reset_admin_user_on_frontend', 1);
+add_action('init', 'pt_reset_admin_user_on_frontend', 0);
 
 /**
  * Trang đăng nhập Admin WordPress (/wp-login.php):
