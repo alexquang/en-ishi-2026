@@ -80,9 +80,10 @@ if ($active_level_id > 0) {
     $cancel_url = add_query_arg('levelstocancel', $active_level_id, $cancel_url);
 }
 $invoice_base_url = function_exists('pmpro_url') ? pmpro_url('invoice') : home_url('/membership-invoice/');
-$balance_url      = function_exists('bp_loggedin_user_domain')
-    ? trailingslashit(bp_loggedin_user_domain()) . 'balance/'
-    : home_url('/members/' . $user_login . '/balance/');
+$wallet_url       = function_exists('enishi_get_terawallet_url')
+    ? enishi_get_terawallet_url()
+    : (function_exists('woo_wallet_get_dashboard_url') ? woo_wallet_get_dashboard_url() : home_url('/my-account/'));
+$settings_url     = home_url('/settings/account/');
 
 // Orders list
 $orders_table = !empty($wpdb->pmpro_membership_orders)
@@ -115,7 +116,7 @@ if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $orders_table)) === $or
             <nav class="pt-pmpro-acc-breadcrumb" aria-label="Breadcrumb">
                 <a href="<?php echo esc_url(home_url('/')); ?>"><?php esc_html_e('Dashboard', 'buddyx-child'); ?></a>
                 <span>/</span>
-                <a href="<?php echo esc_url($balance_url); ?>"><?php esc_html_e('Settings', 'buddyx-child'); ?></a>
+                <a href="<?php echo esc_url($settings_url); ?>"><?php esc_html_e('Settings', 'buddyx-child'); ?></a>
                 <span>/</span>
                 <span><?php esc_html_e('My Account', 'buddyx-child'); ?></span>
             </nav>
@@ -184,7 +185,7 @@ if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $orders_table)) === $or
                         <?php echo esc_html(sprintf(_n('%d order', '%d orders', (int) $summary['orders_count'], 'buddyx-child'), (int) $summary['orders_count'])); ?>
                     </div>
                 </div>
-                <a href="<?php echo esc_url($balance_url); ?>" class="pt-pmpro-acc-wallet-badge">
+                <a href="<?php echo esc_url($wallet_url); ?>" class="pt-pmpro-acc-wallet-badge">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>
                     <span><?php esc_html_e('Wallet', 'buddyx-child'); ?></span>
                 </a>

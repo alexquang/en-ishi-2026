@@ -1,0 +1,282 @@
+/* =====================================================
+   EN-ISHI x TERAWALLET (WOO-WALLET) UNIFIED LAYOUT
+   ===================================================== */
+
+body.my-wallet-page .site-sub-header,
+body.enishi-terawallet-page .site-sub-header {
+  display: none !important;
+}
+
+body.my-wallet-page,
+body.my-wallet-page .site,
+body.my-wallet-page .site-content,
+body.my-wallet-page .site-main,
+body.my-wallet-page #primary,
+body.my-wallet-page .entry-content,
+body.my-wallet-page article.page,
+body.my-wallet-page .site-footer,
+body.my-wallet-page .site-footer-wrapper,
+body.enishi-terawallet-page,
+body.enishi-terawallet-page .site,
+body.enishi-terawallet-page .site-content,
+body.enishi-terawallet-page .site-main,
+body.enishi-terawallet-page #primary,
+body.enishi-terawallet-page .site-footer,
+body.enishi-terawallet-page .site-footer-wrapper {
+  background: #f4f7fb !important;
+  border-top: none !important;
+}
+
+body.my-wallet-page .site-content,
+body.my-wallet-page .container,
+body.my-wallet-page #primary,
+body.my-wallet-page .site-main,
+body.my-wallet-page article.page,
+body.my-wallet-page .entry-content {
+  max-width: 100% !important;
+  width: 100% !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+body.my-wallet-page article:has(.woo-wallet-my-wallet-container) .entry-header {
+  display: none !important;
+}
+
+.woo-wallet-my-wallet-container {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 28px 18px 56px;
+  box-sizing: border-box;
+  font-family: "Poppins", -apple-system, BlinkMacSystemFont, sans-serif;
+  color: #0f172a;
+}
+
+/* Header */
+.woo-wallet-my-wallet-container .woo-wallet-header {
+  margin-bottom: 22px;
+}
+
+.woo-wallet-my-wallet-container .woo-wallet-header h2 {
+  margin: 0 0 6px;
+  font-size: 28px;
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.woo-wallet-my-wallet-container .woo-wallet-header p {
+  margin: 0;
+  font-size: 14px;
+  color: #64748b;
+}
+
+/* Top Section: Balance Card + Nav Tabs */
+.woo-wallet-my-wallet-container .woo-wallet-top-section {
+  display: grid;
+  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: stretch;
+  margin-bottom: 22px;
+}
+
+.woo-wallet-my-wallet-container .woo-wallet-balance-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 22px 24px;
+  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.04);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.woo-wallet-my-wallet-container .woo-wallet-balance-card h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748b;
+}
+
+.woo-wallet-my-wallet-container .woo-wallet-price {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 800;
+  color: #012068;
+  line-height: 1.15;
+}
+
+/* Navigation Tabs */
+.woo-wallet-my-wallet-container .woo-wallet-nav-tabs {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 18px 20px;
+  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.04);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.woo-wallet-my-wallet-container .woo-wallet-nav-item-wrapper {
+  position: relative;
+}
+
+.woo-wallet-my-wallet-container .woo-wallet-nav-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #0f172a !important;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none !important;
+  transition: all 0.16s ease;
+}
+
+.woo-wallet-my-wallet-container .woo-wallet-nav-tab:hover {
+  background: #eef2ff;
+  border-color: #cbd5e1;
+  color: #012068 !important;
+}
+
+.woo-wallet-my-wallet-container .woo-wallet-nav-tab.active {
+  background: linear-gradient(135deg, #012068, #1a3a8f) !important;
+  border-color: transparent !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 12px rgba(1, 32, 104, 0.22);
+}
+
+.woo-wallet-my-wallet-container .woo-wallet-nav-tab .dashicons {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+  line-height: 16px;
+}
+
+/* Content Area Card */
+.woo-wallet-my-wallet-container .woo-wallet-content-area {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 24px;
+  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.04);
+}
+
+/* Forms & Inputs inside TeraWallet */
+.woo-wallet-my-wallet-container label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: #374151;
+  margin-bottom: 6px;
+}
+
+.woo-wallet-my-wallet-container input[type="text"],
+.woo-wallet-my-wallet-container input[type="number"],
+.woo-wallet-my-wallet-container input[type="email"],
+.woo-wallet-my-wallet-container select,
+.woo-wallet-my-wallet-container textarea {
+  width: 100%;
+  max-width: 480px;
+  box-sizing: border-box;
+  padding: 10px 14px;
+  border: 1px solid #d9dde5;
+  border-radius: 10px;
+  background: #ffffff;
+  font-family: "Poppins", sans-serif;
+  font-size: 14px;
+  color: #111827;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.woo-wallet-my-wallet-container input:focus,
+.woo-wallet-my-wallet-container select:focus,
+.woo-wallet-my-wallet-container textarea:focus {
+  outline: none;
+  border-color: #012068;
+  box-shadow: 0 0 0 3px rgba(1, 32, 104, 0.1);
+}
+
+.woo-wallet-my-wallet-container button[type="submit"],
+.woo-wallet-my-wallet-container input[type="submit"],
+.woo-wallet-my-wallet-container .woo-add-funds-form button,
+.woo-wallet-my-wallet-container .woo-wallet-transfer-form button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 22px;
+  border-radius: 10px;
+  border: none;
+  background: linear-gradient(135deg, #012068, #1a3a8f) !important;
+  color: #ffffff !important;
+  font-family: "Poppins", sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(1, 32, 104, 0.22);
+  transition: filter 0.16s ease, transform 0.12s ease;
+}
+
+.woo-wallet-my-wallet-container button[type="submit"]:hover,
+.woo-wallet-my-wallet-container input[type="submit"]:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+/* Transactions Table */
+.woo-wallet-my-wallet-container table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.woo-wallet-my-wallet-container table thead th {
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 12px;
+  text-align: left;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.woo-wallet-my-wallet-container table tbody td {
+  padding: 13px 12px;
+  border-bottom: 1px solid #f1f5f9;
+  color: #1e293b;
+  vertical-align: middle;
+}
+
+.woo-wallet-my-wallet-container table tbody tr:hover {
+  background: #fafbff;
+}
+
+/* Responsive */
+@media (max-width: 820px) {
+  .woo-wallet-my-wallet-container {
+    padding: 18px 12px 40px;
+  }
+
+  .woo-wallet-my-wallet-container .woo-wallet-top-section {
+    grid-template-columns: 1fr;
+  }
+
+  .woo-wallet-my-wallet-container .woo-wallet-content-area {
+    padding: 18px 16px;
+    overflow-x: auto;
+  }
+}
