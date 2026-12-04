@@ -445,4 +445,34 @@
     },
     true
   );
+
+  function ensureGuestCreateGroupTab() {
+    if (!document.body || document.body.classList.contains("logged-in")) {
+      return;
+    }
+    var navUl = document.querySelector(
+      ".pt-groups-top-bar ul.groups-nav, .groups-type-navs ul.groups-nav"
+    );
+    if (!navUl) {
+      return;
+    }
+    if (navUl.querySelector("#groups-create, .create-group-nav, .group-create")) {
+      return;
+    }
+    var li = document.createElement("li");
+    li.id = "groups-create";
+    li.className = "no-ajax group-create create-button create-group-nav";
+    var a = document.createElement("a");
+    a.href = window.location.origin + "/groups/create/";
+    a.setAttribute("data-requires-login", "1");
+    a.textContent = "Create Group";
+    li.appendChild(a);
+    navUl.appendChild(li);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", ensureGuestCreateGroupTab);
+  } else {
+    ensureGuestCreateGroupTab();
+  }
 })();
