@@ -134,10 +134,114 @@
     add_css.textContent = widget_css;
     document.head.appendChild(add_css);
 
+    var lang_flag_map = {
+        "af":"za","sq":"al","am":"et","ar":"sa","hy":"am","az":"az","eu":"es","be":"by","bn":"bd","bs":"ba","bg":"bg","ca":"es","ceb":"ph","ny":"mw","zh-CN":"cn","zh-TW":"tw","co":"fr","hr":"hr","cs":"cz","da":"dk","nl":"nl","en":"us","eo":"eu","et":"ee","tl":"ph","fi":"fi","fr":"fr","fy":"nl","gl":"es","ka":"ge","de":"de","el":"gr","gu":"in","ht":"ht","ha":"ng","haw":"us","iw":"il","hi":"in","hmn":"cn","hu":"hu","is":"is","ig":"ng","id":"id","ga":"ie","it":"it","ja":"jp","jw":"id","kn":"in","kk":"kz","km":"kh","ko":"kr","ku":"iq","ky":"kg","lo":"la","la":"va","lv":"lv","lt":"lt","lb":"lu","mk":"mk","mg":"mg","ms":"my","ml":"in","mt":"mt","mi":"nz","mr":"in","mn":"mn","my":"mm","ne":"np","no":"no","ps":"af","fa":"ir","pl":"pl","pt":"pt","pa":"in","ro":"ro","ru":"ru","sm":"ws","gd":"gb","sr":"rs","st":"ls","sn":"zw","sd":"pk","si":"lk","sk":"sk","sl":"si","so":"so","es":"es","su":"id","sw":"ke","sv":"se","tg":"tj","ta":"in","te":"in","th":"th","tr":"tr","uk":"ua","ur":"pk","uz":"uz","vi":"vn","cy":"gb","xh":"za","yi":"il","yo":"ng","zu":"za"
+    };
+
+    function get_flag_url(lang) {
+        var cc = lang_flag_map[lang] || 'un';
+        return 'https://flagcdn.com/w40/' + cc + '.png';
+    }
+
     document.querySelectorAll(wrapper_selector).forEach(function(e){
         e.classList.add(u_class.substring(1), 'notranslate');
         e.setAttribute('translate', 'no');
         e.innerHTML += widget_code;
+
+        var selEl = e.querySelector('.gt_selector');
+        if (!selEl) return;
+
+        var customWrap = document.createElement('div');
+        customWrap.className = 'pt-gt-custom notranslate';
+        customWrap.setAttribute('translate', 'no');
+
+        var activeLang = current_lang || default_language;
+        var activeName = (lang_array[activeLang] || activeLang).toUpperCase();
+
+        var triggerBtn = document.createElement('button');
+        triggerBtn.type = 'button';
+        triggerBtn.className = 'pt-gt-trigger';
+        triggerBtn.setAttribute('aria-haspopup', 'listbox');
+        triggerBtn.setAttribute('aria-expanded', 'false');
+        triggerBtn.innerHTML =
+            '<img class="pt-gt-flag" src="' + get_flag_url(activeLang) + '" alt="" />' +
+            '<span class="pt-gt-label">' + activeName + '</span>' +
+            '<svg class="pt-gt-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>';
+
+        var menuEl = document.createElement('div');
+        menuEl.className = 'pt-gt-menu';
+        menuEl.setAttribute('role', 'listbox');
+
+        languages.forEach(function(lang) {
+            var optBtn = document.createElement('button');
+            optBtn.type = 'button';
+            optBtn.className = 'pt-gt-option' + (lang === activeLang ? ' is-selected' : '');
+            optBtn.setAttribute('role', 'option');
+            optBtn.setAttribute('aria-selected', lang === activeLang ? 'true' : 'false');
+            optBtn.setAttribute('data-lang', lang);
+            optBtn.setAttribute('data-value', default_language + '|' + lang);
+            optBtn.innerHTML =
+                '<img class="pt-gt-flag" src="' + get_flag_url(lang) + '" loading="lazy" alt="" />' +
+                '<span class="pt-gt-opt-text">' + String(lang_array[lang] || lang).toUpperCase() + '</span>';
+
+            optBtn.addEventListener('click', function(ev) {
+                ev.stopPropagation();
+                var val = optBtn.getAttribute('data-value');
+                selEl.value = val;
+                selEl.dispatchEvent(new Event('change', { bubbles: true }));
+                customWrap.classList.remove('is-open');
+                triggerBtn.setAttribute('aria-expanded', 'false');
+            });
+
+            menuEl.appendChild(optBtn);
+        });
+
+        triggerBtn.addEventListener('click', function(ev) {
+            ev.stopPropagation();
+            var isOpen = customWrap.classList.toggle('is-open');
+            triggerBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        });
+
+        customWrap.appendChild(triggerBtn);
+        customWrap.appendChild(menuEl);
+        e.appendChild(customWrap);
+    });
+
+    function sync_custom_dropdowns(lang) {
+        if (!lang || !lang_array[lang]) return;
+        var upperLabel = String(lang_array[lang]).toUpperCase();
+        var flagSrc = get_flag_url(lang);
+        document.querySelectorAll('.pt-gt-custom').forEach(function(wrap) {
+            var flagImg = wrap.querySelector('.pt-gt-trigger .pt-gt-flag');
+            var labelEl = wrap.querySelector('.pt-gt-trigger .pt-gt-label');
+            if (flagImg) flagImg.src = flagSrc;
+            if (labelEl) labelEl.textContent = upperLabel;
+            wrap.querySelectorAll('.pt-gt-option').forEach(function(opt) {
+                var isMatch = opt.getAttribute('data-lang') === lang;
+                opt.classList.toggle('is-selected', isMatch);
+                opt.setAttribute('aria-selected', isMatch ? 'true' : 'false');
+            });
+        });
+    }
+
+    document.addEventListener('click', function(ev) {
+        if (!ev.target.closest('.pt-gt-custom')) {
+            document.querySelectorAll('.pt-gt-custom.is-open').forEach(function(wrap) {
+                wrap.classList.remove('is-open');
+                var btn = wrap.querySelector('.pt-gt-trigger');
+                if (btn) btn.setAttribute('aria-expanded', 'false');
+            });
+        }
+    });
+
+    document.addEventListener('keydown', function(ev) {
+        if (ev.key === 'Escape') {
+            document.querySelectorAll('.pt-gt-custom.is-open').forEach(function(wrap) {
+                wrap.classList.remove('is-open');
+                var btn = wrap.querySelector('.pt-gt-trigger');
+                if (btn) btn.setAttribute('aria-expanded', 'false');
+            });
+        }
     });
 
     if(url_structure == 'none') {
@@ -162,6 +266,7 @@
                     }
                 }
             });
+            sync_custom_dropdowns(lang);
 
             var cval = '/en/' + lang;
             document.cookie = 'googtrans=' + cval + '; path=/;';
@@ -197,6 +302,7 @@
     document.querySelectorAll(u_class+' .gt_selector').forEach(function(e){e.addEventListener('change', function(evt){
         var lang = evt.target.value.split('|')[1];
         if (lang) {
+            sync_custom_dropdowns(lang);
             try {
                 localStorage.setItem('pt_gtranslate_selected_lang', lang);
                 localStorage.setItem('pt_gtranslate_user_manual', '1');
