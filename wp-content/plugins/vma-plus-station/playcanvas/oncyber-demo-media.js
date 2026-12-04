@@ -140,7 +140,36 @@
         screenMat.emissiveIntensity = 0.85;
         screenMat.cull = pc.CULLFACE_NONE;
 
-        if (opts.videoMode) {
+        if (opts.videoUrl) {
+            var vid = document.createElement("video");
+            vid.src = opts.videoUrl;
+            vid.crossOrigin = "anonymous";
+            vid.muted = true;
+            vid.loop = true;
+            vid.playsInline = true;
+            vid.autoplay = true;
+            vid.play().catch(function () {});
+
+            var vTex = new pc.Texture(app.graphicsDevice, {
+                format: pc.PIXELFORMAT_R8_G8_B8_A8,
+                mipmaps: false,
+                minFilter: pc.FILTER_LINEAR,
+                magFilter: pc.FILTER_LINEAR,
+                addressU: pc.ADDRESS_CLAMP_TO_EDGE,
+                addressV: pc.ADDRESS_CLAMP_TO_EDGE
+            });
+            screenMat.diffuseMap = vTex;
+            screenMat.emissiveMap = vTex;
+            screenMat.update();
+
+            activeVideoUpdaters.push({
+                tex: vTex,
+                videoEl: vid,
+                time: Math.random() * 5,
+                frameEntity: frameGroup,
+                baseY: opts.pos[1]
+            });
+        } else if (opts.videoMode) {
             var vc = makeVideoCanvas(512, 288, opts.videoMode);
             var tex = new pc.Texture(app.graphicsDevice, {
                 width: 512,
@@ -209,11 +238,12 @@
         root.setPosition(origin.x, origin.y, origin.z);
         app.root.addChild(root);
 
-        // 3 Live animated 3D video clip screens + 3 gallery art screens in a curved arc
+        // 3 Live animated or user-uploaded 3D video clip screens + 2 gallery art screens
+        var userVideos = Array.isArray(window.OC_USER_VIDEOS) ? window.OC_USER_VIDEOS : [];
         var demoItems = [
-            { name: "OC_Video_1", pos: [-5.2, 2.2, -5.8], yaw: 32,  width: 2.8, height: 1.6, videoMode: "neon", accent: "#ec4899" },
-            { name: "OC_Video_2", pos: [0.0,  2.4, -7.2], yaw: 0,   width: 3.2, height: 1.8, videoMode: "holo", accent: "#22d3ee" },
-            { name: "OC_Video_3", pos: [5.2,  2.2, -5.8], yaw: -32, width: 2.8, height: 1.6, videoMode: "grid", accent: "#a855f7" }
+            { name: "OC_Video_1", pos: [-5.2, 2.2, -5.8], yaw: 32,  width: 2.8, height: 1.6, videoUrl: userVideos[0] ? userVideos[0].url : "", videoMode: "neon", accent: "#ec4899" },
+            { name: "OC_Video_2", pos: [0.0,  2.4, -7.2], yaw: 0,   width: 3.2, height: 1.8, videoUrl: userVideos[1] ? userVideos[1].url : "", videoMode: "holo", accent: "#22d3ee" },
+            { name: "OC_Video_3", pos: [5.2,  2.2, -5.8], yaw: -32, width: 2.8, height: 1.6, videoUrl: userVideos[2] ? userVideos[2].url : "", videoMode: "grid", accent: "#a855f7" }
         ];
 
         var extraImages = Array.isArray(window.OC_DEMO_IMAGES) ? window.OC_DEMO_IMAGES : [];
@@ -251,9 +281,13 @@
                     var p = u.frameEntity.getLocalPosition();
                     u.frameEntity.setLocalPosition(p.x, u.baseY + Math.sin(u.time * 1.4 + i) * 0.06, p.z);
                 }
-                if (shouldUpload && u.tex && u.vc) {
-                    u.vc.draw(u.time);
-                    u.tex.upload();
+                if (shouldUpload && u.tex) {
+                    if (u.videoEl && u.videoEl.readyState >= 2) {
+                        u.tex.setSource(u.videoEl);
+                    } else if (u.vc) {
+                        u.vc.draw(u.time);
+                        u.tex.upload();
+                    }
                 }
             }
         });

@@ -50,6 +50,22 @@ if ( ! function_exists( 'vmaplus_option_is_iterable' ) ) {
     }
 }
 
+// Load per-user Metaverse Config (?mv_user=ID or current logged-in user)
+$mv_owner_id      = isset( $_GET['mv_user'] ) ? absint( $_GET['mv_user'] ) : get_current_user_id();
+$user_mv_config   = ( $mv_owner_id > 0 && function_exists( 'pt_mv_get_user_config' ) )
+    ? pt_mv_get_user_config( $mv_owner_id )
+    : array( 'default_scene' => 'Gallery', 'items' => array() );
+$user_mv_items    = $user_mv_config['items'] ?? array();
+$user_mv_images   = array();
+$user_mv_videos   = array();
+foreach ( $user_mv_items as $u_item ) {
+    if ( ( $u_item['type'] ?? 'image' ) === 'video' ) {
+        $user_mv_videos[] = $u_item;
+    } else {
+        $user_mv_images[] = $u_item;
+    }
+}
+
 // Built-in demo posters (all 18 slots) so the 3D Gallery displays rich artworks out of the box
 $buddynext_demo = plugins_url( 'buddynext/assets/demo/' );
 $demo_posters = array(
@@ -72,13 +88,25 @@ $demo_posters = array(
     17 => array( 'title' => 'Creator 03',      'image' => $buddynext_demo . 'avatars/avatar-03.png', 'url' => home_url( '/members/' ) ),
     18 => array( 'title' => 'Creator 04',      'image' => $buddynext_demo . 'avatars/avatar-04.png', 'url' => home_url( '/members/' ) ),
 );
+
+// Merge user-uploaded images into demo_posters slots (user images take priority)
+$active_posters = $demo_posters;
+if ( ! empty( $user_mv_images ) ) {
+    foreach ( $user_mv_images as $u_idx => $u_img ) {
+        $slot = $u_idx + 1;
+        if ( $slot > 18 ) break;
+        $active_posters[ $slot ] = array(
+            'title' => $u_img['title'] ?: 'My Artwork #' . $slot,
+            'image' => $u_img['url'],
+            'url'   => ! empty( $u_img['click_url'] ) ? ensureHttps( $u_img['click_url'] ) : $u_img['url'],
+        );
+    }
+}
 ?>
+<input type="hidden" id="DefaultSceneName" value="<?php echo esc_attr( $user_mv_config['default_scene'] ?? 'Gallery' ); ?>">
 <script>
-window.OC_DEMO_IMAGES = <?php echo wp_json_encode( array(
-    $buddynext_demo . 'covers/cover-01.png',
-    $buddynext_demo . 'covers/cover-02.png',
-    $buddynext_demo . 'covers/cover-03.png',
-) ); ?>;
+window.OC_DEMO_IMAGES = <?php echo wp_json_encode( array_values( array_map( function ( $p ) { return $p['image']; }, array_slice( $active_posters, 0, 3 ) ) ) ); ?>;
+window.OC_USER_VIDEOS = <?php echo wp_json_encode( array_values( array_map( function ( $v ) { return array( 'title' => $v['title'] ?? '', 'url' => $v['url'] ?? '' ); }, $user_mv_videos ) ) ); ?>;
 </script>
 <div class="oc-poster-data" aria-hidden="true">
     <?php
@@ -93,12 +121,15 @@ window.OC_DEMO_IMAGES = <?php echo wp_json_encode( array(
     }
 
     for ( $index = 1; $index <= 18; $index++ ) :
-        if ( $has_custom_posters && vmaplus_option_is_iterable( $options ) ) {
+        if ( ! empty( $user_mv_images ) ) {
+            $img_val = $active_posters[ $index ]['image'];
+            $url_val = $active_posters[ $index ]['url'];
+        } elseif ( $has_custom_posters && vmaplus_option_is_iterable( $options ) ) {
             $img_val = ! empty( $options[ 'poster_image' . $index ] ) ? $options[ 'poster_image' . $index ] : '';
             $url_val = ! empty( $options[ 'poster_url' . $index ] ) ? ensureHttps( $options[ 'poster_url' . $index ] ) : '';
         } else {
-            $img_val = isset( $demo_posters[ $index ] ) ? $demo_posters[ $index ]['image'] : '';
-            $url_val = isset( $demo_posters[ $index ] ) ? $demo_posters[ $index ]['url'] : '';
+            $img_val = isset( $active_posters[ $index ] ) ? $active_posters[ $index ]['image'] : '';
+            $url_val = isset( $active_posters[ $index ] ) ? $active_posters[ $index ]['url'] : '';
         }
         ?>
         <div id="<?php echo esc_attr( 'Poster' . $index . '_image' ); ?>"><?php echo esc_html( $img_val ); ?></div>
@@ -269,6 +300,17 @@ window.OC_DEMO_IMAGES = <?php echo wp_json_encode( array(
             <div>
                 <h4 class="oc-media-section-title">3D Video Clips</h4>
                 <div class="oc-clips-grid">
+                    <?php if ( ! empty( $user_mv_videos ) ) : ?>
+                        <?php foreach ( $user_mv_videos as $u_vid ) : ?>
+                            <div class="oc-clip-card">
+                                <video src="<?php echo esc_url( $u_vid['url'] ); ?>" controls muted loop playsinline class="oc-clip-canvas" style="object-fit:cover;"></video>
+                                <div class="oc-clip-meta">
+                                    <span><?php echo esc_html( $u_vid['title'] ?: 'My Clip' ); ?></span>
+                                    <span class="oc-clip-badge">MY CLIP</span>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
                     <div class="oc-clip-card">
                         <canvas class="oc-clip-canvas" data-clip="neon" width="320" height="180"></canvas>
                         <div class="oc-clip-meta">
@@ -295,7 +337,7 @@ window.OC_DEMO_IMAGES = <?php echo wp_json_encode( array(
             <div>
                 <h4 class="oc-media-section-title">Exhibition Artworks (18)</h4>
                 <div class="oc-art-grid">
-                    <?php foreach ( $demo_posters as $idx => $art ) : ?>
+                    <?php foreach ( $active_posters as $idx => $art ) : ?>
                         <a href="<?php echo esc_url( $art['url'] ); ?>" target="_blank" rel="noopener" class="oc-art-card">
                             <img src="<?php echo esc_url( $art['image'] ); ?>" alt="<?php echo esc_attr( $art['title'] ); ?>" loading="lazy">
                             <span class="oc-art-label"><?php echo esc_html( '#' . $idx . ' · ' . $art['title'] ); ?></span>
