@@ -256,6 +256,114 @@ canvas:focus {
     font-weight: 500;
 }
 
+/* Gallery & Clips Modal */
+.oc-media-modal {
+    max-width: 780px;
+    max-height: 84vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.oc-media-scroll {
+    overflow-y: auto;
+    padding-right: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.oc-media-section-title {
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #a1a1aa;
+    margin: 0 0 10px 0;
+}
+
+.oc-clips-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 12px;
+}
+
+.oc-clip-card {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 14px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+.oc-clip-canvas {
+    width: 100%;
+    height: 120px;
+    display: block;
+    background: #09090b;
+}
+
+.oc-clip-meta {
+    padding: 10px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 500;
+    color: #f4f4f5;
+}
+
+.oc-clip-badge {
+    font-size: 10px;
+    padding: 2px 7px;
+    border-radius: 9999px;
+    background: rgba(236, 72, 153, 0.2);
+    color: #f472b6;
+}
+
+.oc-art-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    gap: 10px;
+}
+
+.oc-art-card {
+    position: relative;
+    border-radius: 12px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    aspect-ratio: 4 / 3;
+    text-decoration: none;
+    display: block;
+    transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.oc-art-card:hover {
+    transform: translateY(-2px);
+    border-color: rgba(255, 255, 255, 0.3);
+}
+
+.oc-art-card img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.oc-art-label {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 6px 8px;
+    font-size: 11px;
+    font-weight: 500;
+    color: #ffffff;
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.85));
+}
+
 /* Bottom floating controls hint bar */
 .oc-hud-bottom {
     display: flex;

@@ -49,16 +49,36 @@ if ( ! function_exists( 'vmaplus_option_is_iterable' ) ) {
     }
 }
 
-// Built-in demo posters so the 3D Gallery always displays rich artworks out of the box
+// Built-in demo posters (all 18 slots) so the 3D Gallery displays rich artworks out of the box
+$buddynext_demo = plugins_url( 'buddynext/assets/demo/' );
 $demo_posters = array(
-    1  => array( 'image' => $plugin_assets . 'world_1.png',        'url' => home_url( '/maps/' ) ),
-    2  => array( 'image' => $plugin_assets . 'world_2.png',        'url' => home_url( '/video/' ) ),
-    3  => array( 'image' => $plugin_assets . 'world_3.png',        'url' => home_url( '/activity/' ) ),
-    4  => array( 'image' => $plugin_assets . 'popular-world1.jpg', 'url' => home_url( '/groups/' ) ),
-    5  => array( 'image' => $plugin_assets . 'popular-world2.jpg', 'url' => home_url( '/members/' ) ),
-    6  => array( 'image' => $plugin_assets . 'gallery_top.png',    'url' => home_url( '/spaces/' ) ),
+    1  => array( 'title' => 'World I',         'image' => $plugin_assets . 'world_1.png',          'url' => home_url( '/maps/' ) ),
+    2  => array( 'title' => 'World II',        'image' => $plugin_assets . 'world_2.png',          'url' => home_url( '/video/' ) ),
+    3  => array( 'title' => 'World III',       'image' => $plugin_assets . 'world_3.png',          'url' => home_url( '/activity/' ) ),
+    4  => array( 'title' => 'Popular Space I', 'image' => $plugin_assets . 'popular-world1.jpg',   'url' => home_url( '/groups/' ) ),
+    5  => array( 'title' => 'Popular Space II','image' => $plugin_assets . 'popular-world2.jpg',   'url' => home_url( '/members/' ) ),
+    6  => array( 'title' => 'Gallery Hall',    'image' => $plugin_assets . 'gallery_top.png',      'url' => home_url( '/spaces/' ) ),
+    7  => array( 'title' => 'Cyber Cover 01',  'image' => $buddynext_demo . 'covers/cover-01.png', 'url' => home_url( '/maps/' ) ),
+    8  => array( 'title' => 'Cyber Cover 02',  'image' => $buddynext_demo . 'covers/cover-02.png', 'url' => home_url( '/video/' ) ),
+    9  => array( 'title' => 'Cyber Cover 03',  'image' => $buddynext_demo . 'covers/cover-03.png', 'url' => home_url( '/activity/' ) ),
+    10 => array( 'title' => 'Cyber Cover 04',  'image' => $buddynext_demo . 'covers/cover-04.png', 'url' => home_url( '/groups/' ) ),
+    11 => array( 'title' => 'Cyber Cover 05',  'image' => $buddynext_demo . 'covers/cover-05.png', 'url' => home_url( '/members/' ) ),
+    12 => array( 'title' => 'Cyber Cover 06',  'image' => $buddynext_demo . 'covers/cover-06.png', 'url' => home_url( '/spaces/' ) ),
+    13 => array( 'title' => 'Cyber Cover 07',  'image' => $buddynext_demo . 'covers/cover-07.png', 'url' => home_url( '/maps/' ) ),
+    14 => array( 'title' => 'Cyber Cover 08',  'image' => $buddynext_demo . 'covers/cover-08.png', 'url' => home_url( '/video/' ) ),
+    15 => array( 'title' => 'Creator 01',      'image' => $buddynext_demo . 'avatars/avatar-01.png', 'url' => home_url( '/members/' ) ),
+    16 => array( 'title' => 'Creator 02',      'image' => $buddynext_demo . 'avatars/avatar-02.png', 'url' => home_url( '/members/' ) ),
+    17 => array( 'title' => 'Creator 03',      'image' => $buddynext_demo . 'avatars/avatar-03.png', 'url' => home_url( '/members/' ) ),
+    18 => array( 'title' => 'Creator 04',      'image' => $buddynext_demo . 'avatars/avatar-04.png', 'url' => home_url( '/members/' ) ),
 );
 ?>
+<script>
+window.OC_DEMO_IMAGES = <?php echo wp_json_encode( array(
+    $buddynext_demo . 'covers/cover-01.png',
+    $buddynext_demo . 'covers/cover-02.png',
+    $buddynext_demo . 'covers/cover-03.png',
+) ); ?>;
+</script>
 <div class="oc-poster-data" aria-hidden="true">
     <?php
     $has_custom_posters = false;
@@ -135,6 +155,14 @@ $demo_posters = array(
         </div>
 
         <div class="oc-hud-actions">
+            <button type="button" class="oc-icon-btn oc-avatar-btn" id="ocMediaBtn" title="Gallery &amp; Clips" aria-label="Gallery and Clips">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                    <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                    <polyline points="21 15 16 10 5 21"></polyline>
+                </svg>
+                <span>Media</span>
+            </button>
             <button type="button" class="oc-icon-btn oc-avatar-btn" id="ocSwapAvatarBtn" title="Switch Avatar" aria-label="Switch Avatar">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
@@ -181,6 +209,55 @@ $demo_posters = array(
     </div>
 </div>
 
+<!-- Gallery & Clips Modal -->
+<div class="oc-modal-backdrop" id="ocMediaModal" role="dialog" aria-modal="true" aria-labelledby="ocMediaTitle">
+    <div class="oc-modal oc-media-modal">
+        <div class="oc-modal-header">
+            <h3 id="ocMediaTitle">Gallery &amp; Video Clips</h3>
+            <button type="button" class="oc-bar-close" id="ocMediaClose" aria-label="Close">&times;</button>
+        </div>
+        <div class="oc-media-scroll">
+            <div>
+                <h4 class="oc-media-section-title">3D Video Clips</h4>
+                <div class="oc-clips-grid">
+                    <div class="oc-clip-card">
+                        <canvas class="oc-clip-canvas" data-clip="neon" width="320" height="180"></canvas>
+                        <div class="oc-clip-meta">
+                            <span>Neon Cyber Pulse</span>
+                            <span class="oc-clip-badge">LIVE 3D</span>
+                        </div>
+                    </div>
+                    <div class="oc-clip-card">
+                        <canvas class="oc-clip-canvas" data-clip="holo" width="320" height="180"></canvas>
+                        <div class="oc-clip-meta">
+                            <span>Holographic Wave</span>
+                            <span class="oc-clip-badge">LIVE 3D</span>
+                        </div>
+                    </div>
+                    <div class="oc-clip-card">
+                        <canvas class="oc-clip-canvas" data-clip="grid" width="320" height="180"></canvas>
+                        <div class="oc-clip-meta">
+                            <span>Metaverse Matrix</span>
+                            <span class="oc-clip-badge">LIVE 3D</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div>
+                <h4 class="oc-media-section-title">Exhibition Artworks (18)</h4>
+                <div class="oc-art-grid">
+                    <?php foreach ( $demo_posters as $idx => $art ) : ?>
+                        <a href="<?php echo esc_url( $art['url'] ); ?>" target="_blank" rel="noopener" class="oc-art-card">
+                            <img src="<?php echo esc_url( $art['image'] ); ?>" alt="<?php echo esc_attr( $art['title'] ); ?>" loading="lazy">
+                            <span class="oc-art-label"><?php echo esc_html( '#' . $idx . ' · ' . $art['title'] ); ?></span>
+                        </a>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Controls Modal -->
 <div class="oc-modal-backdrop" id="ocControlsModal" role="dialog" aria-modal="true" aria-labelledby="ocControlsTitle">
     <div class="oc-modal">
@@ -210,6 +287,9 @@ $demo_posters = array(
     var modalClose = document.getElementById('ocModalClose');
     var shareBtn = document.getElementById('ocShareBtn');
     var fsBtn = document.getElementById('ocFullscreenBtn');
+    var mediaBtn = document.getElementById('ocMediaBtn');
+    var mediaModal = document.getElementById('ocMediaModal');
+    var mediaClose = document.getElementById('ocMediaClose');
     var swapAvatarBtn = document.getElementById('ocSwapAvatarBtn');
     var spaceBtn = document.getElementById('ocSpaceBtn');
     var spaceMenu = document.getElementById('ocSpaceMenu');
@@ -305,6 +385,83 @@ $demo_posters = array(
         });
     }
 
+    var clipAnimId = null;
+    function startClipPreviews() {
+        if (clipAnimId) return;
+        var canvases = document.querySelectorAll('.oc-clip-canvas');
+        var t0 = performance.now();
+        function frame(now) {
+            if (!mediaModal || !mediaModal.classList.contains('is-open')) {
+                clipAnimId = null;
+                return;
+            }
+            var t = (now - t0) / 1000;
+            canvases.forEach(function (c) {
+                var ctx = c.getContext('2d');
+                var w = c.width, h = c.height;
+                var mode = c.getAttribute('data-clip');
+                if (mode === 'neon') {
+                    ctx.fillStyle = '#09091a';
+                    ctx.fillRect(0, 0, w, h);
+                    for (var i = 0; i < 4; i++) {
+                        ctx.strokeStyle = i % 2 === 0 ? '#ec4899' : '#6366f1';
+                        ctx.lineWidth = 3;
+                        ctx.beginPath();
+                        for (var x = 0; x <= w; x += 12) {
+                            var y = h * 0.5 + Math.sin(x * 0.03 + t * 3 + i) * 28;
+                            if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+                        }
+                        ctx.stroke();
+                    }
+                } else if (mode === 'holo') {
+                    ctx.fillStyle = '#06111c';
+                    ctx.fillRect(0, 0, w, h);
+                    for (var r = 1; r <= 4; r++) {
+                        var rad = ((t * 35 + r * 28) % 110) + 8;
+                        ctx.strokeStyle = 'rgba(34,211,238,' + (1 - rad / 125).toFixed(2) + ')';
+                        ctx.lineWidth = 2.5;
+                        ctx.beginPath();
+                        ctx.arc(w / 2, h / 2, rad, 0, Math.PI * 2);
+                        ctx.stroke();
+                    }
+                } else {
+                    ctx.fillStyle = '#09090b';
+                    ctx.fillRect(0, 0, w, h);
+                    ctx.strokeStyle = 'rgba(168,85,247,0.35)';
+                    ctx.lineWidth = 1.5;
+                    var off = (t * 28) % 28;
+                    for (var gx = 0; gx < w; gx += 28) {
+                        ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke();
+                    }
+                    for (var gy = off; gy < h; gy += 28) {
+                        ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke();
+                    }
+                }
+            });
+            clipAnimId = requestAnimationFrame(frame);
+        }
+        clipAnimId = requestAnimationFrame(frame);
+    }
+
+    if (mediaBtn && mediaModal) {
+        mediaBtn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            mediaModal.classList.add('is-open');
+            startClipPreviews();
+        });
+    }
+
+    if (mediaClose && mediaModal) {
+        mediaClose.addEventListener('click', function () {
+            mediaModal.classList.remove('is-open');
+        });
+        mediaModal.addEventListener('click', function (e) {
+            if (e.target === mediaModal) {
+                mediaModal.classList.remove('is-open');
+            }
+        });
+    }
+
     if (shareBtn) {
         shareBtn.addEventListener('click', function (e) {
             e.stopPropagation();
@@ -338,6 +495,7 @@ $demo_posters = array(
     <script src="<?php echo esc_url( plugin_dir_url( __FILE__ ) . '__start__.js' ); ?>"></script>
     <script src="<?php echo esc_url( plugin_dir_url( __FILE__ ) . '__loading__.js?ver=' . rawurlencode( $playcanvas_ver . '.1' ) ); ?>"></script>
     <script src="<?php echo esc_url( plugin_dir_url( __FILE__ ) . 'oncyber-avatar.js?ver=' . rawurlencode( $playcanvas_ver . '.1' ) ); ?>"></script>
+    <script src="<?php echo esc_url( plugin_dir_url( __FILE__ ) . 'oncyber-demo-media.js?ver=' . rawurlencode( $playcanvas_ver . '.1' ) ); ?>"></script>
     <script src="<?php echo esc_url( plugin_dir_url( __DIR__ ) . 'bootstrap.bundle.js' ); ?>"></script>
 </body>
 </html>
