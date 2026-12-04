@@ -9,6 +9,23 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
+if ( ! function_exists( 'pt_mv_user_has_paid_membership' ) ) {
+    function pt_mv_user_has_paid_membership( int $user_id ): bool {
+        if ( ! function_exists( 'pmpro_getMembershipLevelForUser' ) ) {
+            return true;
+        }
+        $level = pmpro_getMembershipLevelForUser( $user_id );
+        if ( empty( $level ) || empty( $level->id ) ) {
+            return false;
+        }
+        $name = strtolower( trim( (string) ( $level->name ?? '' ) ) );
+        if ( $name === 'free' || strpos( $name, 'free' ) !== false ) {
+            return false;
+        }
+        return true;
+    }
+}
+
 if ( ! function_exists( 'pt_mv_get_user_config' ) ) {
     function pt_mv_get_user_config( int $user_id ): array {
         $raw = get_user_meta( $user_id, 'pt_metaverse_config', true );
@@ -69,9 +86,10 @@ function pt_buddynext_render_metaverse_config_panel( $args ) {
         return;
     }
 
-    $panel_id      = function_exists( 'buddynext_nav_panel_id' ) ? buddynext_nav_panel_id( 'metaverse-config' ) : 'bn-panel-metaverse-config';
-    $mv_config     = pt_mv_get_user_config( $profile_user_id );
-    $template_path = get_stylesheet_directory() . '/templates/profile-metaverse-config-tab.php';
+    $panel_id            = function_exists( 'buddynext_nav_panel_id' ) ? buddynext_nav_panel_id( 'metaverse-config' ) : 'bn-panel-metaverse-config';
+    $has_paid_membership = pt_mv_user_has_paid_membership( $profile_user_id );
+    $mv_config           = pt_mv_get_user_config( $profile_user_id );
+    $template_path       = get_stylesheet_directory() . '/templates/profile-metaverse-config-tab.php';
 
     if ( file_exists( $template_path ) ) {
         include $template_path;
@@ -89,6 +107,9 @@ function pt_mv_upload_media_ajax() {
     check_ajax_referer( 'pt_mv_config_nonce', 'nonce' );
 
     $user_id = get_current_user_id();
+    if ( ! pt_mv_user_has_paid_membership( $user_id ) ) {
+        wp_send_json_error( array( 'message' => 'Free accounts cannot use this feature. Please upgrade your membership plan.' ), 403 );
+    }
     if ( empty( $_FILES['file'] ) || ! empty( $_FILES['file']['error'] ) ) {
         wp_send_json_error( array( 'message' => 'No valid file uploaded' ), 400 );
     }
@@ -178,6 +199,9 @@ function pt_mv_save_config_ajax() {
     check_ajax_referer( 'pt_mv_config_nonce', 'nonce' );
 
     $user_id        = get_current_user_id();
+    if ( ! pt_mv_user_has_paid_membership( $user_id ) ) {
+        wp_send_json_error( array( 'message' => 'Free accounts cannot use this feature. Please upgrade your membership plan.' ), 403 );
+    }
     $config         = pt_mv_get_user_config( $user_id );
     $allowed_scenes = array( 'Gallery', 'SaiSei', 'CrystalRoom', 'LotusRoom', 'TouyouRoom', 'OnmyojiRoom' );
     $scene          = sanitize_text_field( wp_unslash( $_POST['default_scene'] ?? '' ) );
@@ -201,6 +225,9 @@ function pt_mv_delete_media_ajax() {
     check_ajax_referer( 'pt_mv_config_nonce', 'nonce' );
 
     $user_id = get_current_user_id();
+    if ( ! pt_mv_user_has_paid_membership( $user_id ) ) {
+        wp_send_json_error( array( 'message' => 'Free accounts cannot use this feature. Please upgrade your membership plan.' ), 403 );
+    }
     $item_id = sanitize_text_field( wp_unslash( $_POST['item_id'] ?? '' ) );
     $config  = pt_mv_get_user_config( $user_id );
 
