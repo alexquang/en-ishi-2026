@@ -135,6 +135,7 @@ do_action( 'buddynext_part_notification_row_before', $args );
 					class="bn-notif-row__link"
 					data-wp-on--click="actions.openAndMark"
 					data-notif-id="<?php echo esc_attr( (string) $bn_row->id ); ?>"
+					onclick="event.stopPropagation();"
 					style="color:inherit;text-decoration:none;">
 					<?php echo $rendered; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- pre-escaped above. ?>
 				</a>
@@ -143,6 +144,7 @@ do_action( 'buddynext_part_notification_row_before', $args );
 						class="bn-notif-meet-join-link"
 						data-wp-on--click="actions.openAndMark"
 						data-notif-id="<?php echo esc_attr( (string) $bn_row->id ); ?>"
+						onclick="event.stopPropagation();"
 						style="display:inline-flex;align-items:center;gap:4px;margin-left:8px;padding:2px 10px;border-radius:999px;background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;font-size:12px;font-weight:700;text-decoration:none;vertical-align:middle;">
 						<?php esc_html_e( 'Join Meet →', 'buddynext' ); ?>
 					</a>

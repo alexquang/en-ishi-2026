@@ -5569,10 +5569,6 @@ add_action('friends_friendship_accepted', static function ($friendship_id, $init
  * Đảm bảo BuddyNext Notifications luôn resolve đúng URL cho thông báo Meet Group và Friend Request.
  */
 add_filter('buddynext_notification_url', static function ($url, $type, $actor_id, $object_id, $data) {
-    if (!empty($data['url'])) {
-        return (string) $data['url'];
-    }
-
     if ($type === 'groups' && (int) $object_id > 0 && function_exists('groups_get_group') && function_exists('bp_get_group_url')) {
         $group = groups_get_group((int) $object_id);
         if ($group && !empty($group->id)) {
@@ -5586,6 +5582,10 @@ add_filter('buddynext_notification_url', static function ($url, $type, $actor_id
         if ($uid > 0 && function_exists('bp_members_get_user_url')) {
             return add_query_arg('tab', 'friend', bp_members_get_user_url($uid));
         }
+    }
+
+    if (!empty($data['url'])) {
+        return (string) $data['url'];
     }
 
     return $url;
