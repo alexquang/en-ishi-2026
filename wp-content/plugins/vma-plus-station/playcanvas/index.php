@@ -7,6 +7,7 @@
     $playcanvas_ver = defined( 'PLUGIN_VERSION' ) ? PLUGIN_VERSION : '2.1.2';
     $site_name      = get_bloginfo( 'name' ) ?: 'Metaverse';
     $back_url       = home_url( '/maps/' );
+    $plugin_assets  = plugin_dir_url( __DIR__ ) . 'assets/images/';
     echo '<link rel="stylesheet" href="' . esc_url( plugins_url( '/styles.css', __FILE__ ) . '?ver=' . rawurlencode( $playcanvas_ver ) ) . '" type="text/css" media="screen" />' . "\n";
     echo '<link rel="manifest" href="' . esc_url( plugins_url( '/manifest.json', __FILE__ ) ) . '" />' . "\n";
     ?>
@@ -44,22 +45,41 @@ if ( ! function_exists( 'vmaplus_option_is_iterable' ) ) {
     }
 }
 
-if ( vmaplus_option_is_iterable( $options ) ) : ?>
+// Built-in demo posters so the 3D Gallery always displays rich artworks out of the box
+$demo_posters = array(
+    1  => array( 'image' => $plugin_assets . 'world_1.png',        'url' => home_url( '/maps/' ) ),
+    2  => array( 'image' => $plugin_assets . 'world_2.png',        'url' => home_url( '/video/' ) ),
+    3  => array( 'image' => $plugin_assets . 'world_3.png',        'url' => home_url( '/activity/' ) ),
+    4  => array( 'image' => $plugin_assets . 'popular-world1.jpg', 'url' => home_url( '/groups/' ) ),
+    5  => array( 'image' => $plugin_assets . 'popular-world2.jpg', 'url' => home_url( '/members/' ) ),
+    6  => array( 'image' => $plugin_assets . 'gallery_top.png',    'url' => home_url( '/spaces/' ) ),
+);
+?>
 <div class="oc-poster-data" aria-hidden="true">
     <?php
-    $index = 1;
-    while ( $index <= 18 ) :
-        $img_val = ! empty( $options[ 'poster_image' . $index ] ) ? $options[ 'poster_image' . $index ] : '';
-        $url_val = ! empty( $options[ 'poster_url' . $index ] ) ? ensureHttps( $options[ 'poster_url' . $index ] ) : '';
+    $has_custom_posters = false;
+    if ( vmaplus_option_is_iterable( $options ) ) {
+        for ( $chk = 1; $chk <= 18; $chk++ ) {
+            if ( ! empty( $options[ 'poster_image' . $chk ] ) ) {
+                $has_custom_posters = true;
+                break;
+            }
+        }
+    }
+
+    for ( $index = 1; $index <= 18; $index++ ) :
+        if ( $has_custom_posters && vmaplus_option_is_iterable( $options ) ) {
+            $img_val = ! empty( $options[ 'poster_image' . $index ] ) ? $options[ 'poster_image' . $index ] : '';
+            $url_val = ! empty( $options[ 'poster_url' . $index ] ) ? ensureHttps( $options[ 'poster_url' . $index ] ) : '';
+        } else {
+            $img_val = isset( $demo_posters[ $index ] ) ? $demo_posters[ $index ]['image'] : '';
+            $url_val = isset( $demo_posters[ $index ] ) ? $demo_posters[ $index ]['url'] : '';
+        }
         ?>
         <div id="<?php echo esc_attr( 'Poster' . $index . '_image' ); ?>"><?php echo esc_html( $img_val ); ?></div>
         <div id="<?php echo esc_attr( 'Poster' . $index . '_url' ); ?>"><?php echo esc_html( $url_val ); ?></div>
-        <?php
-        $index++;
-    endwhile;
-    ?>
+    <?php endfor; ?>
 </div>
-<?php endif; ?>
 
 <!-- oncyber.io-style Minimalist Dark Glassmorphic HUD -->
 <div class="oc-hud" id="ocHud">
@@ -73,13 +93,51 @@ if ( vmaplus_option_is_iterable( $options ) ) : ?>
                 <span>Back</span>
             </a>
 
-            <div class="oc-pill oc-space-pill">
-                <span class="oc-live-dot" aria-hidden="true"></span>
-                <span class="oc-space-title"><?php echo esc_html( $site_name ); ?> · Metaverse</span>
+            <div class="oc-space-switcher">
+                <button type="button" class="oc-pill oc-space-select-btn" id="ocSpaceBtn" aria-expanded="false" aria-haspopup="true">
+                    <span class="oc-live-dot" aria-hidden="true"></span>
+                    <span class="oc-space-title" id="ocCurrentSpaceLabel">Gallery · Demo</span>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9"></polyline>
+                    </svg>
+                </button>
+                <div class="oc-space-menu" id="ocSpaceMenu" role="menu">
+                    <button type="button" class="oc-space-option is-active" data-scene="Gallery" data-label="Gallery · Demo" role="menuitem">
+                        <span>Gallery (Default)</span>
+                        <span>3D</span>
+                    </button>
+                    <button type="button" class="oc-space-option" data-scene="SaiSei" data-label="SaiSei Space" role="menuitem">
+                        <span>SaiSei Space</span>
+                        <span>3D</span>
+                    </button>
+                    <button type="button" class="oc-space-option" data-scene="CrystalRoom" data-label="Crystal Room" role="menuitem">
+                        <span>Crystal Room</span>
+                        <span>3D</span>
+                    </button>
+                    <button type="button" class="oc-space-option" data-scene="LotusRoom" data-label="Lotus Room" role="menuitem">
+                        <span>Lotus Room</span>
+                        <span>3D</span>
+                    </button>
+                    <button type="button" class="oc-space-option" data-scene="TouyouRoom" data-label="Touyou Room" role="menuitem">
+                        <span>Touyou Room</span>
+                        <span>3D</span>
+                    </button>
+                    <button type="button" class="oc-space-option" data-scene="OnmyojiRoom" data-label="Onmyoji Room" role="menuitem">
+                        <span>Onmyoji Room</span>
+                        <span>3D</span>
+                    </button>
+                </div>
             </div>
         </div>
 
         <div class="oc-hud-actions">
+            <button type="button" class="oc-icon-btn oc-avatar-btn" id="ocSwapAvatarBtn" title="Switch Avatar" aria-label="Switch Avatar">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                    <circle cx="12" cy="7" r="4"></circle>
+                </svg>
+                <span>Avatar</span>
+            </button>
             <button type="button" class="oc-icon-btn" id="ocHelpBtn" title="Controls" aria-label="Controls">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <circle cx="12" cy="12" r="10"></circle>
@@ -148,6 +206,10 @@ if ( vmaplus_option_is_iterable( $options ) ) : ?>
     var modalClose = document.getElementById('ocModalClose');
     var shareBtn = document.getElementById('ocShareBtn');
     var fsBtn = document.getElementById('ocFullscreenBtn');
+    var swapAvatarBtn = document.getElementById('ocSwapAvatarBtn');
+    var spaceBtn = document.getElementById('ocSpaceBtn');
+    var spaceMenu = document.getElementById('ocSpaceMenu');
+    var spaceLabel = document.getElementById('ocCurrentSpaceLabel');
     var toastEl = document.getElementById('ocToast');
     var toastTimer = null;
 
@@ -159,6 +221,59 @@ if ( vmaplus_option_is_iterable( $options ) ) : ?>
         toastTimer = setTimeout(function () {
             toastEl.classList.remove('is-visible');
         }, 2200);
+    }
+
+    function getPcApp() {
+        return typeof pc !== 'undefined' && pc.Application ? pc.Application.getApplication() : null;
+    }
+
+    if (spaceBtn && spaceMenu) {
+        spaceBtn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            var next = !spaceMenu.classList.contains('is-open');
+            spaceMenu.classList.toggle('is-open', next);
+            spaceBtn.setAttribute('aria-expanded', next ? 'true' : 'false');
+        });
+
+        document.addEventListener('click', function (e) {
+            if (!spaceMenu.contains(e.target) && !spaceBtn.contains(e.target)) {
+                spaceMenu.classList.remove('is-open');
+                spaceBtn.setAttribute('aria-expanded', 'false');
+            }
+        });
+
+        spaceMenu.querySelectorAll('.oc-space-option').forEach(function (opt) {
+            opt.addEventListener('click', function (e) {
+                e.stopPropagation();
+                var sceneName = this.getAttribute('data-scene');
+                var label = this.getAttribute('data-label');
+                var app = getPcApp();
+                if (!app) return;
+
+                var smEntity = app.root.findByName('SceneManager');
+                if (smEntity && smEntity.script && smEntity.script.sceneManager) {
+                    spaceMenu.querySelectorAll('.oc-space-option').forEach(function (b) {
+                        b.classList.remove('is-active');
+                    });
+                    this.classList.add('is-active');
+                    if (spaceLabel && label) spaceLabel.textContent = label;
+                    spaceMenu.classList.remove('is-open');
+                    spaceBtn.setAttribute('aria-expanded', 'false');
+                    smEntity.script.sceneManager.changeSceneAdditiveByName(sceneName);
+                }
+            });
+        });
+    }
+
+    if (swapAvatarBtn) {
+        swapAvatarBtn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            var app = getPcApp();
+            if (app) {
+                app.fire('CharacterManager:SwapCharacter');
+                showOcToast('Avatar switched');
+            }
+        });
     }
 
     if (barClose && controlsBar) {

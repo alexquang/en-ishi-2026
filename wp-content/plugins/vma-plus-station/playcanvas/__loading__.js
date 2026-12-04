@@ -38,14 +38,24 @@ pc.script.createLoadingScreen(function (app) {
         splash.appendChild(status);
     };
 
+    var showSplashAgain = function () {
+        var splash = document.getElementById('application-splash-wrapper');
+        if (!splash) return;
+        splash.style.display = 'flex';
+        splash.style.pointerEvents = 'auto';
+        requestAnimationFrame(function () {
+            splash.style.opacity = '1';
+        });
+    };
+
     var hideSplash = function () {
         var splash = document.getElementById('application-splash-wrapper');
         if (!splash) return;
         splash.style.opacity = '0';
         splash.style.pointerEvents = 'none';
         setTimeout(function () {
-            if (splash && splash.parentElement) {
-                splash.parentElement.removeChild(splash);
+            if (splash) {
+                splash.style.display = 'none';
             }
         }, 450);
     };
@@ -137,6 +147,8 @@ pc.script.createLoadingScreen(function (app) {
         app.off('preload:progress');
     });
     app.on('preload:progress', setProgress);
-    app.on('start', hideSplash);
-    app.on('SceneManager:sceneChangeComplete', hideSplash);
+    app.on('SceneManager:sceneChangeStart', showSplashAgain);
+    app.on('SceneManager:sceneChangeComplete', function () {
+        setTimeout(hideSplash, 120);
+    });
 });
