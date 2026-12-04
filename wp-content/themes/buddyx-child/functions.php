@@ -1223,44 +1223,39 @@ add_action('wp_footer', static function () {
 }, 99);
 
 /**
- * Tự động đăng xuất tài khoản Administrator nếu đang ở trang frontend (ví dụ /maps/, /groups/...).
- * Admin chỉ được giữ phiên đăng nhập trong khu vực quản trị /wp-admin/ và /wp-login.php.
+ * Không xác thực phiên Administrator ở frontend (chỉ cho phép hoạt động trong /wp-admin/ và /wp-login.php).
+ * Tránh gọi wp_logout() + redirect trên template_redirect vì phát sinh nhiều header Set-Cookie gây lỗi 502 Nginx.
  */
-add_action('template_redirect', static function () {
+add_filter('determine_current_user', static function ($user_id) {
+    $user_id = (int) $user_id;
+    if ($user_id <= 0) {
+        return $user_id;
+    }
+
+    $request_uri = (string) ($_SERVER['REQUEST_URI'] ?? '');
     if (
         is_admin()
         || wp_doing_ajax()
         || wp_doing_cron()
         || (defined('REST_REQUEST') && REST_REQUEST)
         || (($GLOBALS['pagenow'] ?? '') === 'wp-login.php')
-        || is_customize_preview()
+        || strpos($request_uri, '/wp-admin') !== false
+        || strpos($request_uri, 'wp-login.php') !== false
+        || strpos($request_uri, '/wp-json/') !== false
         || isset($_GET['elementor-preview'])
         || isset($_GET['preview'])
+        || isset($_GET['customize_changeset_uuid'])
     ) {
-        return;
+        return $user_id;
     }
 
-    if (!is_user_logged_in()) {
-        return;
+    $user = get_userdata($user_id);
+    if ($user && pt_is_admin_account($user)) {
+        return 0;
     }
 
-    $user = wp_get_current_user();
-    if (!pt_is_admin_account($user)) {
-        return;
-    }
-
-    wp_logout();
-    wp_clear_auth_cookie();
-    wp_set_current_user(0);
-
-    $request_uri  = isset($_SERVER['REQUEST_URI']) ? wp_unslash((string) $_SERVER['REQUEST_URI']) : '/';
-    $redirect_url = home_url($request_uri);
-
-    if (!headers_sent()) {
-        wp_safe_redirect($redirect_url);
-        exit;
-    }
-}, 1);
+    return $user_id;
+}, 999);
 
 /**
  * Trang đăng nhập Admin WordPress (/wp-login.php):
