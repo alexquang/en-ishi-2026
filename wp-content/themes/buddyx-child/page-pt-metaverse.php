@@ -15,16 +15,38 @@ $is_admin      = current_user_can( 'manage_options' );
 ?>
 
 <style>
+body.page-template-page-pt-metaverse #content,
+body.page-template-page-pt-metaverse .site-content,
+body.page-template-page-pt-metaverse .container {
+    max-width: 100% !important;
+    width: 100% !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+}
+body.page-template-page-pt-metaverse .site-main {
+    padding: 0 !important;
+    margin: 0 !important;
+}
 .pt-mv-lobby {
-    min-height: calc(100vh - 80px);
-    background: radial-gradient(circle at 20% 0%, #1e1b4b 0%, #09090b 55%);
-    color: #f4f4f5;
-    padding: 32px 20px 64px;
+    width: 100vw;
+    margin-left: calc(50% - 50vw);
+    margin-right: calc(50% - 50vw);
+    min-height: calc(100vh - 76px);
+    background:
+        radial-gradient(circle at 12% 8%, rgba(239, 68, 68, 0.08) 0%, transparent 38%),
+        radial-gradient(circle at 88% 12%, rgba(99, 102, 241, 0.09) 0%, transparent 40%),
+        linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+    color: #0f172a;
+    padding: 36px 20px 72px;
+    box-sizing: border-box;
     font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
 }
 .pt-mv-wrap {
-    max-width: 1180px;
+    max-width: 1200px;
     margin: 0 auto;
+    width: 100%;
 }
 .pt-mv-hero {
     display: flex;
@@ -32,24 +54,24 @@ $is_admin      = current_user_can( 'manage_options' );
     align-items: center;
     justify-content: space-between;
     gap: 20px;
-    padding: 28px 30px;
-    border-radius: 24px;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    backdrop-filter: blur(18px);
-    margin-bottom: 28px;
+    padding: 28px 32px;
+    border-radius: 20px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 4px 20px rgba(15, 23, 42, 0.05);
+    margin-bottom: 30px;
 }
 .pt-mv-hero h1 {
     margin: 0 0 6px;
     font-size: 28px;
     font-weight: 800;
-    color: #ffffff;
+    color: #0f172a;
     letter-spacing: -0.02em;
 }
 .pt-mv-hero p {
     margin: 0;
     font-size: 14px;
-    color: #a1a1aa;
+    color: #64748b;
 }
 .pt-mv-hero-actions {
     display: flex;
@@ -62,19 +84,20 @@ $is_admin      = current_user_can( 'manage_options' );
     gap: 8px;
     height: 42px;
     padding: 0 20px;
-    border-radius: 9999px;
+    border-radius: 12px;
     border: none;
-    background: linear-gradient(135deg, #6366f1 0%, #ec4899 100%);
-    color: #ffffff;
+    background: #ef4444;
+    color: #ffffff !important;
     font-size: 14px;
     font-weight: 600;
     cursor: pointer;
-    text-decoration: none;
-    transition: transform 0.15s ease, opacity 0.15s ease;
+    text-decoration: none !important;
+    transition: background-color 0.15s ease, transform 0.12s ease;
 }
 .pt-mv-btn-primary:hover {
+    background: #dc2626;
     transform: translateY(-1px);
-    color: #ffffff;
+    color: #ffffff !important;
 }
 .pt-mv-btn-ghost {
     display: inline-flex;
@@ -82,24 +105,27 @@ $is_admin      = current_user_can( 'manage_options' );
     gap: 8px;
     height: 42px;
     padding: 0 18px;
-    border-radius: 9999px;
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    background: rgba(255, 255, 255, 0.06);
-    color: #f4f4f5;
+    border-radius: 12px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #0f172a !important;
     font-size: 13px;
     font-weight: 600;
-    text-decoration: none;
+    text-decoration: none !important;
     cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 .pt-mv-btn-ghost:hover {
-    background: rgba(255, 255, 255, 0.12);
-    color: #ffffff;
+    background: #f8fafc;
+    border-color: #94a3b8;
+    color: #0f172a !important;
 }
 .pt-mv-section {
     margin-bottom: 32px;
 }
 .pt-mv-section-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
@@ -109,7 +135,7 @@ $is_admin      = current_user_can( 'manage_options' );
     margin: 0;
     font-size: 17px;
     font-weight: 700;
-    color: #ffffff;
+    color: #0f172a;
     display: inline-flex;
     align-items: center;
     gap: 8px;
@@ -119,7 +145,7 @@ $is_admin      = current_user_can( 'manage_options' );
     height: 9px;
     border-radius: 50%;
     background: #22c55e;
-    box-shadow: 0 0 10px rgba(34, 197, 94, 0.8);
+    box-shadow: 0 0 8px rgba(34, 197, 94, 0.7);
 }
 .pt-mv-creators-strip {
     display: flex;
@@ -132,29 +158,33 @@ $is_admin      = current_user_can( 'manage_options' );
     gap: 10px;
     padding: 8px 14px 8px 8px;
     border-radius: 9999px;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    color: #f4f4f5;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    color: #0f172a !important;
     font-size: 13px;
-    text-decoration: none;
+    font-weight: 500;
+    text-decoration: none !important;
+    transition: border-color 0.15s ease, transform 0.12s ease;
 }
 .pt-mv-creator-pill:hover {
-    background: rgba(255, 255, 255, 0.12);
-    color: #ffffff;
+    border-color: #cbd5e1;
+    transform: translateY(-1px);
 }
 .pt-mv-creator-pill img {
     width: 30px;
     height: 30px;
     border-radius: 50%;
     object-fit: cover;
-    background: #27272a;
+    background: #e2e8f0;
 }
 .pt-mv-creator-count {
     font-size: 11px;
-    padding: 2px 7px;
+    font-weight: 600;
+    padding: 2px 8px;
     border-radius: 9999px;
-    background: rgba(99, 102, 241, 0.25);
-    color: #c7d2fe;
+    background: #fef2f2;
+    color: #ef4444;
 }
 .pt-mv-grid {
     display: grid;
@@ -162,18 +192,20 @@ $is_admin      = current_user_can( 'manage_options' );
     gap: 16px;
 }
 .pt-mv-card {
-    border-radius: 18px;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 16px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
     padding: 18px;
     display: flex;
     flex-direction: column;
     gap: 12px;
-    transition: transform 0.15s ease, border-color 0.15s ease;
+    transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
 .pt-mv-card:hover {
     transform: translateY(-2px);
-    border-color: rgba(255, 255, 255, 0.24);
+    border-color: #cbd5e1;
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.07);
 }
 .pt-mv-card-top {
     display: flex;
@@ -184,10 +216,10 @@ $is_admin      = current_user_can( 'manage_options' );
 .pt-mv-scene-badge {
     font-size: 11px;
     font-weight: 600;
-    padding: 3px 9px;
+    padding: 3px 10px;
     border-radius: 9999px;
-    background: rgba(255, 255, 255, 0.09);
-    color: #e4e4e7;
+    background: #f1f5f9;
+    color: #334155;
 }
 .pt-mv-online-badge {
     display: inline-flex;
@@ -195,27 +227,27 @@ $is_admin      = current_user_can( 'manage_options' );
     gap: 6px;
     font-size: 11px;
     font-weight: 600;
-    padding: 3px 9px;
+    padding: 3px 10px;
     border-radius: 9999px;
-    background: rgba(34, 197, 94, 0.16);
-    color: #4ade80;
+    background: #dcfce7;
+    color: #15803d;
 }
 .pt-mv-offline-badge {
     font-size: 11px;
-    color: #71717a;
+    color: #94a3b8;
 }
 .pt-mv-card-title {
     margin: 0;
     font-size: 16px;
     font-weight: 700;
-    color: #ffffff;
+    color: #0f172a;
 }
 .pt-mv-card-owner {
     display: flex;
     align-items: center;
     gap: 8px;
     font-size: 12px;
-    color: #a1a1aa;
+    color: #64748b;
 }
 .pt-mv-card-owner img {
     width: 24px;
@@ -232,60 +264,63 @@ $is_admin      = current_user_can( 'manage_options' );
 }
 .pt-mv-join-btn {
     flex: 1;
-    height: 36px;
+    height: 38px;
     border-radius: 10px;
-    background: #ffffff;
-    color: #09090b;
+    background: #0f172a;
+    color: #ffffff !important;
     font-size: 13px;
-    font-weight: 700;
+    font-weight: 600;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    text-decoration: none;
+    text-decoration: none !important;
     transition: background-color 0.15s ease;
 }
 .pt-mv-join-btn:hover {
-    background: #e4e4e7;
-    color: #09090b;
+    background: #1e293b;
 }
 .pt-mv-del-btn {
-    height: 36px;
+    height: 38px;
     padding: 0 12px;
     border-radius: 10px;
-    border: 1px solid rgba(244, 63, 94, 0.35);
-    background: rgba(244, 63, 94, 0.12);
-    color: #fda4af;
+    border: 1px solid #fecdd3;
+    background: #fff1f2;
+    color: #e11d48;
     font-size: 12px;
     font-weight: 600;
     cursor: pointer;
 }
 .pt-mv-empty {
-    padding: 24px;
+    padding: 26px;
     border-radius: 16px;
-    background: rgba(255, 255, 255, 0.03);
-    border: 1px dashed rgba(255, 255, 255, 0.12);
-    color: #71717a;
+    background: #ffffff;
+    border: 1px dashed #cbd5e1;
+    color: #64748b;
     font-size: 13px;
     text-align: center;
 }
 .pt-mv-search {
-    height: 36px;
+    height: 38px;
     padding: 0 14px;
-    border-radius: 9999px;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    background: rgba(255, 255, 255, 0.06);
-    color: #ffffff;
+    border-radius: 10px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #0f172a;
     font-size: 13px;
     outline: none;
-    width: 220px;
+    width: 240px;
+    max-width: 100%;
+}
+.pt-mv-search:focus {
+    border-color: #ef4444;
 }
 /* Modal */
 .pt-mv-modal-backdrop {
     position: fixed;
     inset: 0;
     z-index: 9999;
-    background: rgba(0, 0, 0, 0.7);
-    backdrop-filter: blur(8px);
+    background: rgba(15, 23, 42, 0.55);
+    backdrop-filter: blur(6px);
     display: none;
     align-items: center;
     justify-content: center;
@@ -297,40 +332,42 @@ $is_admin      = current_user_can( 'manage_options' );
 .pt-mv-modal {
     width: 100%;
     max-width: 420px;
-    border-radius: 22px;
-    background: #141419;
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 20px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
     padding: 24px;
-    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+    box-shadow: 0 24px 64px rgba(15, 23, 42, 0.25);
+    color: #0f172a;
 }
 .pt-mv-modal h3 {
     margin: 0 0 6px;
     font-size: 19px;
     font-weight: 700;
-    color: #ffffff;
+    color: #0f172a;
 }
 .pt-mv-modal label {
     display: block;
     font-size: 12px;
     font-weight: 600;
-    color: #a1a1aa;
+    color: #334155;
     margin: 14px 0 6px;
 }
 .pt-mv-modal input,
 .pt-mv-modal select {
     width: 100%;
     height: 42px;
-    padding: 0 14px;
-    border-radius: 12px;
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    background: rgba(255, 255, 255, 0.06);
-    color: #ffffff;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #0f172a;
     font-size: 14px;
     box-sizing: border-box;
+    outline: none;
 }
-.pt-mv-modal select option {
-    background: #141419;
-    color: #ffffff;
+.pt-mv-modal input:focus,
+.pt-mv-modal select:focus {
+    border-color: #ef4444;
 }
 .pt-mv-modal-footer {
     display: flex;
@@ -390,7 +427,7 @@ $is_admin      = current_user_can( 'manage_options' );
     <div class="pt-mv-modal">
         <div id="ptMvStepForm">
             <h3>Create Metaverse Room</h3>
-            <p style="margin:0;font-size:13px;color:#a1a1aa;">Name your 3D space and click Create Room.</p>
+            <p style="margin:0;font-size:13px;color:#64748b;">Name your 3D space and click Create Room.</p>
             <label for="ptMvNewRoomName">Room Name</label>
             <input type="text" id="ptMvNewRoomName" placeholder="e.g. My 3D Exhibition..." maxlength="60">
             <label for="ptMvNewRoomScene">Select 3D Space</label>
@@ -402,7 +439,7 @@ $is_admin      = current_user_can( 'manage_options' );
                 <option value="TouyouRoom">Touyou Room</option>
                 <option value="OnmyojiRoom">Onmyoji Room</option>
             </select>
-            <div id="ptMvCreateErr" style="margin-top:10px;font-size:12px;color:#fb7185;"></div>
+            <div id="ptMvCreateErr" style="margin-top:10px;font-size:12px;color:#ef4444;"></div>
             <div class="pt-mv-modal-footer">
                 <button type="button" class="pt-mv-btn-ghost" id="ptMvCancelCreateBtn">Cancel</button>
                 <button type="button" class="pt-mv-btn-primary" id="ptMvConfirmCreateBtn">Create Room</button>
@@ -412,7 +449,7 @@ $is_admin      = current_user_can( 'manage_options' );
         <div id="ptMvStepJoin" style="display:none;text-align:center;">
             <div style="font-size:36px;margin-bottom:8px;">✨</div>
             <h3>Room Created!</h3>
-            <p id="ptMvCreatedSummary" style="font-size:13px;color:#a1a1aa;margin:6px 0 18px;"></p>
+            <p id="ptMvCreatedSummary" style="font-size:13px;color:#64748b;margin:6px 0 18px;"></p>
             <div class="pt-mv-modal-footer" style="justify-content:center;">
                 <button type="button" class="pt-mv-btn-ghost" id="ptMvCloseAfterCreateBtn">Close</button>
                 <a href="#" id="ptMvJoinCreatedBtn" class="pt-mv-btn-primary">Join Room Now &rarr;</a>
