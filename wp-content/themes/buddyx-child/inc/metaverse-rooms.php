@@ -111,7 +111,7 @@ add_action( 'wp_ajax_nopriv_pt_mv_create_room', 'pt_mv_create_room_ajax' );
 function pt_mv_create_room_ajax() {
     $name = trim( sanitize_text_field( wp_unslash( $_POST['name'] ?? '' ) ) );
     if ( $name === '' ) {
-        wp_send_json_error( array( 'message' => 'Vui lòng nhập tên phòng.' ), 400 );
+        wp_send_json_error( array( 'message' => 'Please enter a room name.' ), 400 );
     }
     $name = mb_substr( $name, 0, 60 );
 

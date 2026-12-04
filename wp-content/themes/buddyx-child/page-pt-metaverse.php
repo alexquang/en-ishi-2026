@@ -346,14 +346,14 @@ $is_admin      = current_user_can( 'manage_options' );
         <div class="pt-mv-hero">
             <div>
                 <h1>Metaverse Spaces</h1>
-                <p>Tạo phòng 3D riêng, xem các phòng đang online và tham gia trò chuyện cùng mọi người.</p>
+                <p>Create your own 3D room, discover online spaces, and chat or talk with everyone.</p>
             </div>
             <div class="pt-mv-hero-actions">
                 <button type="button" class="pt-mv-btn-primary" id="ptMvOpenCreateBtn">
-                    <span>+ Tạo Room</span>
+                    <span>+ Create Room</span>
                 </button>
                 <a href="<?php echo esc_url( $default_3d ); ?>" class="pt-mv-btn-ghost">
-                    <span>Vào sảnh 3D chung</span>
+                    <span>Enter Public 3D Lobby</span>
                 </a>
             </div>
         </div>
@@ -361,7 +361,7 @@ $is_admin      = current_user_can( 'manage_options' );
         <!-- Online Rooms -->
         <div class="pt-mv-section">
             <div class="pt-mv-section-head">
-                <h2><span class="pt-mv-live-dot"></span> Các Room đang Online</h2>
+                <h2><span class="pt-mv-live-dot"></span> Online Rooms</h2>
             </div>
             <div id="ptMvOnlineRoomsGrid" class="pt-mv-grid"></div>
         </div>
@@ -369,7 +369,7 @@ $is_admin      = current_user_can( 'manage_options' );
         <!-- Creators -->
         <div class="pt-mv-section">
             <div class="pt-mv-section-head">
-                <h2>Danh sách User đã tạo Room</h2>
+                <h2>Room Creators</h2>
             </div>
             <div id="ptMvCreatorsStrip" class="pt-mv-creators-strip"></div>
         </div>
@@ -377,8 +377,8 @@ $is_admin      = current_user_can( 'manage_options' );
         <!-- All Rooms -->
         <div class="pt-mv-section">
             <div class="pt-mv-section-head">
-                <h2>Tất cả Room</h2>
-                <input type="search" id="ptMvRoomSearch" class="pt-mv-search" placeholder="Tìm tên room hoặc user...">
+                <h2>All Rooms</h2>
+                <input type="search" id="ptMvRoomSearch" class="pt-mv-search" placeholder="Search room or creator...">
             </div>
             <div id="ptMvAllRoomsGrid" class="pt-mv-grid"></div>
         </div>
@@ -389,11 +389,11 @@ $is_admin      = current_user_can( 'manage_options' );
 <div class="pt-mv-modal-backdrop" id="ptMvCreateModal">
     <div class="pt-mv-modal">
         <div id="ptMvStepForm">
-            <h3>Tạo Room Metaverse</h3>
-            <p style="margin:0;font-size:13px;color:#a1a1aa;">Đặt tên cho không gian 3D của bạn rồi nhấn Tạo Room.</p>
-            <label for="ptMvNewRoomName">Tên Room</label>
-            <input type="text" id="ptMvNewRoomName" placeholder="Ví dụ: Phòng triển lãm của tôi..." maxlength="60">
-            <label for="ptMvNewRoomScene">Chọn không gian 3D</label>
+            <h3>Create Metaverse Room</h3>
+            <p style="margin:0;font-size:13px;color:#a1a1aa;">Name your 3D space and click Create Room.</p>
+            <label for="ptMvNewRoomName">Room Name</label>
+            <input type="text" id="ptMvNewRoomName" placeholder="e.g. My 3D Exhibition..." maxlength="60">
+            <label for="ptMvNewRoomScene">Select 3D Space</label>
             <select id="ptMvNewRoomScene">
                 <option value="Gallery">Gallery (Default)</option>
                 <option value="SaiSei">SaiSei Space</option>
@@ -404,18 +404,18 @@ $is_admin      = current_user_can( 'manage_options' );
             </select>
             <div id="ptMvCreateErr" style="margin-top:10px;font-size:12px;color:#fb7185;"></div>
             <div class="pt-mv-modal-footer">
-                <button type="button" class="pt-mv-btn-ghost" id="ptMvCancelCreateBtn">Hủy</button>
-                <button type="button" class="pt-mv-btn-primary" id="ptMvConfirmCreateBtn">Tạo Room</button>
+                <button type="button" class="pt-mv-btn-ghost" id="ptMvCancelCreateBtn">Cancel</button>
+                <button type="button" class="pt-mv-btn-primary" id="ptMvConfirmCreateBtn">Create Room</button>
             </div>
         </div>
 
         <div id="ptMvStepJoin" style="display:none;text-align:center;">
             <div style="font-size:36px;margin-bottom:8px;">✨</div>
-            <h3>Đã tạo Room thành công!</h3>
+            <h3>Room Created!</h3>
             <p id="ptMvCreatedSummary" style="font-size:13px;color:#a1a1aa;margin:6px 0 18px;"></p>
             <div class="pt-mv-modal-footer" style="justify-content:center;">
-                <button type="button" class="pt-mv-btn-ghost" id="ptMvCloseAfterCreateBtn">Đóng</button>
-                <a href="#" id="ptMvJoinCreatedBtn" class="pt-mv-btn-primary">Join Room Ngay &rarr;</a>
+                <button type="button" class="pt-mv-btn-ghost" id="ptMvCloseAfterCreateBtn">Close</button>
+                <a href="#" id="ptMvJoinCreatedBtn" class="pt-mv-btn-primary">Join Room Now &rarr;</a>
             </div>
         </div>
     </div>
@@ -468,11 +468,11 @@ $is_admin      = current_user_can( 'manage_options' );
             '<h3 class="pt-mv-card-title">' + esc(r.name) + '</h3>' +
             '<div class="pt-mv-card-owner">' +
                 avatarHtml +
-                '<span>Tạo bởi <strong>' + esc(r.owner_name || 'Guest') + '</strong></span>' +
+                '<span>Created by <strong>' + esc(r.owner_name || 'Guest') + '</strong></span>' +
             '</div>' +
             '<div class="pt-mv-card-actions">' +
                 '<a href="' + esc(r.join_url) + '" class="pt-mv-join-btn">Join Room</a>' +
-                (canDel ? '<button type="button" class="pt-mv-del-btn" data-del-room="' + esc(r.room_id) + '">Xóa</button>' : '') +
+                (canDel ? '<button type="button" class="pt-mv-del-btn" data-del-room="' + esc(r.room_id) + '">Delete</button>' : '') +
             '</div>' +
         '</div>';
     }
@@ -488,13 +488,13 @@ $is_admin      = current_user_can( 'manage_options' );
         if (onlineGrid) {
             onlineGrid.innerHTML = onlineRooms.length
                 ? onlineRooms.map(renderRoomCard).join('')
-                : '<div class="pt-mv-empty" style="grid-column:1/-1;">Hiện chưa có room nào đang online. Hãy tạo room hoặc Join một room bên dưới!</div>';
+                : '<div class="pt-mv-empty" style="grid-column:1/-1;">No rooms are online right now. Create a room or join one below!</div>';
         }
 
         if (allGrid) {
             allGrid.innerHTML = filtered.length
                 ? filtered.map(renderRoomCard).join('')
-                : '<div class="pt-mv-empty" style="grid-column:1/-1;">Chưa có room nào được tạo. Nhấn <strong>+ Tạo Room</strong> để bắt đầu!</div>';
+                : '<div class="pt-mv-empty" style="grid-column:1/-1;">No rooms created yet. Click <strong>+ Create Room</strong> to get started!</div>';
         }
 
         if (creatorsEl) {
@@ -517,10 +517,10 @@ $is_admin      = current_user_can( 'manage_options' );
                     return '<a href="' + esc(c.joinUrl) + '" class="pt-mv-creator-pill">' +
                         (c.avatar ? '<img src="' + esc(c.avatar) + '" alt="">' : '') +
                         '<span>' + esc(c.name) + '</span>' +
-                        '<span class="pt-mv-creator-count">' + c.count + ' room</span>' +
+                        '<span class="pt-mv-creator-count">' + c.count + ' room' + (c.count > 1 ? 's' : '') + '</span>' +
                     '</a>';
                 }).join('')
-                : '<div class="pt-mv-empty" style="width:100%;">Chưa có user nào tạo room.</div>';
+                : '<div class="pt-mv-empty" style="width:100%;">No users have created a room yet.</div>';
         }
     }
 
@@ -565,7 +565,7 @@ $is_admin      = current_user_can( 'manage_options' );
         confirmBtn.addEventListener('click', function () {
             var roomName = nameInput.value.trim();
             if (!roomName) {
-                errEl.textContent = 'Vui lòng nhập tên room.';
+                errEl.textContent = 'Please enter a room name.';
                 nameInput.focus();
                 return;
             }
@@ -586,17 +586,17 @@ $is_admin      = current_user_can( 'manage_options' );
                             roomsData = res.data.rooms;
                             renderAll();
                         }
-                        summaryEl.textContent = 'Room "' + res.data.room.name + '" (' + res.data.room.scene + ') đã sẵn sàng.';
+                        summaryEl.textContent = 'Room "' + res.data.room.name + '" (' + res.data.room.scene + ') is ready.';
                         joinLinkEl.href = res.data.room.join_url;
                         stepForm.style.display = 'none';
                         stepJoin.style.display = 'block';
                     } else {
-                        errEl.textContent = (res && res.data && res.data.message) ? res.data.message : 'Không thể tạo room.';
+                        errEl.textContent = (res && res.data && res.data.message) ? res.data.message : 'Unable to create room.';
                     }
                 })
                 .catch(function () {
                     confirmBtn.disabled = false;
-                    errEl.textContent = 'Lỗi kết nối.';
+                    errEl.textContent = 'Connection error.';
                 });
         });
     }
