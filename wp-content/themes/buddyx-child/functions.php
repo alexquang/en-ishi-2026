@@ -5566,6 +5566,32 @@ add_action('friends_friendship_accepted', static function ($friendship_id, $init
 }, 20, 3);
 
 /**
+ * Đảm bảo BuddyNext Notifications luôn resolve đúng URL cho thông báo Meet Group và Friend Request.
+ */
+add_filter('buddynext_notification_url', static function ($url, $type, $actor_id, $object_id, $data) {
+    if (!empty($data['url'])) {
+        return (string) $data['url'];
+    }
+
+    if ($type === 'groups' && (int) $object_id > 0 && function_exists('groups_get_group') && function_exists('bp_get_group_url')) {
+        $group = groups_get_group((int) $object_id);
+        if ($group && !empty($group->id)) {
+            $slug = function_exists('buddymeet_get_slug') ? buddymeet_get_slug() : 'meet-group';
+            return trailingslashit(bp_get_group_url($group)) . $slug . '/group/';
+        }
+    }
+
+    if ($type === 'friends') {
+        $uid = get_current_user_id();
+        if ($uid > 0 && function_exists('bp_members_get_user_url')) {
+            return add_query_arg('tab', 'friend', bp_members_get_user_url($uid));
+        }
+    }
+
+    return $url;
+}, 20, 5);
+
+/**
  * Xóa toàn bộ cache đếm thông báo của cả BuddyNext và BuddyPress cho user.
  */
 function pt_flush_all_notif_caches($user_id)

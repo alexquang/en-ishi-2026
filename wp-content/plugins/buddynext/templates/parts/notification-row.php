@@ -130,12 +130,22 @@ do_action( 'buddynext_part_notification_row_before', $args );
 
 	<div class="bn-notif-row__body">
 		<div class="bn-notif-row__text">
-			<?php
-			// $rendered is built from esc_html()'d output with a single
-			// <strong> wrap around the (already-escaped) actor name, so
-			// the resulting HTML is safe to emit.
-			echo $rendered; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- pre-escaped above.
-			?>
+			<?php if ( '' !== $link_url ) : ?>
+				<a href="<?php echo esc_url( $link_url ); ?>"
+					class="bn-notif-row__link"
+					data-wp-on--click="actions.openAndMark"
+					data-notif-id="<?php echo esc_attr( (string) $bn_row->id ); ?>"
+					style="color:inherit;text-decoration:none;">
+					<?php echo $rendered; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- pre-escaped above. ?>
+				</a>
+			<?php else : ?>
+				<?php
+				// $rendered is built from esc_html()'d output with a single
+				// <strong> wrap around the (already-escaped) actor name, so
+				// the resulting HTML is safe to emit.
+				echo $rendered; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- pre-escaped above.
+				?>
+			<?php endif; ?>
 			<?php if ( $group_count > 1 ) : ?>
 				<span class="bn-notif-row__group" aria-hidden="true"><?php echo esc_html( '×' . (string) $group_count ); ?></span>
 			<?php endif; ?>
