@@ -662,32 +662,53 @@ do_action( 'buddynext_part_profile_tab_panel_before', $args );
 						background: #f1f5f9;
 						color: #64748b;
 					}
+					.pt-msg-thread {
+						display: flex;
+						flex-direction: column;
+						gap: 10px;
+					}
 					.pt-msg-body-box {
 						background: #f8fafc;
-						border: 1px solid #f1f5f9;
-						border-radius: 10px;
-						padding: 12px 14px;
+						border: 1px solid #e2e8f0;
+						border-radius: 12px;
+						padding: 11px 14px;
+						max-width: 88%;
+					}
+					.pt-msg-bubble-meta {
+						display: flex;
+						align-items: center;
+						justify-content: space-between;
+						gap: 10px;
+						font-size: 11.5px;
+						font-weight: 700;
+						color: #012068;
+						margin-bottom: 4px;
+					}
+					.pt-msg-bubble-meta span:last-child {
+						font-weight: 500;
+						color: #64748b;
 					}
 					.pt-msg-subject {
-						font-size: 13.5px;
+						font-size: 13px;
 						font-weight: 700;
 						color: #1e293b;
-						margin-bottom: 5px;
+						margin-bottom: 4px;
 					}
 					.pt-msg-text {
 						font-size: 13.5px;
 						color: #334155;
-						line-height: 1.6;
+						line-height: 1.55;
 						white-space: pre-line;
 					}
 					.pt-msg-reply-bubble {
-						margin-top: 10px;
-						margin-left: 18px;
+						align-self: flex-end;
+						width: min(88%, 100%);
+						margin-left: auto;
 						padding: 10px 14px;
 						background: #f0fdf4;
 						border: 1px solid #bbf7d0;
-						border-left: 3px solid #16a34a;
-						border-radius: 10px;
+						border-right: 3px solid #16a34a;
+						border-radius: 12px;
 					}
 					.pt-msg-reply-head {
 						display: flex;
@@ -909,6 +930,46 @@ do_action( 'buddynext_part_profile_tab_panel_before', $args );
 						});
 					});
 
+					function groupMessagesBySender(msgs) {
+						const groupsMap = new Map();
+						msgs.forEach((m) => {
+							const sid = parseInt(m.sender_id || 0, 10);
+							const sname = String(m.sender_name || 'User').trim();
+							const key = sid > 0 ? ('u_' + sid) : ('n_' + sname.toLowerCase());
+							if (!groupsMap.has(key)) {
+								groupsMap.set(key, {
+									key,
+									sender_name: sname || 'User',
+									places: [],
+									messages: [],
+									latest_at: m.created_at || '',
+								});
+							}
+							const grp = groupsMap.get(key);
+							grp.messages.push(m);
+							if (m.place_name && grp.places.indexOf(m.place_name) === -1) {
+								grp.places.push(m.place_name);
+							}
+						});
+
+						return Array.from(groupsMap.values()).map((grp) => {
+							// msgs arrives newest-first; reverse inside group for chronological chat flow (oldest -> newest)
+							grp.messages.reverse();
+							let latestUnlocked = null;
+							let allLocked = true;
+							grp.messages.forEach((m) => {
+								if (!m.locked) {
+									allLocked = false;
+									latestUnlocked = m;
+								}
+							});
+							grp.allLocked = allLocked;
+							grp.replyTargetId = latestUnlocked ? (latestUnlocked.id || '') : '';
+							grp.isReplied = !!(latestUnlocked && latestUnlocked.replied && latestUnlocked.reply_text);
+							return grp;
+						});
+					}
+
 					async function refreshInbox(force) {
 						try {
 							if (!force && activeReplyId) return;
@@ -918,14 +979,17 @@ do_action( 'buddynext_part_profile_tab_panel_before', $args );
 							const msgs = json.data.messages;
 							const isPaid = !!json.data.is_paid;
 							const upgradeUrl = json.data.upgrade_url || '';
-							if (countEl) countEl.textContent = String(msgs.length);
 							const sig = msgs.map((m) => (m.id || '') + (m.replied ? '1' : '0')).join('|') + ':' + (isPaid ? 1 : 0);
 							if (!force && sig === lastSig) return;
 							lastSig = sig;
 							if (!msgs.length) {
+								if (countEl) countEl.textContent = '0';
 								listEl.innerHTML = '<div class="bn-empty-state"><div class="bn-empty-title">No messages received yet</div></div>';
 								return;
 							}
+							const groups = groupMessagesBySender(msgs);
+							if (countEl) countEl.textContent = String(groups.length);
+
 							const lockedHtml =
 								'<div class="pt-msg-locked-box">' +
 									'<div class="pt-msg-locked-blur">██████ ████ ███████ ██████ ████ ███████ ████</div>' +
@@ -938,62 +1002,76 @@ do_action( 'buddynext_part_profile_tab_panel_before', $args );
 								'<button type="button" class="pt-msg-emoji-item" data-emoji="' + em + '" style="background:none;border:none;font-size:18px;cursor:pointer;padding:2px 4px;border-radius:4px;">' + em + '</button>'
 							).join('');
 
-							listEl.innerHTML = msgs.map((m) => {
-								const av = getAvatarInfo(m.sender_name);
-								const isReplied = !!(m.replied && m.reply_text);
-								const statusKey = m.locked ? 'locked' : (isReplied ? 'replied' : 'pending');
-								const statusBadge = m.locked
+							listEl.innerHTML = groups.map((grp) => {
+								const av = getAvatarInfo(grp.sender_name);
+								const statusKey = grp.allLocked ? 'locked' : (grp.isReplied ? 'replied' : 'pending');
+								const statusBadge = grp.allLocked
 									? '<span class="pt-msg-status-pill is-locked">🔒 Đã khóa</span>'
-									: (isReplied
+									: (grp.isReplied
 										? '<span class="pt-msg-status-pill is-replied">✓ Đã trả lời</span>'
 										: '<span class="pt-msg-status-pill is-pending">● Chờ phản hồi</span>');
+								const placesHtml = grp.places.map((p) => '<span class="pt-msg-place-pill">📍 ' + esc(p) + '</span>').join(' ');
+
+								const threadHtml = grp.messages.map((m) => {
+									if (m.locked) {
+										return lockedHtml;
+									}
+									const isMsgReplied = !!(m.replied && m.reply_text);
+									return (
+										'<div class="pt-msg-body-box">' +
+											'<div class="pt-msg-bubble-meta">' +
+												'<span>' + esc(grp.sender_name) + '</span>' +
+												'<span>' + esc(m.created_at || '') + '</span>' +
+											'</div>' +
+											(m.subject ? '<div class="pt-msg-subject">' + esc(m.subject) + '</div>' : '') +
+											'<div class="pt-msg-text">' + esc(m.message || '') + '</div>' +
+										'</div>' +
+										(isMsgReplied ? (
+											'<div class="pt-msg-reply-bubble">' +
+												'<div class="pt-msg-reply-head">' +
+													'<span>✓ Bạn</span>' +
+													'<span>' + esc(m.replied_at || '') + '</span>' +
+												'</div>' +
+												'<div class="pt-msg-reply-text">' + esc(m.reply_text) + '</div>' +
+											'</div>'
+										) : '')
+									);
+								}).join('');
+
+								const canReply = isPaid && !!grp.replyTargetId;
 
 								return (
-									'<div class="bn-card pt-msg-card" data-msg-id="' + esc(m.id || '') + '" data-status="' + statusKey + '">' +
+									'<div class="bn-card pt-msg-card" data-msg-id="' + esc(grp.replyTargetId) + '" data-status="' + statusKey + '">' +
 										'<div class="pt-msg-header">' +
 											'<div class="pt-msg-sender-wrap">' +
 												'<span class="pt-msg-avatar" style="background:' + av.bg + ';">' + esc(av.init) + '</span>' +
 												'<div class="pt-msg-sender-info">' +
-													'<div class="pt-msg-sender-name">' + esc(m.sender_name || 'User') + '</div>' +
-													(m.place_name ? '<span class="pt-msg-place-pill">📍 ' + esc(m.place_name) + '</span>' : '') +
+													'<div class="pt-msg-sender-name">' + esc(grp.sender_name) + ' <span style="font-size:11.5px;font-weight:600;color:#64748b;">(' + grp.messages.length + ')</span></div>' +
+													(placesHtml ? '<div style="display:flex;flex-wrap:wrap;gap:4px;">' + placesHtml + '</div>' : '') +
 												'</div>' +
 											'</div>' +
 											'<div class="pt-msg-right-meta">' +
 												statusBadge +
-												'<span class="pt-msg-time">' + esc(m.created_at || '') + '</span>' +
+												'<span class="pt-msg-time">' + esc(grp.latest_at || '') + '</span>' +
 											'</div>' +
 										'</div>' +
-										(m.locked ? lockedHtml : (
-											'<div class="pt-msg-body-box">' +
-												(m.subject ? '<div class="pt-msg-subject">' + esc(m.subject) + '</div>' : '') +
-												'<div class="pt-msg-text">' + esc(m.message || '') + '</div>' +
+										'<div class="pt-msg-thread">' + threadHtml + '</div>' +
+										(canReply ? (
+											'<div class="pt-msg-actions">' +
+												'<button type="button" class="pt-msg-reply-toggle">↩ Trả lời</button>' +
 											'</div>' +
-											(isReplied ? (
-												'<div class="pt-msg-reply-bubble">' +
-													'<div class="pt-msg-reply-head">' +
-														'<span>✓ Bạn đã trả lời</span>' +
-														'<span>' + esc(m.replied_at || '') + '</span>' +
+											'<div class="pt-msg-reply-box" style="display:none;margin-top:10px;padding:12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;">' +
+												'<textarea class="pt-msg-reply-input" rows="2" placeholder="Nhập nội dung trả lời..." style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;resize:vertical;box-sizing:border-box;"></textarea>' +
+												'<div class="pt-msg-emoji-bar" style="display:none;flex-wrap:wrap;gap:4px;margin-top:6px;padding:6px;background:#fff;border:1px solid #e2e8f0;border-radius:6px;">' + emojiButtonsHtml + '</div>' +
+												'<div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">' +
+													'<button type="button" class="pt-msg-emoji-toggle" title="Chèn emoji" style="background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:4px 10px;font-size:13px;cursor:pointer;">😊 Emoji</button>' +
+													'<div style="display:flex;gap:6px;">' +
+														'<button type="button" class="pt-msg-reply-cancel" style="background:#fff;border:1px solid #cbd5e1;color:#475569;padding:5px 12px;border-radius:6px;font-size:12px;cursor:pointer;">Hủy</button>' +
+														'<button type="button" class="pt-msg-reply-send" style="background:#012068;border:none;color:#fff;padding:5px 14px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;">Gửi trả lời</button>' +
 													'</div>' +
-													'<div class="pt-msg-reply-text">' + esc(m.reply_text) + '</div>' +
-												'</div>'
-											) : '') +
-											(isPaid ? (
-												'<div class="pt-msg-actions">' +
-													'<button type="button" class="pt-msg-reply-toggle">↩ Trả lời</button>' +
 												'</div>' +
-												'<div class="pt-msg-reply-box" style="display:none;margin-top:10px;padding:12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;">' +
-													'<textarea class="pt-msg-reply-input" rows="2" placeholder="Nhập nội dung trả lời..." style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;resize:vertical;box-sizing:border-box;"></textarea>' +
-													'<div class="pt-msg-emoji-bar" style="display:none;flex-wrap:wrap;gap:4px;margin-top:6px;padding:6px;background:#fff;border:1px solid #e2e8f0;border-radius:6px;">' + emojiButtonsHtml + '</div>' +
-													'<div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">' +
-														'<button type="button" class="pt-msg-emoji-toggle" title="Chèn emoji" style="background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:4px 10px;font-size:13px;cursor:pointer;">😊 Emoji</button>' +
-														'<div style="display:flex;gap:6px;">' +
-															'<button type="button" class="pt-msg-reply-cancel" style="background:#fff;border:1px solid #cbd5e1;color:#475569;padding:5px 12px;border-radius:6px;font-size:12px;cursor:pointer;">Hủy</button>' +
-															'<button type="button" class="pt-msg-reply-send" style="background:#012068;border:none;color:#fff;padding:5px 14px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;">Gửi trả lời</button>' +
-														'</div>' +
-													'</div>' +
-												'</div>'
-											) : '')
-										)) +
+											'</div>'
+										) : '') +
 									'</div>'
 								);
 							}).join('');
