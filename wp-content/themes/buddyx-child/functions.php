@@ -145,6 +145,16 @@ function buddyx_child_enqueue_styles()
         );
     }
 
+    $group_act_css_path = get_stylesheet_directory() . '/assets-enishi/css/pt-group-activities.css';
+    if (file_exists($group_act_css_path) && function_exists('bp_is_group') && bp_is_group()) {
+        wp_enqueue_style(
+            'pt-group-activities-style',
+            get_stylesheet_directory_uri() . '/assets-enishi/css/pt-group-activities.css',
+            array('buddyx-child-style'),
+            filemtime($group_act_css_path)
+        );
+    }
+
     // Load Tailwind CSS (with preflight disabled so existing BuddyX/BuddyNext styles remain intact)
     $req_uri = $_SERVER['REQUEST_URI'] ?? '';
     $is_profile_or_pmpro = (function_exists('pmpro_is_plugin_page') && pmpro_is_plugin_page())
