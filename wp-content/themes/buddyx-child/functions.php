@@ -5479,8 +5479,8 @@ add_action('friends_friendship_requested', static function ($friendship_id, $ini
     $initiator_name = $initiator ? ($initiator->display_name ?: $initiator->user_login) : ('User #' . $initiator_id);
     $recipient      = get_userdata($recipient_id);
     $requests_url   = function_exists('bp_members_get_user_url')
-        ? bp_members_get_user_url($recipient_id, ['friends', 'requests'])
-        : ($recipient ? home_url('/members/' . $recipient->user_nicename . '/friends/requests/') : home_url('/notifications/'));
+        ? add_query_arg('tab', 'friend', bp_members_get_user_url($recipient_id))
+        : ($recipient ? home_url('/members/' . $recipient->user_nicename . '/?tab=friend') : home_url('/notifications/'));
     $notif_msg      = sprintf('%s sent you a friend request', $initiator_name);
 
     if (function_exists('buddynext_service')) {
@@ -7229,6 +7229,7 @@ require_once get_stylesheet_directory() . '/inc/metaverse-rooms.php';
 require_once get_stylesheet_directory() . '/inc/error-handler.php';
 require_once get_stylesheet_directory() . '/inc/pmpro-google-login.php';
 require_once get_stylesheet_directory() . '/inc/pmpro-level-icons.php';
+require_once get_stylesheet_directory() . '/inc/profile-friend.php';
 require_once get_stylesheet_directory() . '/inc/terawallet-layout.php';
 
 
