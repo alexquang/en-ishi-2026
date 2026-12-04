@@ -756,14 +756,32 @@ bp_nouveau_before_groups_directory_content();
         <?php bp_nouveau_template_notices(); ?>
 
         <div class="pt-groups-top-bar">
-            <?php if (! bp_nouveau_is_object_nav_in_sidebar()) : ?>
-                <?php bp_get_template_part('common/nav/directory-nav'); ?>
-            <?php endif; ?>
-
             <?php
             $create_group_url = function_exists('bp_get_groups_directory_permalink')
                 ? trailingslashit(bp_get_groups_directory_permalink()) . 'create/'
                 : home_url('/groups/create/');
+
+            if (! bp_nouveau_is_object_nav_in_sidebar()) :
+                ob_start();
+                bp_get_template_part('common/nav/directory-nav');
+                $pt_dir_nav_html = (string) ob_get_clean();
+
+                if (! is_user_logged_in() && strpos($pt_dir_nav_html, 'groups-create') === false && strpos($pt_dir_nav_html, 'create-group-nav') === false) {
+                    $pt_guest_create_li = sprintf(
+                        '<li id="groups-create" class="no-ajax group-create create-button create-group-nav"><a href="%s" data-requires-login="1">%s</a></li>',
+                        esc_url($create_group_url),
+                        esc_html__('Create Group', 'buddypress')
+                    );
+                    if (strpos($pt_dir_nav_html, '</ul>') !== false) {
+                        $pt_dir_nav_html = preg_replace('/<\/ul>/', $pt_guest_create_li . '</ul>', $pt_dir_nav_html, 1);
+                    } else {
+                        $pt_dir_nav_html .= '<ul class="component-navigation groups-nav">' . $pt_guest_create_li . '</ul>';
+                    }
+                }
+
+                // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+                echo $pt_dir_nav_html;
+            endif;
             ?>
         </div>
 
