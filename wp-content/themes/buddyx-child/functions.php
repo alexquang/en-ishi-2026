@@ -5394,6 +5394,99 @@ add_action('messages_message_sent', function ($message) {
 }, 20);
 
 /**
+ * Đồng bộ sự kiện Add Friend / Accept Friend của BuddyPress sang BuddyNext Notifications
+ * để chuông thông báo realtime (bn_notifications) cập nhật ngay lập tức cho người nhận.
+ */
+add_action('friends_friendship_requested', static function ($friendship_id, $initiator_user_id, $friend_user_id) {
+    $initiator_id = (int) $initiator_user_id;
+    $recipient_id = (int) $friend_user_id;
+    if ($initiator_id <= 0 || $recipient_id <= 0 || $initiator_id === $recipient_id) {
+        return;
+    }
+
+    $initiator      = get_userdata($initiator_id);
+    $initiator_name = $initiator ? ($initiator->display_name ?: $initiator->user_login) : ('User #' . $initiator_id);
+    $recipient      = get_userdata($recipient_id);
+    $requests_url   = function_exists('bp_members_get_user_url')
+        ? bp_members_get_user_url($recipient_id, ['friends', 'requests'])
+        : ($recipient ? home_url('/members/' . $recipient->user_nicename . '/friends/requests/') : home_url('/notifications/'));
+    $notif_msg      = sprintf('%s sent you a friend request', $initiator_name);
+
+    if (function_exists('buddynext_service')) {
+        try {
+            $notif_svc = buddynext_service('notifications');
+            if (is_object($notif_svc) && method_exists($notif_svc, 'create')) {
+                $notif_svc->create([
+                    'recipient_id' => $recipient_id,
+                    'actor_id'     => $initiator_id,
+                    'sender_id'    => $initiator_id,
+                    'type'         => 'friends',
+                    'object_type'  => 'friendship_request',
+                    'object_id'    => (int) $friendship_id,
+                    'data'         => [
+                        'url'     => $requests_url,
+                        'message' => $notif_msg,
+                    ],
+                    'url'          => $requests_url,
+                    'title'        => 'Friend Request',
+                    'message'      => $notif_msg,
+                    'body'         => $notif_msg,
+                ]);
+            }
+        } catch (\Throwable $e) {
+        }
+    }
+
+    if (function_exists('pt_flush_all_notif_caches')) {
+        pt_flush_all_notif_caches($recipient_id);
+    }
+}, 20, 3);
+
+add_action('friends_friendship_accepted', static function ($friendship_id, $initiator_user_id, $friend_user_id) {
+    $initiator_id = (int) $initiator_user_id;
+    $accepter_id  = (int) $friend_user_id;
+    if ($initiator_id <= 0 || $accepter_id <= 0 || $initiator_id === $accepter_id) {
+        return;
+    }
+
+    $accepter      = get_userdata($accepter_id);
+    $accepter_name = $accepter ? ($accepter->display_name ?: $accepter->user_login) : ('User #' . $accepter_id);
+    $friends_url   = function_exists('bp_members_get_user_url')
+        ? bp_members_get_user_url($accepter_id)
+        : ($accepter ? home_url('/members/' . $accepter->user_nicename . '/') : home_url('/notifications/'));
+    $notif_msg     = sprintf('%s accepted your friend request', $accepter_name);
+
+    if (function_exists('buddynext_service')) {
+        try {
+            $notif_svc = buddynext_service('notifications');
+            if (is_object($notif_svc) && method_exists($notif_svc, 'create')) {
+                $notif_svc->create([
+                    'recipient_id' => $initiator_id,
+                    'actor_id'     => $accepter_id,
+                    'sender_id'    => $accepter_id,
+                    'type'         => 'friends',
+                    'object_type'  => 'friendship_accepted',
+                    'object_id'    => (int) $friendship_id,
+                    'data'         => [
+                        'url'     => $friends_url,
+                        'message' => $notif_msg,
+                    ],
+                    'url'          => $friends_url,
+                    'title'        => 'Friend Request Accepted',
+                    'message'      => $notif_msg,
+                    'body'         => $notif_msg,
+                ]);
+            }
+        } catch (\Throwable $e) {
+        }
+    }
+
+    if (function_exists('pt_flush_all_notif_caches')) {
+        pt_flush_all_notif_caches($initiator_id);
+    }
+}, 20, 3);
+
+/**
  * Xóa toàn bộ cache đếm thông báo của cả BuddyNext và BuddyPress cho user.
  */
 function pt_flush_all_notif_caches($user_id)
