@@ -2,12 +2,83 @@
    EN-ISHI: MODERN SINGLE GROUP HEADER, HORIZONTAL TABS & ACTIVITIES FEED
    ===================================================================== */
 
+html:has(body.groups.single-item),
+body.groups.single-item,
+body.groups.single-item #page,
+body.groups.single-item .site,
+body.groups.single-item #page > .container,
+body.groups.single-item .site-content,
+body.groups.single-item #colophon.site-footer,
+body.groups.single-item .site-footer,
+body.groups.single-item .site-footer-wrapper,
+body.groups.single-item .site-info {
+  background: #f4f7fb !important;
+  background-color: #f4f7fb !important;
+}
+
+body.groups.single-item #page.site {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+body.groups.single-item #page > .container {
+  flex: 1 0 auto;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  padding: 18px 24px 36px !important;
+  box-sizing: border-box !important;
+}
+
+body.groups.single-item #primary,
+body.groups.single-item .site-main,
+body.groups.single-item article.page,
+body.groups.single-item article.bp_group,
+body.groups.single-item .entry-content {
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+body.groups.single-item #colophon.site-footer,
+body.groups.single-item .site-footer,
+body.groups.single-item .site-footer-wrapper,
+body.groups.single-item .site-info {
+  border-top: 0 !important;
+  border-bottom: 0 !important;
+  box-shadow: none !important;
+}
+
+body.groups.single-item #colophon.site-footer .container,
+body.groups.single-item .site-info .container {
+  width: 100% !important;
+  max-width: 100% !important;
+  padding-left: 24px !important;
+  padding-right: 24px !important;
+}
+
+@media (max-width: 767px) {
+  body.groups.single-item #page > .container,
+  body.groups.single-item #colophon.site-footer .container,
+  body.groups.single-item .site-info .container {
+    padding-left: 14px !important;
+    padding-right: 14px !important;
+  }
+}
+
 body.groups.single-item .site-sub-header {
   display: none !important;
 }
 
 body.groups.single-item #buddypress.buddypress-wrap {
-  max-width: 100%;
+  width: 100% !important;
+  max-width: 100% !important;
   margin: 0 auto;
   font-family: var(--global-font-family, "Poppins", sans-serif);
 }
@@ -16,9 +87,11 @@ body.groups.single-item #buddypress.buddypress-wrap {
 @media (min-width: 992px) {
   body.groups.single-item .site-wrapper.group-home {
     display: grid !important;
-    grid-template-columns: minmax(0, 1fr) 310px !important;
-    gap: 20px !important;
+    grid-template-columns: minmax(0, 1fr) 330px !important;
+    gap: 22px !important;
     align-items: start !important;
+    width: 100% !important;
+    max-width: 100% !important;
   }
 
   body.groups.single-item .site-wrapper.group-home > .bp-wrap:only-child {
