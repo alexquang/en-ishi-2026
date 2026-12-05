@@ -47,7 +47,7 @@ do_action( 'bp_before_group_meet_member_content' ) ?>
 
     <div class="pt-pm-field">
         <label class="pt-pm-label" for="room_name"><?php esc_html_e( 'Room Name', 'buddymeet' ); ?></label>
-        <input type="text" name="room_name" id="room_name" class="pt-pm-input" value="<?php esc_attr_e($room ? $room['name'] : '') ?>" <?php echo $room ? 'disabled="disabled"' : ''; ?> placeholder="<?php esc_attr_e( 'Nhập tên phòng họp...', 'buddymeet' ); ?>" />
+        <input type="text" name="room_name" id="room_name" class="pt-pm-input" value="<?php esc_attr_e($room ? $room['name'] : '') ?>" <?php echo $room ? 'disabled="disabled"' : ''; ?> placeholder="<?php esc_attr_e( 'Enter room name...', 'buddymeet' ); ?>" />
     </div>
 
     <div class="pt-pm-field">
@@ -56,16 +56,16 @@ do_action( 'bp_before_group_meet_member_content' ) ?>
             <span class="pt-pm-search-icon" aria-hidden="true">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
             </span>
-            <input type="text" name="send-to-input" class="send-to-input pt-pm-input pt-pm-search-input" id="send-to-input" autocomplete="off" placeholder="<?php esc_attr_e( 'Nhập tên hoặc email để tìm kiếm...', 'buddymeet' ); ?>" />
+            <input type="text" name="send-to-input" class="send-to-input pt-pm-input pt-pm-search-input" id="send-to-input" autocomplete="off" placeholder="<?php esc_attr_e( 'Enter name or email to search...', 'buddymeet' ); ?>" />
         </div>
 
         <div id="pt-member-suggestions-box" class="pt-pm-suggestions-box">
             <div class="pt-pm-suggestions-header">
-                <span id="pt-member-suggestions-count"><?php echo esc_html( sprintf( 'Gợi ý thành viên (%d)', $total_initial_members ) ); ?></span>
+                <span id="pt-member-suggestions-count"><?php echo esc_html( sprintf( __( 'Suggested members (%d)', 'buddymeet' ), $total_initial_members ) ); ?></span>
             </div>
             <ul id="pt-member-suggestions-list" class="pt-pm-suggestions-list">
                 <?php if ( empty( $initial_members ) ) : ?>
-                    <li class="pt-pm-suggestions-empty"><?php esc_html_e( 'Không tìm thấy thành viên phù hợp.', 'buddymeet' ); ?></li>
+                    <li class="pt-pm-suggestions-empty"><?php esc_html_e( 'No matching members found.', 'buddymeet' ); ?></li>
                 <?php else : ?>
                     <?php foreach ( $initial_members as $idx => $m_item ) :
                         $m_uid    = (int) $m_item['value'];
@@ -85,20 +85,20 @@ do_action( 'bp_before_group_meet_member_content' ) ?>
                                         <span class="pt-pm-avatar pt-pm-avatar-fallback"><?php echo esc_html( $initial ); ?></span>
                                     <?php endif; ?>
                                     <?php if ( $m_online ) : ?>
-                                        <span class="pt-pm-online-dot" title="Online"></span>
+                                        <span class="pt-pm-online-dot" title="<?php esc_attr_e( 'Online', 'buddymeet' ); ?>"></span>
                                     <?php endif; ?>
                                 </div>
                                 <span class="pt-pm-member-name"><?php echo esc_html( $m_name ); ?></span>
                             </div>
                             <button type="button" class="pt-pm-invite-toggle" data-user-id="<?php echo esc_attr( $m_uid ); ?>">
-                                <span class="pt-pm-btn-icon">+</span> <?php esc_html_e( 'Mời', 'buddymeet' ); ?>
+                                <span class="pt-pm-btn-icon">+</span> <?php esc_html_e( 'Invite', 'buddymeet' ); ?>
                             </button>
                         </li>
                     <?php endforeach; ?>
                 <?php endif; ?>
             </ul>
             <div id="pt-member-suggestions-footer" class="pt-pm-suggestions-footer"<?php echo ( $total_initial_members > $initial_visible_limit ) ? '' : ' style="display:none;"'; ?>>
-                <button type="button" id="pt-member-suggestions-more" class="pt-pm-more-btn"><?php esc_html_e( 'Xem thêm thành viên', 'buddymeet' ); ?></button>
+                <button type="button" id="pt-member-suggestions-more" class="pt-pm-more-btn"><?php esc_html_e( 'Show more members', 'buddymeet' ); ?></button>
             </div>
             <script type="application/json" id="pt-pm-initial-members"><?php echo wp_json_encode( $initial_members ); ?></script>
         </div>
@@ -114,8 +114,8 @@ do_action( 'bp_before_group_meet_member_content' ) ?>
         <?php do_action( 'bp_after_group_meet_member_list' ) ?>
 
         <div class="submit pt-pm-actions">
-            <input type="submit" name="stopCall" id="stopCall" class="submit-btn pt-pm-btn-cancel" value="<?php esc_attr_e( 'Hủy / Thoát', 'buddymeet' ); ?>" />
-            <input type="submit" name="submit" id="sendInviteButton" class="submit-btn pt-pm-btn-submit submit-disabled" disabled="disabled" value="<?php esc_attr_e( 'Gửi lời mời', 'buddymeet' ); ?>" />
+            <input type="submit" name="stopCall" id="stopCall" class="submit-btn pt-pm-btn-cancel" value="<?php esc_attr_e( 'Cancel / Leave', 'buddymeet' ); ?>" />
+            <input type="submit" name="submit" id="sendInviteButton" class="submit-btn pt-pm-btn-submit submit-disabled" disabled="disabled" value="<?php esc_attr_e( 'Send Invites', 'buddymeet' ); ?>" />
         </div>
     </div>
 

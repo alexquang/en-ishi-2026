@@ -172,8 +172,8 @@ jQuery(document).ready( function() {
 		const isSelected = selectedMemberIds.has(uid);
 		$btn.toggleClass('is-selected', isSelected);
 		$btn.html(isSelected
-			? '<span class="pt-pm-btn-icon">&#10003;</span> Đã chọn'
-			: '<span class="pt-pm-btn-icon">+</span> Mời'
+			? '<span class="pt-pm-btn-icon">&#10003;</span> Selected'
+			: '<span class="pt-pm-btn-icon">+</span> Invite'
 		);
 		buddymeet_refresh_buttons_state();
 	});
@@ -206,13 +206,13 @@ jQuery(document).ready( function() {
 				if (!Array.isArray(allSuggestions)) {
 					allSuggestions = [];
 				}
-				jQuery('#pt-member-suggestions-count').text('Gợi ý thành viên (' + allSuggestions.length + ')');
+				jQuery('#pt-member-suggestions-count').text('Suggested members (' + allSuggestions.length + ')');
 				renderMemberSuggestions();
 			},
 			error: function() {
 				$input.removeClass('autocomplete-loading');
 				allSuggestions = [];
-				jQuery('#pt-member-suggestions-count').text('Gợi ý thành viên (0)');
+				jQuery('#pt-member-suggestions-count').text('Suggested members (0)');
 				renderMemberSuggestions();
 			}
 		});
@@ -226,7 +226,7 @@ jQuery(document).ready( function() {
 		if (!allSuggestions.length) {
 			$list.append(jQuery('<li/>', {
 				'class': 'pt-pm-suggestions-empty',
-				text: 'Không tìm thấy thành viên phù hợp.'
+				text: 'No matching members found.'
 			}));
 			$footer.hide();
 			return;
@@ -272,8 +272,8 @@ jQuery(document).ready( function() {
 				'class': 'pt-pm-invite-toggle' + (isSelected ? ' is-selected' : ''),
 				'data-user-id': uid
 			}).html(isSelected
-				? '<span class="pt-pm-btn-icon">&#10003;</span> Đã chọn'
-				: '<span class="pt-pm-btn-icon">+</span> Mời'
+				? '<span class="pt-pm-btn-icon">&#10003;</span> Selected'
+				: '<span class="pt-pm-btn-icon">+</span> Invite'
 			);
 
 			$li.append($userWrap, $btn);
@@ -377,7 +377,7 @@ jQuery(document).ready( function() {
 		const hasRoomName = roomName !== '' && roomName !== undefined && roomName.trim() !== '';
 		const $sendBtn = jQuery( '#send-invite-form #sendInviteButton' );
 
-		$sendBtn.val(hasInvites > 0 ? 'Gửi lời mời (' + hasInvites + ')' : 'Gửi lời mời');
+		$sendBtn.val(hasInvites > 0 ? 'Send Invites (' + hasInvites + ')' : 'Send Invites');
 
 		if ( hasInvites && hasRoomName) {
 			$sendBtn.prop( 'disabled', false ).removeClass( 'submit-disabled' );

@@ -631,6 +631,22 @@
     });
   }
 
+  var pmI18n = Object.assign(
+    {
+      suggestedMembers: 'Suggested members (%d)',
+      noMembersFound: 'No matching members found.',
+      invite: 'Invite',
+      selected: 'Selected',
+      sendInvites: 'Send Invites',
+      sendInvitesCount: 'Send Invites (%d)',
+      sendingInvites: 'Sending invites...',
+      enterRoomName: 'Please enter a room name.',
+      invitesSentToast: 'Meeting invitations sent successfully!',
+      online: 'Online'
+    },
+    groupCfg.pmI18n || {}
+  );
+
   function refreshPmButtons() {
     var form = document.getElementById('send-invite-form');
     if (!form || !form.classList.contains('pt-private-meet-form')) {
@@ -641,7 +657,7 @@
     var count = pmSelectedIds.size;
 
     if (sendBtn && !pmSending) {
-      sendBtn.value = count > 0 ? 'Gửi lời mời (' + count + ')' : 'Gửi lời mời';
+      sendBtn.value = count > 0 ? pmI18n.sendInvitesCount.replace('%d', String(count)) : pmI18n.sendInvites;
       if (count > 0) {
         sendBtn.disabled = false;
         sendBtn.classList.remove('submit-disabled');
@@ -666,7 +682,7 @@
     }
 
     if (countEl) {
-      countEl.textContent = 'Gợi ý thành viên (' + pmCurrentMembers.length + ')';
+      countEl.textContent = pmI18n.suggestedMembers.replace('%d', String(pmCurrentMembers.length));
     }
 
     listEl.innerHTML = '';
@@ -674,7 +690,7 @@
     if (!pmCurrentMembers.length) {
       var emptyLi = document.createElement('li');
       emptyLi.className = 'pt-pm-suggestions-empty';
-      emptyLi.textContent = 'Không tìm thấy thành viên phù hợp.';
+      emptyLi.textContent = pmI18n.noMembersFound;
       listEl.appendChild(emptyLi);
       if (footerEl) {
         footerEl.style.display = 'none';
@@ -715,7 +731,7 @@
       if (item.is_online) {
         var dot = document.createElement('span');
         dot.className = 'pt-pm-online-dot';
-        dot.title = 'Online';
+        dot.title = pmI18n.online;
         avatarWrap.appendChild(dot);
       }
 
@@ -731,8 +747,8 @@
       btn.className = 'pt-pm-invite-toggle' + (isSelected ? ' is-selected' : '');
       btn.setAttribute('data-user-id', uid);
       btn.innerHTML = isSelected
-        ? '<span class="pt-pm-btn-icon">&#10003;</span> Đã chọn'
-        : '<span class="pt-pm-btn-icon">+</span> Mời';
+        ? '<span class="pt-pm-btn-icon">&#10003;</span> ' + pmI18n.selected
+        : '<span class="pt-pm-btn-icon">+</span> ' + pmI18n.invite;
 
       li.appendChild(userWrap);
       li.appendChild(btn);
@@ -844,8 +860,8 @@
       var isSel = pmSelectedIds.has(uid);
       toggleBtn.classList.toggle('is-selected', isSel);
       toggleBtn.innerHTML = isSel
-        ? '<span class="pt-pm-btn-icon">&#10003;</span> Đã chọn'
-        : '<span class="pt-pm-btn-icon">+</span> Mời';
+        ? '<span class="pt-pm-btn-icon">&#10003;</span> ' + pmI18n.selected
+        : '<span class="pt-pm-btn-icon">+</span> ' + pmI18n.invite;
       syncHiddenInviteList();
       refreshPmButtons();
       return;
@@ -926,7 +942,7 @@
       var roomNameVal = roomNameEl ? roomNameEl.value.trim() : '';
 
       if (!activeRoomId && !roomNameVal && roomNameEl) {
-        roomNameEl.setCustomValidity('Vui lòng nhập tên phòng họp');
+        roomNameEl.setCustomValidity(pmI18n.enterRoomName);
         roomNameEl.reportValidity();
         roomNameEl.focus();
         return;
@@ -934,7 +950,7 @@
 
       pmSending = true;
       submitBtn.disabled = true;
-      submitBtn.value = 'Đang gửi lời mời...';
+      submitBtn.value = pmI18n.sendingInvites;
 
       var sendNonce = document.getElementById('_wpnonce_send_invites');
       var grpEl = document.getElementById('group_id');
@@ -977,7 +993,7 @@
           });
           renderPmSuggestions();
           refreshPmButtons();
-          showGroupToast({ message: 'Đã gửi lời mời tham gia phòng họp thành công!' });
+          showGroupToast({ message: pmI18n.invitesSentToast });
         })
         .catch(function () {
           pmSending = false;

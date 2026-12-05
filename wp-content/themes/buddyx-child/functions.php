@@ -173,6 +173,18 @@ function buddyx_child_enqueue_styles()
                 'groupUrl'      => $grp_url,
                 'ajaxUrl'       => admin_url('admin-ajax.php'),
                 'currentUserId' => get_current_user_id(),
+                'pmI18n'        => [
+                    'suggestedMembers' => __('Suggested members (%d)', 'buddymeet'),
+                    'noMembersFound'   => __('No matching members found.', 'buddymeet'),
+                    'invite'           => __('Invite', 'buddymeet'),
+                    'selected'         => __('Selected', 'buddymeet'),
+                    'sendInvites'      => __('Send Invites', 'buddymeet'),
+                    'sendInvitesCount' => __('Send Invites (%d)', 'buddymeet'),
+                    'sendingInvites'   => __('Sending invites...', 'buddymeet'),
+                    'enterRoomName'    => __('Please enter a room name.', 'buddymeet'),
+                    'invitesSentToast' => __('Meeting invitations sent successfully!', 'buddymeet'),
+                    'online'           => __('Online', 'buddymeet'),
+                ],
             ]);
         }
     }
