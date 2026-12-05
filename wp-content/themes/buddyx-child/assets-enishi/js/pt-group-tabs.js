@@ -106,6 +106,17 @@
 
       // Sync BuddyPress / WordPress localized data scripts if not already present (e.g. group_invites, bp-plupload, bp-avatar)
       var id = s.id || '';
+      if (id === 'bp-nouveau-js-extra' && window.BP_Nouveau && !window.BP_Nouveau.activity && s.textContent) {
+        var match = s.textContent.match(/var\s+BP_Nouveau\s*=\s*(\{[\s\S]*?\});/);
+        if (match && match[1]) {
+          try {
+            var parsedBp = JSON.parse(match[1]);
+            if (parsedBp && parsedBp.activity) {
+              window.BP_Nouveau.activity = parsedBp.activity;
+            }
+          } catch (e) {}
+        }
+      }
       if (id && (id.indexOf('bp-') !== -1 || id.indexOf('plupload') !== -1 || id.indexOf('invite') !== -1 || id.indexOf('meet') !== -1)) {
         if (!document.getElementById(id) && s.textContent.trim()) {
           scriptsToLoad.push({ type: 'inline', text: s.textContent, id: id });
@@ -221,6 +232,20 @@
           })
           .then(function () {
             itemBody.classList.remove('pt-tab-loading');
+
+            // Re-initialize BuddyPress What's New Post Form (so Cancel & Post Update work without full page reload)
+            var postFormWrap = itemBody.querySelector('#bp-nouveau-activity-form');
+            if (
+              postFormWrap &&
+              window.bp &&
+              window.bp.Nouveau &&
+              window.bp.Nouveau.Activity &&
+              window.bp.Nouveau.Activity.postForm &&
+              typeof window.bp.Nouveau.Activity.postForm.postFormView === 'function'
+            ) {
+              postFormWrap.innerHTML = '';
+              window.bp.Nouveau.Activity.postForm.postFormView();
+            }
 
             // Trigger BuddyPress Nouveau AJAX list loader if #item-body contains [data-bp-list] (e.g. Home activity stream)
             var bpList = itemBody.querySelector('[data-bp-list]');
