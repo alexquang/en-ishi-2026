@@ -449,14 +449,38 @@ body.groups.single-item #item-body #group-settings-form > h2 {
   line-height: 1.3;
 }
 
-/* What's New Post Composer */
+/* What's New Post Composer (single clean card, no nested borders) */
+body.groups.single-item #buddypress .activity-update-form,
+body.groups.single-item #bp-nouveau-activity-form.activity-update-form {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  margin: 0 0 18px !important;
+  box-shadow: none !important;
+}
+
 body.groups.single-item #whats-new-form {
   background: #f8fafc !important;
   border: 1px solid #e2e8f0 !important;
   border-radius: 14px !important;
-  padding: 14px 16px !important;
-  margin: 0 0 18px !important;
+  padding: 16px !important;
+  margin: 0 !important;
   box-shadow: none !important;
+}
+
+body.groups.single-item #whats-new-form #whats-new-avatar {
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+body.groups.single-item #whats-new-form #whats-new-options,
+body.groups.single-item #buddypress.buddypress-wrap form#whats-new-form #whats-new-submit {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 10px 0 0 !important;
+  margin: 0 !important;
 }
 
 body.groups.single-item #whats-new-form #whats-new-avatar img.avatar {
