@@ -5834,6 +5834,245 @@ function pt_delete_group_cover_history_item_ajax()
 }
 
 /**
+ * Get stored avatar history list for a BuddyPress group.
+ *
+ * @return array<int, array<string, mixed>>
+ */
+function pt_get_group_avatar_history($group_id)
+{
+    $group_id = (int) $group_id;
+    if ($group_id <= 0 || !function_exists('groups_get_groupmeta')) {
+        return [];
+    }
+
+    $history = groups_get_groupmeta($group_id, 'pt_avatar_history', true);
+    if (!is_array($history)) {
+        $history = [];
+    }
+
+    $valid = [];
+    foreach ($history as $item) {
+        if (!is_array($item) || empty($item['id']) || empty($item['url'])) {
+            continue;
+        }
+        if (!empty($item['path']) && !file_exists($item['path'])) {
+            continue;
+        }
+        $valid[] = $item;
+    }
+
+    if (count($valid) !== count($history)) {
+        groups_update_groupmeta($group_id, 'pt_avatar_history', $valid);
+    }
+
+    return $valid;
+}
+
+/**
+ * Save a copy of a group avatar image into persistent avatar-history folder and record it.
+ *
+ * @return array<string, mixed>|null
+ */
+function pt_save_group_avatar_history($group_id, $source_file, $name = '')
+{
+    $group_id = (int) $group_id;
+    if ($group_id <= 0 || !is_string($source_file) || !file_exists($source_file) || !function_exists('bp_attachments_uploads_dir_get')) {
+        return null;
+    }
+
+    $uploads     = bp_attachments_uploads_dir_get();
+    $subdir      = '/groups/' . $group_id . '/avatar-history';
+    $history_dir = wp_normalize_path($uploads['basedir'] . $subdir);
+    $history_url = set_url_scheme($uploads['baseurl']) . $subdir;
+
+    if (!is_dir($history_dir) && !wp_mkdir_p($history_dir)) {
+        return null;
+    }
+
+    $ext      = strtolower((string) pathinfo($source_file, PATHINFO_EXTENSION)) ?: 'jpg';
+    $item_id  = uniqid('ava_', true);
+    $filename = wp_unique_filename($history_dir, sanitize_file_name($item_id) . '.' . $ext);
+    $dest     = trailingslashit($history_dir) . $filename;
+
+    if (!@copy($source_file, $dest)) {
+        return null;
+    }
+
+    $item = [
+        'id'          => sanitize_key(str_replace('.', '_', $item_id)),
+        'url'         => trailingslashit($history_url) . $filename,
+        'path'        => $dest,
+        'name'        => $name !== '' ? $name : 'Group Photo',
+        'uploaded_at' => current_time('mysql'),
+    ];
+
+    $history = pt_get_group_avatar_history($group_id);
+    array_unshift($history, $item);
+    if (count($history) > 24) {
+        $removed = array_slice($history, 24);
+        $history = array_slice($history, 0, 24);
+        foreach ($removed as $old) {
+            if (!empty($old['path']) && file_exists($old['path'])) {
+                @unlink($old['path']);
+            }
+        }
+    }
+
+    groups_update_groupmeta($group_id, 'pt_avatar_history', $history);
+
+    return $item;
+}
+
+add_action('groups_avatar_uploaded', static function ($group_id) {
+    if (!empty($GLOBALS['pt_applying_avatar_history'])) {
+        return;
+    }
+    $group_id = (int) $group_id;
+    if ($group_id <= 0 || !function_exists('bp_core_avatar_upload_path')) {
+        return;
+    }
+    $avatar_dir = wp_normalize_path(trailingslashit(bp_core_avatar_upload_path()) . 'group-avatars/' . $group_id);
+    if (!is_dir($avatar_dir)) {
+        return;
+    }
+    $files = @glob(trailingslashit($avatar_dir) . '*-bpfull.*');
+    if (empty($files) || !is_array($files)) {
+        $files = @glob(trailingslashit($avatar_dir) . '*');
+    }
+    if (!empty($files) && is_array($files)) {
+        usort($files, static function ($a, $b) {
+            return @filemtime($b) - @filemtime($a);
+        });
+        $latest = $files[0];
+        if (is_file($latest)) {
+            pt_save_group_avatar_history($group_id, $latest, basename($latest));
+        }
+    }
+}, 20);
+
+add_action('wp_ajax_pt_set_group_avatar_from_history', 'pt_set_group_avatar_from_history_ajax');
+function pt_set_group_avatar_from_history_ajax()
+{
+    if (!is_user_logged_in()) {
+        wp_send_json_error(['message' => 'Login required'], 403);
+    }
+
+    check_ajax_referer('pt_group_avatar_history', 'nonce');
+
+    $group_id   = isset($_POST['group_id']) ? (int) $_POST['group_id'] : 0;
+    $history_id = isset($_POST['history_id']) ? sanitize_key(wp_unslash($_POST['history_id'])) : '';
+
+    if ($group_id <= 0 || $history_id === '' || !function_exists('bp_core_avatar_upload_path')) {
+        wp_send_json_error(['message' => 'Invalid parameters'], 400);
+    }
+
+    $can_edit = current_user_can('manage_options')
+        || (function_exists('groups_is_user_admin') && groups_is_user_admin(get_current_user_id(), $group_id));
+    if (!$can_edit) {
+        wp_send_json_error(['message' => 'Permission denied'], 403);
+    }
+
+    $history = pt_get_group_avatar_history($group_id);
+    $target  = null;
+    foreach ($history as $item) {
+        if (($item['id'] ?? '') === $history_id) {
+            $target = $item;
+            break;
+        }
+    }
+
+    if (!$target || empty($target['path']) || !file_exists($target['path'])) {
+        wp_send_json_error(['message' => 'Avatar image not found'], 404);
+    }
+
+    $avatar_dir = wp_normalize_path(trailingslashit(bp_core_avatar_upload_path()) . 'group-avatars/' . $group_id);
+    if (!is_dir($avatar_dir) && !wp_mkdir_p($avatar_dir)) {
+        wp_send_json_error(['message' => 'Cannot create avatar directory'], 500);
+    }
+
+    $existing = @glob(trailingslashit($avatar_dir) . '*');
+    if (is_array($existing)) {
+        foreach ($existing as $old_file) {
+            if (is_file($old_file)) {
+                @unlink($old_file);
+            }
+        }
+    }
+
+    $ext        = strtolower((string) pathinfo($target['path'], PATHINFO_EXTENSION)) ?: 'jpg';
+    $hash       = substr(md5(uniqid('', true)), 0, 16);
+    $full_path  = trailingslashit($avatar_dir) . $hash . '-bpfull.' . $ext;
+    $thumb_path = trailingslashit($avatar_dir) . $hash . '-bpthumb.' . $ext;
+
+    if (!@copy($target['path'], $full_path)) {
+        wp_send_json_error(['message' => 'Failed to apply group photo'], 500);
+    }
+
+    // Create thumb copy (resized if image editor available)
+    $thumb_w = function_exists('bp_core_avatar_thumb_width') ? (int) bp_core_avatar_thumb_width() : 50;
+    $thumb_h = function_exists('bp_core_avatar_thumb_height') ? (int) bp_core_avatar_thumb_height() : 50;
+    $editor  = wp_get_image_editor($full_path);
+    if (!is_wp_error($editor)) {
+        $editor->resize($thumb_w, $thumb_h, true);
+        $saved = $editor->save($thumb_path);
+        if (is_wp_error($saved)) {
+            @copy($full_path, $thumb_path);
+        }
+    } else {
+        @copy($full_path, $thumb_path);
+    }
+
+    $GLOBALS['pt_applying_avatar_history'] = true;
+    do_action('groups_avatar_uploaded', $group_id);
+    unset($GLOBALS['pt_applying_avatar_history']);
+
+    $new_url = function_exists('bp_core_fetch_avatar')
+        ? bp_core_fetch_avatar(['item_id' => $group_id, 'object' => 'group', 'type' => 'full', 'html' => false])
+        : '';
+
+    wp_send_json_success(['url' => $new_url]);
+}
+
+add_action('wp_ajax_pt_delete_group_avatar_history_item', 'pt_delete_group_avatar_history_item_ajax');
+function pt_delete_group_avatar_history_item_ajax()
+{
+    if (!is_user_logged_in()) {
+        wp_send_json_error(['message' => 'Login required'], 403);
+    }
+
+    check_ajax_referer('pt_group_avatar_history', 'nonce');
+
+    $group_id   = isset($_POST['group_id']) ? (int) $_POST['group_id'] : 0;
+    $history_id = isset($_POST['history_id']) ? sanitize_key(wp_unslash($_POST['history_id'])) : '';
+
+    if ($group_id <= 0 || $history_id === '') {
+        wp_send_json_error(['message' => 'Invalid parameters'], 400);
+    }
+
+    $can_edit = current_user_can('manage_options')
+        || (function_exists('groups_is_user_admin') && groups_is_user_admin(get_current_user_id(), $group_id));
+    if (!$can_edit) {
+        wp_send_json_error(['message' => 'Permission denied'], 403);
+    }
+
+    $history     = pt_get_group_avatar_history($group_id);
+    $new_history = [];
+    foreach ($history as $item) {
+        if (($item['id'] ?? '') === $history_id) {
+            if (!empty($item['path']) && file_exists($item['path'])) {
+                @unlink($item['path']);
+            }
+            continue;
+        }
+        $new_history[] = $item;
+    }
+
+    groups_update_groupmeta($group_id, 'pt_avatar_history', $new_history);
+
+    wp_send_json_success(['deleted' => $history_id]);
+}
+
+/**
  * =========================================================================
  * REALTIME NOTIFICATIONS & DIRECT MESSAGE NAVIGATION CHO BUDDYX
  * =========================================================================
