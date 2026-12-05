@@ -506,18 +506,10 @@ body.groups.single-item #whats-new-form #aw-whats-new-reset {
   font-weight: 600 !important;
 }
 
-/* Search & Filter Toolbar */
-body.groups.single-item #item-body .subnav-filters.filters {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: space-between !important;
-  flex-wrap: wrap !important;
-  gap: 10px 14px !important;
-  background: #f8fafc !important;
-  border: 1px solid #e2e8f0 !important;
-  border-radius: 12px !important;
-  padding: 10px 14px !important;
-  margin: 0 0 18px !important;
+/* Hide Search & Filter Toolbar on Group Activities (Home) */
+body.groups.single-item.group-home #item-body .subnav-filters.filters,
+body.groups.single-item #item-body .subnav-filters.filters:has(#group-activity-search-form) {
+  display: none !important;
 }
 
 body.groups.single-item #item-body .subnav-filters > ul {
@@ -621,15 +613,19 @@ body.groups.single-item #item-body #activity-filter-by {
 
 /* Activity Stream Cards */
 body.groups.single-item #activity-stream ul.activity-list {
+  width: 100% !important;
   margin: 0 !important;
   padding: 0 !important;
   list-style: none !important;
-  display: flex;
-  flex-direction: column;
+  display: flex !important;
+  flex-direction: column !important;
   gap: 14px;
 }
 
 body.groups.single-item #activity-stream ul.activity-list > li.activity-item {
+  width: 100% !important;
+  max-width: 100% !important;
+  float: none !important;
   background: #ffffff !important;
   border: 1px solid #e2e8f0 !important;
   border-radius: 14px !important;
