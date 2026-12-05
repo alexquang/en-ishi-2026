@@ -60,13 +60,13 @@ if (!bp_is_group_create() && function_exists('bp_get_current_group_id') && funct
 		}
 		.pt-gch-grid {
 			display: grid;
-			grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-			gap: 12px;
+			grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+			gap: 14px;
 		}
 		.pt-gch-card {
 			background: #fff;
 			border: 1px solid #e2e8f0;
-			border-radius: 8px;
+			border-radius: 12px;
 			overflow: hidden;
 			display: flex;
 			flex-direction: column;
@@ -89,43 +89,53 @@ if (!bp_is_group_create() && function_exists('bp_get_current_group_id') && funct
 			display: block;
 		}
 		.pt-gch-meta {
-			padding: 8px 10px;
+			padding: 10px 12px;
 			display: flex;
 			flex-direction: column;
-			gap: 6px;
+			gap: 8px;
 		}
 		.pt-gch-date {
-			font-size: 11px;
+			font-size: 12px;
 			color: #64748b;
 		}
 		.pt-gch-actions {
 			display: flex;
-			gap: 6px;
+			align-items: center;
+			gap: 8px;
 		}
 		.pt-gch-btn {
 			flex: 1;
-			padding: 5px 8px;
-			font-size: 12px;
-			font-weight: 600;
-			border-radius: 6px;
-			border: 1px solid #cbd5e1;
-			background: #fff;
-			color: #1e293b;
+			padding: 6px 12px !important;
+			font-size: 12.5px !important;
+			font-weight: 600 !important;
+			line-height: 1.3 !important;
+			border-radius: 8px !important;
+			border: 1px solid #cbd5e1 !important;
+			background: #fff !important;
+			color: #1e293b !important;
 			cursor: pointer;
+			white-space: nowrap !important;
+			text-align: center;
+			box-shadow: none !important;
 		}
 		.pt-gch-btn--use {
-			background: #ef4444;
-			border-color: #ef4444;
-			color: #fff;
+			background: #2563eb !important;
+			border-color: #2563eb !important;
+			color: #fff !important;
 		}
 		.pt-gch-btn--use:hover {
-			background: #dc2626;
+			background: #1d4ed8 !important;
+			border-color: #1d4ed8 !important;
 		}
 		.pt-gch-btn--del {
-			flex: 0 0 auto;
-			color: #b91c1c;
-			border-color: #fecaca;
-			background: #fef2f2;
+			flex: 0 0 auto !important;
+			color: #dc2626 !important;
+			border-color: #fecaca !important;
+			background: #fef2f2 !important;
+		}
+		.pt-gch-btn--del:hover {
+			background: #fee2e2 !important;
+			border-color: #fca5a5 !important;
 		}
 		.pt-gch-empty {
 			font-size: 13px;
