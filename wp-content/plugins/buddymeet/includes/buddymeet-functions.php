@@ -192,9 +192,26 @@ function buddymeet_get_current_user_room(){
 function buddymeet_get_current_user_room_from_path(){
     global $wp;
 
-    $path_params = explode('members/', wp_parse_url($wp->request)['path']);
-    if(count($path_params) > 1) {
-        return $path_params[1];
+    $raw_path = '';
+    if (isset($wp) && is_object($wp) && !empty($wp->request)) {
+        $parsed   = wp_parse_url($wp->request);
+        $raw_path = isset($parsed['path']) ? (string) $parsed['path'] : '';
+    }
+    if ($raw_path === '' && !empty($_SERVER['REQUEST_URI'])) {
+        $parsed_uri = wp_parse_url(wp_unslash((string) $_SERVER['REQUEST_URI']));
+        $raw_path   = isset($parsed_uri['path']) ? (string) $parsed_uri['path'] : '';
+    }
+
+    if ($raw_path !== '' && preg_match('#/(?:meet-group|buddymeet)/members/([^/?\#]+)#i', '/' . ltrim($raw_path, '/'), $m)) {
+        return sanitize_text_field(trim($m[1], '/'));
+    }
+
+    $path_params = explode('members/', $raw_path);
+    if (count($path_params) > 1) {
+        $candidate = trim(explode('/', trim($path_params[1], '/'))[0]);
+        if ($candidate !== '') {
+            return sanitize_text_field($candidate);
+        }
     }
     return false;
 }
@@ -278,10 +295,18 @@ function buddymeet_get_user_rooms($group_id, $user_id){
 
 function buddymeet_get_user_room_info($group_id, $user_id, $room_id){
     $rooms = buddymeet_get_user_rooms($group_id, $user_id);
-    foreach($rooms as $room){
-        if($room['id'] === $room_id){
-            return $room;
+    if (is_array($rooms)) {
+        foreach ($rooms as $room) {
+            if (is_array($room) && isset($room['id']) && $room['id'] === $room_id) {
+                return $room;
+            }
         }
+    }
+    if ($room_id && buddymeet_is_member_of_room($user_id, $room_id, $group_id)) {
+        return array(
+            'id'   => $room_id,
+            'name' => sprintf(__('Private Room %s', 'buddymeet'), substr((string) $room_id, 0, 6)),
+        );
     }
     return false;
 }

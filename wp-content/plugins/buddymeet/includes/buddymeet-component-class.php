@@ -255,22 +255,27 @@ class BuddyMeet_Component extends BP_Component {
                 }
 
                 if ($has_bn_svc) {
-                    $notif_msg = sprintf('%s đã mời bạn tham gia phòng họp riêng "%s" (%s).', $inviter_display, $final_room_name, $group ? $group->name : 'Group');
+                    $group_title = $group ? $group->name : 'Group';
+                    $notif_msg   = sprintf('%s invited you to join Private Meeting "%s" in group "%s".', $inviter_display, $final_room_name, $group_title);
                     try {
                         $notif_svc->create(array(
                             'recipient_id' => (int) $user_id,
                             'actor_id'     => (int) $requesting_user_id,
                             'sender_id'    => (int) $requesting_user_id,
                             'type'         => 'groups',
-                            'object_type'  => 'buddymeet',
+                            'object_type'  => 'buddymeet_private_invite',
                             'object_id'    => (int) $group_id,
                             'data'         => array(
-                                'url'     => $meet_link,
-                                'room'    => $room,
-                                'message' => $notif_msg,
+                                'url'          => $meet_link,
+                                'room'         => $room,
+                                'room_name'    => $final_room_name,
+                                'group_name'   => $group_title,
+                                'inviter_name' => $inviter_display,
+                                'is_private'   => true,
+                                'message'      => $notif_msg,
                             ),
                             'url'          => $meet_link,
-                            'title'        => ($group ? $group->name : 'Meet') . ' - Private Meeting',
+                            'title'        => $group_title . ' - Private Meeting',
                             'message'      => $notif_msg,
                             'body'         => $notif_msg,
                         ));

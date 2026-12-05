@@ -130,6 +130,11 @@ do_action( 'buddynext_part_notification_row_before', $args );
 
 	<div class="bn-notif-row__body">
 		<div class="bn-notif-row__text">
+			<?php
+			$is_private_meet_row = ( '' !== $link_url )
+				&& ( 'groups' === $notif_type || in_array( (string) ( $bn_row->object_type ?? '' ), array( 'buddymeet', 'buddymeet_private_invite' ), true ) )
+				&& ( false !== strpos( $link_url, '/members/' ) );
+			?>
 			<?php if ( '' !== $link_url ) : ?>
 				<a href="<?php echo esc_url( $link_url ); ?>"
 					class="bn-notif-row__link"
@@ -139,7 +144,25 @@ do_action( 'buddynext_part_notification_row_before', $args );
 					style="color:inherit;text-decoration:none;">
 					<?php echo $rendered; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- pre-escaped above. ?>
 				</a>
-				<?php if ( 'groups' === $notif_type ) : ?>
+				<?php if ( $is_private_meet_row ) : ?>
+					<a href="<?php echo esc_url( $link_url ); ?>"
+						class="bn-notif-meet-join-link"
+						data-wp-on--click="actions.openAndMark"
+						data-notif-id="<?php echo esc_attr( (string) $bn_row->id ); ?>"
+						onclick="event.stopPropagation();"
+						style="display:inline-flex;align-items:center;gap:4px;margin-left:8px;padding:3px 11px;border-radius:999px;background:linear-gradient(135deg,#012068,#1d4ed8);color:#ffffff;font-size:12px;font-weight:700;text-decoration:none;vertical-align:middle;">
+						<?php esc_html_e( 'Join Private Meeting →', 'buddynext' ); ?>
+					</a>
+					<div class="bn-notif-private-meet-url" style="margin-top:5px;">
+						<a href="<?php echo esc_url( $link_url ); ?>"
+							data-wp-on--click="actions.openAndMark"
+							data-notif-id="<?php echo esc_attr( (string) $bn_row->id ); ?>"
+							onclick="event.stopPropagation();"
+							style="font-size:12.5px;color:#2563eb;text-decoration:underline;word-break:break-all;">
+							<?php echo esc_html( $link_url ); ?>
+						</a>
+					</div>
+				<?php elseif ( 'groups' === $notif_type ) : ?>
 					<a href="<?php echo esc_url( $link_url ); ?>"
 						class="bn-notif-meet-join-link"
 						data-wp-on--click="actions.openAndMark"
@@ -194,11 +217,11 @@ do_action( 'buddynext_part_notification_row_before', $args );
 		<?php elseif ( $is_unread ) : ?>
 			<div class="bn-notif-row__actions">
 				<?php if ( '' !== $link_url ) : ?>
-					<a class="bn-btn" data-variant="ghost" data-size="sm"
+					<a class="bn-btn" data-variant="<?php echo esc_attr( $is_private_meet_row ? 'primary' : 'ghost' ); ?>" data-size="sm"
 						href="<?php echo esc_url( $link_url ); ?>"
 						data-wp-on--click="actions.openAndMark"
 						data-notif-id="<?php echo esc_attr( (string) $bn_row->id ); ?>">
-						<?php esc_html_e( 'Open', 'buddynext' ); ?>
+						<?php echo esc_html( $is_private_meet_row ? __( 'Join Private Meeting', 'buddynext' ) : __( 'Open', 'buddynext' ) ); ?>
 					</a>
 				<?php endif; ?>
 				<button class="bn-btn" data-variant="ghost" data-size="sm"

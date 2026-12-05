@@ -2057,9 +2057,10 @@ function pt_get_private_meet_system_members($group_id = 0, $room = '', $search_t
 }
 
 /**
- * Cho phép thành viên hệ thống (kể cả chưa join group) truy cập link phòng Private Meeting khi đã được mời.
+ * Cho phép thành viên hệ thống (kể cả chưa join group, kể cả group private/hidden)
+ * truy cập link phòng Private Meeting khi đã được mời, và luôn gửi thông báo Private Meeting.
  */
-add_action('bp_actions', static function () {
+function pt_grant_invited_private_meet_group_access() {
     if (!is_user_logged_in() || !function_exists('bp_is_group') || !bp_is_group() || !function_exists('buddypress')) {
         return;
     }
@@ -2078,7 +2079,17 @@ add_action('bp_actions', static function () {
         $bp->groups->current_group->user_has_access = true;
         $bp->groups->current_group->is_visible      = true;
     }
-}, 1);
+}
+add_action('bp_setup_nav', 'pt_grant_invited_private_meet_group_access', 1);
+add_action('bp_actions', 'pt_grant_invited_private_meet_group_access', 1);
+
+add_filter('buddynext_notification_force_on_site', static function ($force, $recipient_id, $type, $payload) {
+    $obj_type = is_array($payload) && !empty($payload['object_type']) ? (string) $payload['object_type'] : '';
+    if (in_array($obj_type, ['buddymeet', 'buddymeet_private_invite'], true)) {
+        return true;
+    }
+    return $force;
+}, 10, 4);
 
 /**
  * Meet -> Private Meeting: "Search for members to invite in the room"
@@ -6439,6 +6450,9 @@ add_filter('buddynext_notification_message', function ($message, $type, $actor_n
         }
         return __('You have a new message.', 'buddyx-child');
     }
+    if ($type === 'groups' && is_array($data) && !empty($data['message'])) {
+        return (string) $data['message'];
+    }
     return pt_translate_notification_message_to_en($message);
 }, 10, 5);
 
@@ -6448,6 +6462,13 @@ add_filter('buddynext_notification_meta', function ($meta, $type) {
             'icon'  => 'mail',
             'tone'  => 'info',
             'label' => __('Message', 'buddyx-child'),
+        ];
+    }
+    if ($type === 'groups') {
+        return [
+            'icon'  => 'video',
+            'tone'  => 'success',
+            'label' => __('Meet', 'buddyx-child'),
         ];
     }
     return $meta;
@@ -6479,15 +6500,22 @@ add_filter('buddynext_part_notification_row_args', function ($args) {
         }
     }
 
-    if ($type === 'groups' || $obj_type === 'buddymeet') {
+    if ($type === 'groups' || in_array($obj_type, ['buddymeet', 'buddymeet_private_invite'], true)) {
         if (!isset($args['payload']) || !is_array($args['payload'])) {
             $args['payload'] = [];
         }
         $group_id = (int) ($row->object_id ?? 0);
         $meet_url = !empty($raw_data['url']) ? (string) $raw_data['url'] : '';
+        $is_priv  = !empty($raw_data['is_private']) || $obj_type === 'buddymeet_private_invite' || ($meet_url !== '' && strpos($meet_url, '/members/') !== false);
         if ($meet_url !== '' && strpos($meet_url, '/members/') !== false) {
             $slug     = function_exists('buddymeet_get_slug') ? buddymeet_get_slug() : 'meet-group';
             $meet_url = str_replace('/buddymeet/members/', '/' . $slug . '/members/', $meet_url);
+        } elseif ($is_priv && !empty($raw_data['room']) && $group_id > 0 && function_exists('groups_get_group') && function_exists('bp_get_group_url')) {
+            $grp = groups_get_group($group_id);
+            if ($grp && !empty($grp->id)) {
+                $slug     = function_exists('buddymeet_get_slug') ? buddymeet_get_slug() : 'meet-group';
+                $meet_url = trailingslashit(bp_get_group_url($grp)) . $slug . '/members/' . sanitize_text_field((string) $raw_data['room']);
+            }
         } elseif ($group_id > 0 && function_exists('groups_get_group') && function_exists('bp_get_group_url')) {
             $grp = groups_get_group($group_id);
             if ($grp && !empty($grp->id)) {
@@ -6501,7 +6529,7 @@ add_filter('buddynext_part_notification_row_args', function ($args) {
         if (!empty($raw_data['message'])) {
             $args['payload']['message'] = (string) $raw_data['message'];
         }
-        $args['payload']['label'] = __('Meet', 'buddyx-child');
+        $args['payload']['label'] = $is_priv ? __('Private Meeting', 'buddyx-child') : __('Meet', 'buddyx-child');
         $args['payload']['icon']  = 'video';
         $args['payload']['tone']  = 'success';
         return $args;
@@ -7028,24 +7056,61 @@ function pt_get_realtime_notifications_ajax()
                         if ($sender_name === '') {
                             $sender_name = 'System';
                         }
-                        $time_str = !empty($item['created_at']) ? human_time_diff(strtotime(get_date_from_gmt($item['created_at'])), current_time('timestamp')) . ' ago' : '';
-                        $raw_data = !empty($item['data']) ? (is_string($item['data']) ? json_decode($item['data'], true) : (array) $item['data']) : [];
-                        $desc     = !empty($raw_data['message']) ? (string) $raw_data['message'] : sprintf(__('%s sent you a message.', 'buddyx-child'), $sender_name);
-                        $desc     = pt_translate_notification_message_to_en($desc);
+                        $time_str  = !empty($item['created_at']) ? human_time_diff(strtotime(get_date_from_gmt($item['created_at'])), current_time('timestamp')) . ' ago' : '';
+                        $raw_data  = !empty($item['data']) ? (is_string($item['data']) ? json_decode($item['data'], true) : (array) $item['data']) : [];
+                        $item_type = !empty($item['type']) ? (string) $item['type'] : '';
+                        $obj_type  = !empty($item['object_type']) ? (string) $item['object_type'] : '';
+                        $obj_id    = !empty($item['object_id']) ? (int) $item['object_id'] : 0;
+
+                        $item_url = !empty($raw_data['url']) ? (string) $raw_data['url'] : '';
+                        $is_private_meet = !empty($raw_data['is_private'])
+                            || $obj_type === 'buddymeet_private_invite'
+                            || ($item_url !== '' && strpos($item_url, '/members/') !== false && ($item_type === 'groups' || strpos($obj_type, 'buddymeet') === 0));
+
+                        if ($item_url !== '' && strpos($item_url, '/members/') !== false && ($item_type === 'groups' || strpos($obj_type, 'buddymeet') === 0)) {
+                            $slug     = function_exists('buddymeet_get_slug') ? buddymeet_get_slug() : 'meet-group';
+                            $item_url = str_replace('/buddymeet/members/', '/' . $slug . '/members/', $item_url);
+                        } elseif ($item_url === '' && ($item_type === 'groups' || strpos($obj_type, 'buddymeet') === 0) && $obj_id > 0 && function_exists('groups_get_group') && function_exists('bp_get_group_url')) {
+                            $grp = groups_get_group($obj_id);
+                            if ($grp && !empty($grp->id)) {
+                                $slug = function_exists('buddymeet_get_slug') ? buddymeet_get_slug() : 'meet-group';
+                                if ($is_private_meet && !empty($raw_data['room'])) {
+                                    $item_url = trailingslashit(bp_get_group_url($grp)) . $slug . '/members/' . sanitize_text_field((string) $raw_data['room']);
+                                } else {
+                                    $item_url = trailingslashit(bp_get_group_url($grp)) . $slug . '/group/';
+                                }
+                            }
+                        } elseif ($item_url === '' && $item_type === 'friends' && function_exists('bp_members_get_user_url')) {
+                            $item_url = add_query_arg('tab', 'friend', bp_members_get_user_url($current_user_id));
+                        }
+                        if ($item_url === '') {
+                            $item_url = $messages_url;
+                        }
+
+                        $desc = !empty($raw_data['message']) ? (string) $raw_data['message'] : sprintf(__('%s sent you a message.', 'buddyx-child'), $sender_name);
+                        $desc = pt_translate_notification_message_to_en($desc);
                         ?>
                         <div class="dropdown-item" data-notif-id="<?php echo esc_attr((string) $nid); ?>" data-notif-source="bn">
                             <div class="dropdown-item-title notification ellipsis">
-                                <a href="<?php echo esc_url($messages_url); ?>"><?php echo esc_html($desc); ?></a>
+                                <a href="<?php echo esc_url($item_url); ?>"><?php echo esc_html($desc); ?></a>
                             </div>
+                            <?php if ($is_private_meet) : ?>
+                                <div style="margin-top:4px;">
+                                    <a href="<?php echo esc_url($item_url); ?>" style="display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;font-size:11.5px;font-weight:700;text-decoration:none;">
+                                        Join Private Meeting &rarr;
+                                    </a>
+                                </div>
+                            <?php endif; ?>
                             <p class="mute"><?php echo esc_html($time_str); ?></p>
                         </div>
                         <?php
                         if (count($latest_items) < 3) {
                             $latest_items[] = [
-                                'id'   => $nid,
-                                'text' => $desc,
-                                'link' => $messages_url,
-                                'time' => $time_str,
+                                'id'              => $nid,
+                                'text'            => $desc,
+                                'link'            => $item_url,
+                                'is_private_meet' => $is_private_meet,
+                                'time'            => $time_str,
                             ];
                         }
                     }
@@ -7066,19 +7131,33 @@ function pt_get_realtime_notifications_ajax()
             global $bp;
             $notif = isset($bp->notifications->query_loop->notification) ? $bp->notifications->query_loop->notification : null;
             $nid   = $notif ? (int) $notif->id : 0;
+            $desc_html = bp_get_the_notification_description();
+            $bp_link   = $messages_url;
+            if (preg_match('/href=["\']([^"\']+)["\']/i', (string) $desc_html, $href_match)) {
+                $bp_link = html_entity_decode($href_match[1], ENT_QUOTES, 'UTF-8');
+            }
+            $is_bp_priv_meet = $notif && ($notif->component_action ?? '') === 'members_send_invites';
             ?>
             <div class="dropdown-item" data-notif-id="<?php echo esc_attr((string) $nid); ?>" data-notif-source="bp">
-                <div class="dropdown-item-title notification ellipsis"><?php bp_the_notification_description(); ?></div>
+                <div class="dropdown-item-title notification ellipsis"><?php echo $desc_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></div>
+                <?php if ($is_bp_priv_meet && $bp_link !== '') : ?>
+                    <div style="margin-top:4px;">
+                        <a href="<?php echo esc_url($bp_link); ?>" style="display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;font-size:11.5px;font-weight:700;text-decoration:none;">
+                            Join Private Meeting &rarr;
+                        </a>
+                    </div>
+                <?php endif; ?>
                 <p class="mute"><?php bp_the_notification_time_since(); ?></p>
             </div>
             <?php
             if (count($latest_items) < 3 && $notif) {
-                $raw_desc = strip_tags(bp_get_the_notification_description());
+                $raw_desc = strip_tags($desc_html);
                 $latest_items[] = [
-                    'id'   => $nid,
-                    'text' => $raw_desc,
-                    'link' => $messages_url,
-                    'time' => bp_get_the_notification_time_since(),
+                    'id'              => $nid,
+                    'text'            => $raw_desc,
+                    'link'            => $bp_link,
+                    'is_private_meet' => $is_bp_priv_meet,
+                    'time'            => bp_get_the_notification_time_since(),
                 ];
             }
         }
@@ -7383,16 +7462,62 @@ add_action('wp_footer', function () {
             if (!toast) {
                 toast = document.createElement('div');
                 toast.id = toastId;
-                toast.style.cssText = 'position:fixed;bottom:24px;right:24px;z-index:999999;max-width:350px;background:#1e293b;color:#fff;padding:12px 18px;border-radius:10px;box-shadow:0 10px 25px rgba(0,0,0,0.3);display:flex;align-items:center;gap:12px;cursor:pointer;transition:all 0.35s ease;opacity:0;transform:translateY(20px);';
+                toast.style.cssText = 'position:fixed;bottom:24px;right:24px;z-index:999999;max-width:380px;background:#1e293b;color:#fff;padding:14px 18px;border-radius:12px;box-shadow:0 12px 28px rgba(0,0,0,0.32);display:flex;align-items:flex-start;gap:12px;cursor:pointer;transition:all 0.35s ease;opacity:0;transform:translateY(20px);';
                 document.body.appendChild(toast);
             }
-            var text = (item && item.text) ? item.text : 'You have a new message!';
+            var text = (item && item.text) ? item.text : 'You have a new notification!';
             var targetLink = (item && item.link) ? item.link : myMessagesUrl;
             var itemId = (item && item.id) ? item.id : 0;
-            toast.innerHTML = '<span style="font-size:22px;line-height:1;">🔔</span><div style="flex:1;"><strong style="display:block;font-size:13px;color:#38bdf8;margin-bottom:2px;">New notification</strong><div style="font-size:13px;line-height:1.4;color:#f8fafc;"></div></div>';
-            var msgDiv = toast.querySelector('div > div');
-            if (msgDiv) msgDiv.textContent = text;
-            toast.onclick = function() {
+            var isPrivateMeet = !!(item && (item.is_private_meet || (targetLink && targetLink.indexOf('/members/') !== -1 && targetLink.indexOf('meet-group') !== -1)));
+            var headerLabel = isPrivateMeet ? 'Private Meeting Invitation' : 'New notification';
+            var iconChar = isPrivateMeet ? '📹' : '🔔';
+
+            toast.innerHTML = '';
+            var iconSpan = document.createElement('span');
+            iconSpan.style.cssText = 'font-size:22px;line-height:1.2;flex-shrink:0;';
+            iconSpan.textContent = iconChar;
+
+            var bodyWrap = document.createElement('div');
+            bodyWrap.style.cssText = 'flex:1;min-width:0;';
+
+            var titleStrong = document.createElement('strong');
+            titleStrong.style.cssText = 'display:block;font-size:13px;color:#38bdf8;margin-bottom:3px;';
+            titleStrong.textContent = headerLabel;
+
+            var msgDiv = document.createElement('div');
+            msgDiv.style.cssText = 'font-size:13px;line-height:1.45;color:#f8fafc;word-break:break-word;';
+            msgDiv.textContent = text;
+
+            bodyWrap.appendChild(titleStrong);
+            bodyWrap.appendChild(msgDiv);
+
+            if (isPrivateMeet && targetLink) {
+                var joinLink = document.createElement('a');
+                joinLink.href = targetLink;
+                joinLink.style.cssText = 'display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:6px 12px;border-radius:8px;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;font-size:12.5px;font-weight:700;text-decoration:none;';
+                joinLink.textContent = 'Join Private Meeting →';
+                bodyWrap.appendChild(joinLink);
+            }
+
+            var closeBtn = document.createElement('button');
+            closeBtn.type = 'button';
+            closeBtn.setAttribute('aria-label', 'Close');
+            closeBtn.style.cssText = 'background:transparent;border:0;color:#94a3b8;font-size:18px;line-height:1;padding:0 2px;cursor:pointer;flex-shrink:0;';
+            closeBtn.textContent = '×';
+            closeBtn.onclick = function(ev) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(20px)';
+            };
+
+            toast.appendChild(iconSpan);
+            toast.appendChild(bodyWrap);
+            toast.appendChild(closeBtn);
+
+            toast.onclick = function(ev) {
+                if (ev.target === closeBtn) return;
+                ev.preventDefault();
                 if (itemId > 0) {
                     applyOptimisticUnreadCount(Math.max(0, currentUnreadCount - 1));
                     var p = sendMarkReadRequest({ notif_id: itemId, source: 'bn' });
@@ -7407,7 +7532,7 @@ add_action('wp_footer', function () {
             toast._timer = setTimeout(function() {
                 toast.style.opacity = '0';
                 toast.style.transform = 'translateY(20px)';
-            }, 6000);
+            }, isPrivateMeet ? 15000 : 6000);
         }
 
         function pollRealtimeNotifications() {
