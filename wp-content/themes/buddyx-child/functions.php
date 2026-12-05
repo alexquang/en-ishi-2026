@@ -1377,7 +1377,7 @@ add_filter('bp_user_query_uid_clauses', static function ($sql, $query) {
 }, 20, 2);
 
 /**
- * Render danh sách tất cả thành viên trong hệ thống cho tab Members (Membership List),
+ * Render danh sách tất cả thành viên trong hệ thống cho tab Members / Invite Members,
  * hỗ trợ tìm kiếm theo tên, email, số điện thoại, alias và sắp xếp.
  */
 function pt_render_system_membership_list($args = []) {
@@ -1385,6 +1385,8 @@ function pt_render_system_membership_list($args = []) {
     $orderby  = isset($args['orderby']) ? sanitize_key((string) $args['orderby']) : 'newest';
     $page     = max(1, (int) ($args['page'] ?? 1));
     $per_page = max(1, min(48, (int) ($args['per_page'] ?? 20)));
+    $mode     = isset($args['mode']) && $args['mode'] === 'invite' ? 'invite' : 'members';
+    $group_id = (int) ($args['group_id'] ?? 0);
 
     $query_args = [
         'number'      => $per_page,
@@ -1470,12 +1472,22 @@ function pt_render_system_membership_list($args = []) {
                                 <p class="joined item-meta"><?php echo esc_html($activity_text); ?></p>
                             </div>
                             <div class="member-action-wrapper">
-                                <div class="members-meta action">
+                                <div class="members-meta action pt-member-actions">
                                     <?php
                                     if (is_user_logged_in() && $current_user_id !== $uid && function_exists('bp_add_friend_button')) {
                                         bp_add_friend_button($uid);
-                                    } else {
+                                    } elseif ($mode !== 'invite') {
                                         echo '<div class="generic-button"><a class="button" href="' . esc_url($profile_url) . '">' . esc_html__('View Profile', 'buddyx-child') . '</a></div>';
+                                    }
+
+                                    if ($mode === 'invite' && $group_id > 0 && is_user_logged_in() && $current_user_id !== $uid) {
+                                        if (function_exists('groups_is_user_member') && groups_is_user_member($uid, $group_id)) {
+                                            echo '<span class="pt-invited-badge">' . esc_html__('✓ Member', 'buddyx-child') . '</span>';
+                                        } elseif (function_exists('groups_check_user_has_invite') && groups_check_user_has_invite($uid, $group_id)) {
+                                            echo '<button type="button" class="pt-group-invite-btn is-invited" data-user-id="' . esc_attr($uid) . '" data-group-id="' . esc_attr($group_id) . '" data-invite-action="uninvite">' . esc_html__('✓ Invited', 'buddyx-child') . '</button>';
+                                        } else {
+                                            echo '<button type="button" class="pt-group-invite-btn" data-user-id="' . esc_attr($uid) . '" data-group-id="' . esc_attr($group_id) . '" data-invite-action="invite">' . esc_html__('+ Invite', 'buddyx-child') . '</button>';
+                                        }
                                     }
                                     ?>
                                 </div>
@@ -1511,11 +1523,61 @@ add_action('wp_ajax_pt_group_membership_search', 'pt_ajax_group_membership_searc
 add_action('wp_ajax_nopriv_pt_group_membership_search', 'pt_ajax_group_membership_search');
 function pt_ajax_group_membership_search() {
     $res = pt_render_system_membership_list([
-        'search'  => $_REQUEST['search'] ?? '',
-        'orderby' => $_REQUEST['orderby'] ?? 'newest',
-        'page'    => $_REQUEST['page'] ?? 1,
+        'search'   => $_REQUEST['search'] ?? '',
+        'orderby'  => $_REQUEST['orderby'] ?? 'newest',
+        'page'     => $_REQUEST['page'] ?? 1,
+        'mode'     => $_REQUEST['mode'] ?? 'members',
+        'group_id' => $_REQUEST['group_id'] ?? 0,
     ]);
     wp_send_json_success($res);
+}
+
+add_action('wp_ajax_pt_toggle_group_invite', 'pt_ajax_toggle_group_invite');
+function pt_ajax_toggle_group_invite() {
+    check_ajax_referer('pt_group_invite_nonce', 'nonce');
+
+    if (!is_user_logged_in()) {
+        wp_send_json_error(['message' => __('Please log in to send invites.', 'buddyx-child')], 401);
+    }
+
+    $group_id   = isset($_POST['group_id']) ? (int) $_POST['group_id'] : 0;
+    $user_id    = isset($_POST['user_id']) ? (int) $_POST['user_id'] : 0;
+    $inv_action = isset($_POST['invite_action']) ? sanitize_key((string) $_POST['invite_action']) : 'invite';
+
+    if ($group_id <= 0 || $user_id <= 0 || !function_exists('groups_invite_user')) {
+        wp_send_json_error(['message' => __('Invalid invite request.', 'buddyx-child')], 400);
+    }
+
+    $current_uid = get_current_user_id();
+    $can_invite  = current_user_can('manage_options')
+        || (function_exists('groups_is_user_member') && groups_is_user_member($current_uid, $group_id))
+        || (function_exists('bp_current_user_can') && bp_current_user_can('groups_send_invitation', ['group_id' => $group_id]));
+
+    if (!$can_invite) {
+        wp_send_json_error(['message' => __('You do not have permission to invite members to this group.', 'buddyx-child')], 403);
+    }
+
+    if ($inv_action === 'uninvite' && function_exists('groups_uninvite_user')) {
+        groups_uninvite_user($user_id, $group_id);
+        wp_send_json_success(['invited' => false]);
+    }
+
+    $invited = groups_invite_user([
+        'user_id'     => $user_id,
+        'group_id'    => $group_id,
+        'inviter_id'  => $current_uid,
+        'send_invite' => 1,
+    ]);
+
+    if ($invited && function_exists('groups_send_invites')) {
+        groups_send_invites([
+            'user_id'    => $user_id,
+            'group_id'   => $group_id,
+            'inviter_id' => $current_uid,
+        ]);
+    }
+
+    wp_send_json_success(['invited' => true]);
 }
 
 add_filter('bp_nouveau_get_nav_link_text', function ($link_text, $nav_item, $displayed_nav) {

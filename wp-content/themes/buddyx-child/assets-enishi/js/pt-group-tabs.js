@@ -294,8 +294,8 @@
   var memberSearchController = null;
 
   function fetchGroupMembershipList(page) {
-    var wrap = document.getElementById('members-group-list');
-    if (!wrap || !wrap.classList.contains('pt-system-members-wrap')) {
+    var wrap = document.querySelector('#item-body .pt-system-members-wrap');
+    if (!wrap) {
       return;
     }
 
@@ -308,6 +308,8 @@
     var orderbySelect = document.getElementById('pt-group-members-orderby');
     var searchVal = searchInput ? searchInput.value.trim() : '';
     var orderbyVal = orderbySelect ? orderbySelect.value : 'newest';
+    var mode = wrap.getAttribute('data-mode') || 'members';
+    var groupId = wrap.getAttribute('data-group-id') || '0';
 
     if (memberSearchController) {
       memberSearchController.abort();
@@ -321,6 +323,8 @@
     params.append('search', searchVal);
     params.append('orderby', orderbyVal);
     params.append('page', String(page || 1));
+    params.append('mode', mode);
+    params.append('group_id', groupId);
 
     fetch(ajaxUrl + '?' + params.toString(), {
       method: 'GET',
@@ -363,10 +367,59 @@
 
   document.addEventListener('click', function (e) {
     var pageBtn = e.target.closest('.pt-members-pagination .pt-page-btn');
-    if (!pageBtn) {
+    if (pageBtn) {
+      var page = parseInt(pageBtn.getAttribute('data-page') || '1', 10);
+      fetchGroupMembershipList(page);
       return;
     }
-    var page = parseInt(pageBtn.getAttribute('data-page') || '1', 10);
-    fetchGroupMembershipList(page);
+
+    var inviteBtn = e.target.closest('.pt-group-invite-btn');
+    if (!inviteBtn) {
+      return;
+    }
+
+    var wrap = inviteBtn.closest('.pt-system-members-wrap');
+    var ajaxUrl = wrap ? wrap.getAttribute('data-ajax-url') : '';
+    var nonce = wrap ? wrap.getAttribute('data-invite-nonce') : '';
+    if (!ajaxUrl || !nonce) {
+      return;
+    }
+
+    var userId = inviteBtn.getAttribute('data-user-id') || '';
+    var groupId = inviteBtn.getAttribute('data-group-id') || '';
+    var invAction = inviteBtn.getAttribute('data-invite-action') || 'invite';
+
+    inviteBtn.disabled = true;
+
+    var formData = new FormData();
+    formData.append('action', 'pt_toggle_group_invite');
+    formData.append('nonce', nonce);
+    formData.append('user_id', userId);
+    formData.append('group_id', groupId);
+    formData.append('invite_action', invAction);
+
+    fetch(ajaxUrl, {
+      method: 'POST',
+      credentials: 'same-origin',
+      body: formData
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (json) {
+        inviteBtn.disabled = false;
+        if (json && json.success && json.data) {
+          if (json.data.invited) {
+            inviteBtn.classList.add('is-invited');
+            inviteBtn.setAttribute('data-invite-action', 'uninvite');
+            inviteBtn.textContent = '✓ Invited';
+          } else {
+            inviteBtn.classList.remove('is-invited');
+            inviteBtn.setAttribute('data-invite-action', 'invite');
+            inviteBtn.textContent = '+ Invite';
+          }
+        }
+      })
+      .catch(function () {
+        inviteBtn.disabled = false;
+      });
   });
 })();
