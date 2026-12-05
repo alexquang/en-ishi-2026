@@ -1193,9 +1193,12 @@ body.groups.single-item #item-body #drag-drop-area .drag-drop-info {
   margin-bottom: 10px !important;
 }
 
+body.groups.single-item #item-body .bp-avatar-nav {
+  display: none !important;
+}
+
 body.groups.single-item #item-body #bp-browse-button,
-body.groups.single-item #item-body #drag-drop-area input[type="button"],
-body.groups.single-item #item-body .bp-avatar-nav ul.avatar-nav-items li.current a {
+body.groups.single-item #item-body #drag-drop-area input[type="button"] {
   background: linear-gradient(135deg, #012068, #2563eb) !important;
   color: #ffffff !important;
   border: 0 !important;
