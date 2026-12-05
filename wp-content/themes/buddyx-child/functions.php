@@ -1477,7 +1477,7 @@ function pt_render_system_membership_list($args = []) {
     $current_user_id = get_current_user_id();
     ob_start();
     ?>
-    <ul id="members-list" class="item-list members-list bp-list grid two pt-system-members-grid">
+    <ul id="members-list" class="item-list members-list bp-list pt-system-members-grid">
         <?php foreach ($users as $user) :
             $uid          = (int) $user->ID;
             $profile_url  = function_exists('bp_members_get_user_url')
@@ -1519,14 +1519,18 @@ function pt_render_system_membership_list($args = []) {
                             <div class="member-action-wrapper">
                                 <div class="members-meta action pt-member-actions">
                                     <?php
-                                    if (is_user_logged_in() && $current_user_id !== $uid && function_exists('bp_add_friend_button')) {
-                                        bp_add_friend_button($uid);
-                                    } elseif ($mode !== 'invite') {
-                                        echo '<div class="generic-button"><a class="button" href="' . esc_url($profile_url) . '">' . esc_html__('View Profile', 'buddyx-child') . '</a></div>';
+                                    if ($mode === 'members') {
+                                        if (is_user_logged_in() && $current_user_id !== $uid && function_exists('bp_add_friend_button')) {
+                                            bp_add_friend_button($uid);
+                                        } else {
+                                            echo '<div class="generic-button"><a class="button" href="' . esc_url($profile_url) . '">' . esc_html__('View Profile', 'buddyx-child') . '</a></div>';
+                                        }
                                     }
 
-                                    if ($mode === 'invite' && $group_id > 0 && is_user_logged_in() && $current_user_id !== $uid) {
-                                        if (function_exists('groups_is_user_member') && groups_is_user_member($uid, $group_id)) {
+                                    if ($mode === 'invite' && $group_id > 0) {
+                                        if (!is_user_logged_in() || $current_user_id === $uid) {
+                                            echo '<div class="generic-button"><a class="button" href="' . esc_url($profile_url) . '">' . esc_html__('View Profile', 'buddyx-child') . '</a></div>';
+                                        } elseif (function_exists('groups_is_user_member') && groups_is_user_member($uid, $group_id)) {
                                             echo '<span class="pt-invited-badge">' . esc_html__('✓ Member', 'buddyx-child') . '</span>';
                                         } elseif (function_exists('groups_check_user_has_invite') && groups_check_user_has_invite($uid, $group_id)) {
                                             echo '<button type="button" class="pt-group-invite-btn is-invited" data-user-id="' . esc_attr($uid) . '" data-group-id="' . esc_attr($group_id) . '" data-invite-action="uninvite">' . esc_html__('✓ Invited', 'buddyx-child') . '</button>';
