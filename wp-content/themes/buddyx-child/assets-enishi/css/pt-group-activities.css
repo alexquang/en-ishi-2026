@@ -330,6 +330,7 @@ body.groups.single-item #object-nav #group-primary-nav > li > a span.count {
 
 body.groups.single-item #buddypress.buddypress-wrap #item-body.item-body,
 body.groups.single-item #item-body.item-body {
+  position: relative;
   width: 100% !important;
   max-width: 100% !important;
   flex: 1 1 auto !important;
@@ -340,6 +341,31 @@ body.groups.single-item #item-body.item-body {
   border-radius: 16px !important;
   padding: 20px 22px !important;
   box-shadow: 0 4px 18px rgba(15, 23, 42, 0.04) !important;
+  transition: opacity 0.18s ease;
+}
+
+body.groups.single-item #item-body.pt-tab-loading {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+body.groups.single-item #item-body.pt-tab-loading::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 16px;
+  height: 3px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #eff6ff 0%, #2563eb 50%, #eff6ff 100%);
+  background-size: 200% 100%;
+  animation: ptGroupTabLoading 1s linear infinite;
+  z-index: 5;
+}
+
+@keyframes ptGroupTabLoading {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
 }
 
 body.groups.single-item #item-body h2.bp-screen-title {

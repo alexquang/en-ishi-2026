@@ -1,0 +1,278 @@
+(function () {
+  'use strict';
+
+  if (!document.body || !document.body.classList.contains('groups') || !document.body.classList.contains('single-item')) {
+    return;
+  }
+
+  var activeController = null;
+
+  function normalizeUrl(url) {
+    try {
+      var u = new URL(url, window.location.origin);
+      return u.origin + u.pathname.replace(/\/+$/, '') + '/' + u.search;
+    } catch (e) {
+      return url;
+    }
+  }
+
+  function setActiveNavByDoc(doc, targetUrl) {
+    var currentNav = document.querySelector('#object-nav #group-primary-nav');
+    var fetchedNav = doc.querySelector('#object-nav #group-primary-nav');
+    if (currentNav && fetchedNav) {
+      currentNav.innerHTML = fetchedNav.innerHTML;
+      return;
+    }
+
+    if (!currentNav) {
+      return;
+    }
+
+    var normTarget = normalizeUrl(targetUrl);
+    var items = currentNav.querySelectorAll('li');
+    items.forEach(function (li) {
+      li.classList.remove('current', 'selected');
+      var link = li.querySelector('a');
+      if (link && normalizeUrl(link.href) === normTarget) {
+        li.classList.add('current', 'selected');
+      }
+    });
+  }
+
+  function syncStylesheets(doc) {
+    var existingHrefs = new Set();
+    document.querySelectorAll('link[rel="stylesheet"][href]').forEach(function (link) {
+      existingHrefs.add(link.getAttribute('href').split('?')[0]);
+    });
+
+    var promises = [];
+    doc.querySelectorAll('link[rel="stylesheet"][href]').forEach(function (link) {
+      var rawHref = link.getAttribute('href');
+      var baseHref = rawHref.split('?')[0];
+      if (!existingHrefs.has(baseHref)) {
+        existingHrefs.add(baseHref);
+        var clone = document.createElement('link');
+        clone.rel = 'stylesheet';
+        clone.href = rawHref;
+        if (link.id) {
+          clone.id = link.id;
+        }
+        promises.push(
+          new Promise(function (resolve) {
+            clone.onload = resolve;
+            clone.onerror = resolve;
+            document.head.appendChild(clone);
+          })
+        );
+      }
+    });
+    return Promise.all(promises);
+  }
+
+  function syncNewScripts(doc) {
+    var existingSrcs = new Set();
+    document.querySelectorAll('script[src]').forEach(function (s) {
+      existingSrcs.add(s.getAttribute('src').split('?')[0]);
+    });
+
+    var scriptsToLoad = [];
+    doc.querySelectorAll('script').forEach(function (s) {
+      if (s.closest('#item-body')) {
+        return; // Handled separately after #item-body DOM replacement
+      }
+
+      var src = s.getAttribute('src');
+      if (src) {
+        var baseSrc = src.split('?')[0];
+        if (!existingSrcs.has(baseSrc)) {
+          existingSrcs.add(baseSrc);
+          scriptsToLoad.push({ type: 'src', src: src, id: s.id || '' });
+        }
+        return;
+      }
+
+      // Sync BuddyPress / WordPress localized data scripts if not already present (e.g. group_invites)
+      var id = s.id || '';
+      if (id && (id.indexOf('bp-nouveau') !== -1 || id.indexOf('invite') !== -1 || id.indexOf('meet') !== -1)) {
+        if (!document.getElementById(id) && s.textContent.trim()) {
+          scriptsToLoad.push({ type: 'inline', text: s.textContent, id: id });
+        }
+      }
+    });
+
+    return scriptsToLoad.reduce(function (chain, item) {
+      return chain.then(function () {
+        return new Promise(function (resolve) {
+          var el = document.createElement('script');
+          if (item.id) {
+            el.id = item.id;
+          }
+          if (item.type === 'src') {
+            el.src = item.src;
+            el.async = false;
+            el.onload = resolve;
+            el.onerror = resolve;
+            document.body.appendChild(el);
+          } else {
+            el.textContent = item.text;
+            document.body.appendChild(el);
+            resolve();
+          }
+        });
+      });
+    }, Promise.resolve());
+  }
+
+  function executeItemBodyScripts(container) {
+    var scripts = Array.prototype.slice.call(container.querySelectorAll('script'));
+    return scripts.reduce(function (chain, oldScript) {
+      return chain.then(function () {
+        return new Promise(function (resolve) {
+          var newScript = document.createElement('script');
+          Array.prototype.slice.call(oldScript.attributes).forEach(function (attr) {
+            newScript.setAttribute(attr.name, attr.value);
+          });
+
+          if (oldScript.src) {
+            newScript.async = false;
+            newScript.onload = resolve;
+            newScript.onerror = resolve;
+            oldScript.parentNode.replaceChild(newScript, oldScript);
+          } else {
+            newScript.textContent = oldScript.textContent;
+            oldScript.parentNode.replaceChild(newScript, oldScript);
+            resolve();
+          }
+        });
+      });
+    }, Promise.resolve());
+  }
+
+  function loadGroupTab(url, pushHistory) {
+    var itemBody = document.getElementById('item-body');
+    if (!itemBody) {
+      window.location.href = url;
+      return;
+    }
+
+    if (activeController) {
+      activeController.abort();
+    }
+    activeController = new AbortController();
+
+    itemBody.classList.add('pt-tab-loading');
+
+    fetch(url, {
+      method: 'GET',
+      credentials: 'same-origin',
+      signal: activeController.signal,
+      headers: {
+        'X-PT-Group-Tab': '1'
+      }
+    })
+      .then(function (response) {
+        if (!response.ok) {
+          throw new Error('HTTP ' + response.status);
+        }
+        return response.text();
+      })
+      .then(function (html) {
+        var parser = new DOMParser();
+        var doc = parser.parseFromString(html, 'text/html');
+        var fetchedBody = doc.getElementById('item-body');
+
+        if (!fetchedBody) {
+          window.location.href = url;
+          return;
+        }
+
+        return syncStylesheets(doc)
+          .then(function () {
+            // Replace #item-body content and classes
+            itemBody.className = fetchedBody.className;
+            itemBody.innerHTML = fetchedBody.innerHTML;
+            setActiveNavByDoc(doc, url);
+
+            if (doc.title) {
+              document.title = doc.title;
+            }
+
+            if (pushHistory) {
+              window.history.pushState({ ptGroupTabUrl: url }, '', url);
+            }
+
+            return syncNewScripts(doc);
+          })
+          .then(function () {
+            return executeItemBodyScripts(itemBody);
+          })
+          .then(function () {
+            itemBody.classList.remove('pt-tab-loading');
+
+            // Re-init BuddyPress Nouveau activity/components if present
+            if (window.jQuery) {
+              window.jQuery(document).trigger('ptGroupTabLoaded', [url]);
+            }
+
+            // Smoothly keep nav in view if scrolled down past it
+            var nav = document.getElementById('object-nav');
+            if (nav) {
+              var rect = nav.getBoundingClientRect();
+              if (rect.top < 0) {
+                nav.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }
+            }
+          });
+      })
+      .catch(function (err) {
+        if (err && err.name === 'AbortError') {
+          return;
+        }
+        itemBody.classList.remove('pt-tab-loading');
+        window.location.href = url;
+      });
+  }
+
+  document.addEventListener('click', function (e) {
+    if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) {
+      return;
+    }
+
+    var link = e.target.closest('#object-nav #group-primary-nav a');
+    if (!link) {
+      return;
+    }
+
+    if (link.target && link.target !== '_self') {
+      return;
+    }
+
+    var href = link.getAttribute('href');
+    if (!href || href.charAt(0) === '#') {
+      return;
+    }
+
+    var targetUrl;
+    try {
+      targetUrl = new URL(link.href, window.location.origin);
+    } catch (err) {
+      return;
+    }
+
+    if (targetUrl.origin !== window.location.origin) {
+      return;
+    }
+
+    if (normalizeUrl(targetUrl.href) === normalizeUrl(window.location.href)) {
+      e.preventDefault();
+      return;
+    }
+
+    e.preventDefault();
+    loadGroupTab(targetUrl.href, true);
+  });
+
+  window.addEventListener('popstate', function () {
+    loadGroupTab(window.location.href, false);
+  });
+})();

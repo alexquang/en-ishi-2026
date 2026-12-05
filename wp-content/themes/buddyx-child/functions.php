@@ -153,6 +153,17 @@ function buddyx_child_enqueue_styles()
             array('buddyx-child-style'),
             filemtime($group_act_css_path)
         );
+
+        $group_tabs_js_path = get_stylesheet_directory() . '/assets-enishi/js/pt-group-tabs.js';
+        if (file_exists($group_tabs_js_path)) {
+            wp_enqueue_script(
+                'pt-group-tabs',
+                get_stylesheet_directory_uri() . '/assets-enishi/js/pt-group-tabs.js',
+                array('jquery'),
+                filemtime($group_tabs_js_path),
+                true
+            );
+        }
     }
 
     // Load Tailwind CSS (with preflight disabled so existing BuddyX/BuddyNext styles remain intact)
