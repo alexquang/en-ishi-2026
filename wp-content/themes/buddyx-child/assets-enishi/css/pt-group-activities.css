@@ -1716,3 +1716,284 @@ body.groups.single-item #item-body .pt-latest-update-body p:last-child {
     max-width: 100%;
   }
 }
+
+/* ============================================================
+   Meet -> Private Meeting Layout
+   ============================================================ */
+body.groups.single-item #item-body #subnav.bp-subnavs ul.subnav {
+  align-items: center !important;
+}
+
+body.groups.single-item #item-body #subnav.bp-subnavs ul.subnav > li#room-filter-select {
+  display: inline-flex !important;
+  align-items: center !important;
+  margin-left: 8px !important;
+  margin-bottom: 6px !important;
+}
+
+body.groups.single-item #item-body #subnav.bp-subnavs ul.subnav > li#room-filter-select label {
+  display: none !important;
+}
+
+body.groups.single-item #item-body #subnav.bp-subnavs ul.subnav > li#room-filter-select select#active-rooms {
+  height: 34px !important;
+  padding: 0 28px 0 12px !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 8px !important;
+  background-color: #f1f5f9 !important;
+  color: #64748b !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  cursor: pointer;
+}
+
+body.groups.single-item #item-body #send-invite-form.pt-private-meet-form {
+  margin-top: 4px;
+}
+
+body.groups.single-item #item-body #send-invite-form.pt-private-meet-form .pt-pm-field {
+  margin-bottom: 18px;
+}
+
+body.groups.single-item #item-body #send-invite-form.pt-private-meet-form .pt-pm-label {
+  display: block !important;
+  margin: 0 0 8px !important;
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  color: #0f172a !important;
+}
+
+body.groups.single-item #item-body #send-invite-form.pt-private-meet-form .pt-pm-input {
+  width: 100% !important;
+  height: 42px !important;
+  padding: 0 14px !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 8px !important;
+  background: #ffffff !important;
+  font-size: 14px !important;
+  color: #0f172a !important;
+  box-sizing: border-box !important;
+  outline: none !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+body.groups.single-item #item-body #send-invite-form.pt-private-meet-form .pt-pm-input:focus {
+  border-color: #2563eb !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
+}
+
+body.groups.single-item #item-body #send-invite-form.pt-private-meet-form .pt-pm-search-wrap {
+  position: relative;
+}
+
+body.groups.single-item #item-body #send-invite-form.pt-private-meet-form .pt-pm-search-icon {
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #94a3b8;
+  display: inline-flex;
+  pointer-events: none;
+}
+
+body.groups.single-item #item-body #send-invite-form.pt-private-meet-form .pt-pm-search-input {
+  padding-left: 38px !important;
+}
+
+body.groups.single-item #item-body .pt-pm-suggestions-box {
+  margin-top: 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+body.groups.single-item #item-body .pt-pm-suggestions-header {
+  background: #f1f5f9;
+  padding: 10px 16px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #1e293b;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+body.groups.single-item #item-body ul.pt-pm-suggestions-list {
+  list-style: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+body.groups.single-item #item-body ul.pt-pm-suggestions-list > li.pt-pm-suggestion-item {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px;
+  padding: 11px 16px !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+  background: #ffffff;
+  transition: background-color 0.15s ease;
+}
+
+body.groups.single-item #item-body ul.pt-pm-suggestions-list > li.pt-pm-suggestion-item:last-child {
+  border-bottom: 0 !important;
+}
+
+body.groups.single-item #item-body ul.pt-pm-suggestions-list > li.pt-pm-suggestion-item:hover {
+  background: #f8fafc;
+}
+
+body.groups.single-item #item-body .pt-pm-suggestion-user {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+body.groups.single-item #item-body .pt-pm-avatar-wrap {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+}
+
+body.groups.single-item #item-body .pt-pm-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+}
+
+body.groups.single-item #item-body .pt-pm-avatar-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #e2e8f0;
+  color: #334155;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+body.groups.single-item #item-body .pt-pm-online-dot {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #22c55e;
+  border: 2px solid #ffffff;
+  box-sizing: border-box;
+}
+
+body.groups.single-item #item-body .pt-pm-member-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.groups.single-item #item-body .pt-pm-invite-toggle {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  height: 34px !important;
+  padding: 0 14px !important;
+  border-radius: 8px !important;
+  border: 0 !important;
+  background: linear-gradient(135deg, #012068, #1d4ed8) !important;
+  color: #ffffff !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  white-space: nowrap !important;
+  transition: opacity 0.15s ease, background-color 0.15s ease;
+}
+
+body.groups.single-item #item-body .pt-pm-invite-toggle:hover {
+  opacity: 0.92;
+}
+
+body.groups.single-item #item-body .pt-pm-invite-toggle.is-selected {
+  background: #e2e8f0 !important;
+  color: #64748b !important;
+}
+
+body.groups.single-item #item-body .pt-pm-suggestions-footer {
+  background: #f8fafc;
+  border-top: 1px solid #e2e8f0;
+  padding: 10px 16px;
+  text-align: center;
+}
+
+body.groups.single-item #item-body .pt-pm-more-btn {
+  background: transparent !important;
+  border: 0 !important;
+  color: #0f172a !important;
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  text-decoration: underline !important;
+  cursor: pointer !important;
+  padding: 2px 6px !important;
+}
+
+body.groups.single-item #item-body .pt-pm-suggestions-empty {
+  padding: 20px 16px !important;
+  text-align: center;
+  font-size: 13.5px;
+  color: #64748b;
+  list-style: none !important;
+}
+
+body.groups.single-item #item-body .pt-pm-hidden-invite-list {
+  display: none !important;
+}
+
+body.groups.single-item #item-body .pt-pm-actions {
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  margin-top: 20px !important;
+  padding: 0 !important;
+}
+
+body.groups.single-item #item-body .pt-pm-actions .pt-pm-btn-cancel {
+  height: 40px !important;
+  padding: 0 20px !important;
+  border-radius: 8px !important;
+  border: 1.5px solid #1e3a8a !important;
+  background: #ffffff !important;
+  color: #012068 !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  transition: background-color 0.15s ease;
+}
+
+body.groups.single-item #item-body .pt-pm-actions .pt-pm-btn-cancel:hover {
+  background: #f1f5f9 !important;
+}
+
+body.groups.single-item #item-body .pt-pm-actions .pt-pm-btn-submit {
+  height: 40px !important;
+  padding: 0 22px !important;
+  border-radius: 8px !important;
+  border: 0 !important;
+  background: linear-gradient(135deg, #012068, #1d4ed8) !important;
+  color: #ffffff !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  box-shadow: 0 3px 10px rgba(1, 32, 104, 0.2) !important;
+}
+
+body.groups.single-item #item-body .pt-pm-actions .pt-pm-btn-submit.submit-disabled,
+body.groups.single-item #item-body .pt-pm-actions .pt-pm-btn-submit:disabled {
+  opacity: 0.5 !important;
+  cursor: not-allowed !important;
+  box-shadow: none !important;
+}

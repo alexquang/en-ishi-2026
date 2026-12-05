@@ -2027,10 +2027,28 @@ add_action('wp_ajax_members_autocomplete', static function () {
 
     $users       = get_users($query_args);
     $suggestions = [];
+    $online_cutoff = time() - (15 * MINUTE_IN_SECONDS);
     foreach ($users as $user) {
+        $uid          = (int) $user->ID;
+        $display_name = $user->display_name ?: $user->user_login;
+        $avatar_url   = function_exists('bp_core_fetch_avatar')
+            ? bp_core_fetch_avatar([
+                'item_id' => $uid,
+                'type'    => 'thumb',
+                'width'   => 40,
+                'height'  => 40,
+                'html'    => false,
+            ])
+            : get_avatar_url($uid, ['size' => 40]);
+        $last_active  = function_exists('bp_get_user_last_activity') ? bp_get_user_last_activity($uid) : '';
+        $is_online    = $last_active !== '' && strtotime($last_active) >= $online_cutoff;
+
         $suggestions[] = [
-            'value' => (int) $user->ID,
-            'label' => ($user->display_name ?: $user->user_login) . ' (' . $user->user_login . ')',
+            'value'     => $uid,
+            'label'     => $display_name . ' (' . $user->user_login . ')',
+            'name'      => $display_name,
+            'avatar'    => $avatar_url,
+            'is_online' => $is_online,
         ];
     }
 

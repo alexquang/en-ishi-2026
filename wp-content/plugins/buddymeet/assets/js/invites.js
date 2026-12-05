@@ -5,12 +5,35 @@ jQuery(document).ready( function() {
 	let initializeMeet = room === '' || room === undefined;
 	const group_id = jQuery("input#group_id").val();
 
-	autocomplete(jQuery('#room').val());
+	const selectedMemberIds = new Set();
+	let allSuggestions = [];
+	let visibleLimit = 5;
+	let searchTimer = null;
+
+	if (jQuery('#pt-member-suggestions-list').length) {
+		fetchMemberSuggestions('');
+	} else {
+		autocomplete(jQuery('#room').val());
+	}
 
 	jQuery('#send-invite-form #stopCall').on( 'click', function(e) {
+		e.preventDefault();
+		const currentRoom = jQuery('#room').val();
+		if (!currentRoom) {
+			const url = window.location.href;
+			const meetSlug = url.indexOf('/meet-group/') !== -1 ? '/meet-group/' : '/buddymeet/';
+			const idx = url.indexOf(meetSlug);
+			if (idx !== -1) {
+				window.location.href = url.substring(0, idx + meetSlug.length) + 'group/';
+			} else {
+				window.history.back();
+			}
+			return;
+		}
+
 		const data = {
 			'action' : 'members_delete_room',
-			'room' :  jQuery('#room').val(),
+			'room' :  currentRoom,
 			'group_id' :  group_id,
 			'_wpnonce': jQuery("input#_wpnonce_members_delete_room").val(),
 		};
@@ -28,9 +51,6 @@ jQuery(document).ready( function() {
 			error: function(data){
 			}
 		});
-
-		e.preventDefault();
-
 	});
 
 	jQuery('#send-invite-form #sendInviteButton').on( 'click', function(e) {
@@ -64,10 +84,15 @@ jQuery(document).ready( function() {
 					}
 				}
 				jQuery('#meet-invite-list').find('li').remove();
+				selectedMemberIds.clear();
 
 				//we only initialize the meet once until it gets explicitly closed
 				initializeMeet = false;
-				autocomplete(jQuery('#room').val());
+				if (jQuery('#pt-member-suggestions-list').length) {
+					fetchMemberSuggestions(jQuery('#send-to-input').val().trim());
+				} else {
+					autocomplete(jQuery('#room').val());
+				}
 				buddymeet_refresh_buttons_state();
 			},
 			error: function(data){
@@ -79,19 +104,167 @@ jQuery(document).ready( function() {
 	});
 
 	jQuery('#active-rooms').on( 'change', function(e) {
-		const room =  jQuery('#active-rooms').val();
-		let location = window.location.href;
-		location = location.substr(0, location.indexOf('buddymeet/')) + 'buddymeet/members/';
-		window.location = location + room;
+		const selectedRoom = jQuery('#active-rooms').val();
+		const locationHref = window.location.href;
+		const meetSlug = locationHref.indexOf('meet-group/') !== -1 ? 'meet-group/' : 'buddymeet/';
+		const idx = locationHref.indexOf(meetSlug);
+		if (idx !== -1) {
+			window.location = locationHref.substr(0, idx) + meetSlug + 'members/' + selectedRoom;
+		}
 
 		e.preventDefault();
 	});
 
-	jQuery('#room_name').on( 'keyup', function(e) {
+	jQuery('#room_name').on( 'keyup change input', function(e) {
+		buddymeet_refresh_buttons_state();
+	});
+
+	jQuery('#send-to-input').on( 'input', function() {
+		const term = jQuery(this).val().trim();
+		clearTimeout(searchTimer);
+		searchTimer = setTimeout(function() {
+			visibleLimit = 5;
+			fetchMemberSuggestions(term);
+		}, 220);
+	});
+
+	jQuery('#pt-member-suggestions-more').on( 'click', function() {
+		visibleLimit = allSuggestions.length;
+		renderMemberSuggestions();
+	});
+
+	jQuery('#pt-member-suggestions-list').on( 'click', '.pt-pm-invite-toggle', function() {
+		const $btn = jQuery(this);
+		const uid = String($btn.data('user-id'));
+		if (!uid) return;
+
+		if (selectedMemberIds.has(uid)) {
+			selectedMemberIds.delete(uid);
+			jQuery('#meet-invite-list').find('#uid-' + uid).remove();
+		} else {
+			selectedMemberIds.add(uid);
+			if (!jQuery('#meet-invite-list').find('#uid-' + uid).length) {
+				jQuery('#meet-invite-list').append(jQuery('<li/>', { id: 'uid-' + uid }));
+			}
+		}
+
+		const isSelected = selectedMemberIds.has(uid);
+		$btn.toggleClass('is-selected', isSelected);
+		$btn.html(isSelected
+			? '<span class="pt-pm-btn-icon">&#10003;</span> Đã chọn'
+			: '<span class="pt-pm-btn-icon">+</span> Mời'
+		);
 		buddymeet_refresh_buttons_state();
 	});
 
 	buddymeet_refresh_buttons_state();
+
+	function fetchMemberSuggestions(term) {
+		const $input = jQuery('#send-to-input');
+		$input.addClass('autocomplete-loading');
+
+		const data = {
+			'action': 'members_autocomplete',
+			'group_id': group_id,
+			'_wpnonce': jQuery("input#_wpnonce_members_autocomplete").val(),
+			'term': term,
+			'room': jQuery('#room').val() || ''
+		};
+
+		jQuery.ajax({
+			type: "POST",
+			url: ajaxurl,
+			data: data,
+			success: function(res) {
+				$input.removeClass('autocomplete-loading');
+				try {
+					allSuggestions = res ? JSON.parse(res) : [];
+				} catch (err) {
+					allSuggestions = [];
+				}
+				if (!Array.isArray(allSuggestions)) {
+					allSuggestions = [];
+				}
+				jQuery('#pt-member-suggestions-count').text('Gợi ý thành viên (' + allSuggestions.length + ')');
+				renderMemberSuggestions();
+			},
+			error: function() {
+				$input.removeClass('autocomplete-loading');
+				allSuggestions = [];
+				jQuery('#pt-member-suggestions-count').text('Gợi ý thành viên (0)');
+				renderMemberSuggestions();
+			}
+		});
+	}
+
+	function renderMemberSuggestions() {
+		const $list = jQuery('#pt-member-suggestions-list');
+		const $footer = jQuery('#pt-member-suggestions-footer');
+		$list.empty();
+
+		if (!allSuggestions.length) {
+			$list.append(jQuery('<li/>', {
+				'class': 'pt-pm-suggestions-empty',
+				text: 'Không tìm thấy thành viên phù hợp.'
+			}));
+			$footer.hide();
+			return;
+		}
+
+		const itemsToShow = allSuggestions.slice(0, visibleLimit);
+		itemsToShow.forEach(function(item) {
+			const uid = String(item.value);
+			const isSelected = selectedMemberIds.has(uid);
+			const displayName = item.name || item.label || '';
+
+			const $li = jQuery('<li/>', { 'class': 'pt-pm-suggestion-item' });
+			const $userWrap = jQuery('<div/>', { 'class': 'pt-pm-suggestion-user' });
+			const $avatarWrap = jQuery('<div/>', { 'class': 'pt-pm-avatar-wrap' });
+
+			if (item.avatar) {
+				$avatarWrap.append(jQuery('<img/>', {
+					'class': 'pt-pm-avatar',
+					src: item.avatar,
+					alt: displayName
+				}));
+			} else {
+				const initial = displayName ? displayName.charAt(0).toUpperCase() : '?';
+				$avatarWrap.append(jQuery('<span/>', {
+					'class': 'pt-pm-avatar pt-pm-avatar-fallback',
+					text: initial
+				}));
+			}
+
+			if (item.is_online) {
+				$avatarWrap.append(jQuery('<span/>', { 'class': 'pt-pm-online-dot', title: 'Online' }));
+			}
+
+			const $name = jQuery('<span/>', {
+				'class': 'pt-pm-member-name',
+				text: displayName
+			});
+
+			$userWrap.append($avatarWrap, $name);
+
+			const $btn = jQuery('<button/>', {
+				type: 'button',
+				'class': 'pt-pm-invite-toggle' + (isSelected ? ' is-selected' : ''),
+				'data-user-id': uid
+			}).html(isSelected
+				? '<span class="pt-pm-btn-icon">&#10003;</span> Đã chọn'
+				: '<span class="pt-pm-btn-icon">+</span> Mời'
+			);
+
+			$li.append($userWrap, $btn);
+			$list.append($li);
+		});
+
+		if (allSuggestions.length > visibleLimit) {
+			$footer.show();
+		} else {
+			$footer.hide();
+		}
+	}
 
 	function autocomplete(room){
 		const options = {
@@ -180,11 +353,15 @@ jQuery(document).ready( function() {
 
 		const hasInvites = jQuery( '#meet-invite-list li' ).length;
 		const roomName = jQuery( '#room_name' ).val();
-		const hasRoomName = roomName !== '' && roomName !== undefined;
-		if ( hasInvites  && hasRoomName) {
-			jQuery( '#send-invite-form #sendInviteButton' ).prop( 'disabled', false ).removeClass( 'submit-disabled' );
+		const hasRoomName = roomName !== '' && roomName !== undefined && roomName.trim() !== '';
+		const $sendBtn = jQuery( '#send-invite-form #sendInviteButton' );
+
+		$sendBtn.val(hasInvites > 0 ? 'Gửi lời mời (' + hasInvites + ')' : 'Gửi lời mời');
+
+		if ( hasInvites && hasRoomName) {
+			$sendBtn.prop( 'disabled', false ).removeClass( 'submit-disabled' );
 		} else {
-			jQuery( '#send-invite-form #sendInviteButton' ).prop( 'disabled', true ).addClass( 'submit-disabled' );
+			$sendBtn.prop( 'disabled', true ).addClass( 'submit-disabled' );
 		}
 
 		if(typeof(api) != "undefined"){
@@ -210,7 +387,7 @@ jQuery(document).ready( function() {
 
 			});
 		} else {
-			jQuery( '#stopCall' ).prop( 'disabled', true ).addClass( 'submit-disabled' );
+			jQuery( '#stopCall' ).prop( 'disabled', false ).removeClass( 'submit-disabled' );
 			jQuery( '#room_name' ).prop( 'disabled', false );
 		}
 	}
