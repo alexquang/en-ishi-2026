@@ -58,59 +58,115 @@ function isMapIdleForAutoCenter() {
   return !currentPlaceDetails && !hasSearch && !hasActiveCat && !hasDirOpen;
 }
 
+function applyUserLocationUpdate(coords, opts, isIpFallback) {
+  const prevCoords = userCoords;
+  const hadRealGps = !!(prevCoords && !prevCoords.isIpFallback);
+  if (isIpFallback && hadRealGps) {
+    return;
+  }
+
+  userCoords = {
+    lat: Number(coords.lat),
+    lng: Number(coords.lng),
+    isIpFallback: !!isIpFallback,
+  };
+
+  if (!isIpFallback) {
+    saveUserCoordsToStorage({ lat: userCoords.lat, lng: userCoords.lng });
+  }
+
+  const movedSignificantly =
+    !prevCoords ||
+    (!!prevCoords.isIpFallback && !isIpFallback) ||
+    Math.abs(prevCoords.lat - userCoords.lat) > 0.0001 ||
+    Math.abs(prevCoords.lng - userCoords.lng) > 0.0001;
+
+  if (map) {
+    renderUserLocationDot(userCoords);
+    const shouldCenter =
+      opts.forceCenter ||
+      (!mapRestoredFromState && (!hadRealGps || movedSignificantly)) ||
+      (opts.centerIfIdle && isMapIdleForAutoCenter() && (!hadRealGps || movedSignificantly));
+
+    if (shouldCenter) {
+      if (opts.pan) {
+        map.panTo({ lat: userCoords.lat, lng: userCoords.lng });
+      } else {
+        map.setCenter({ lat: userCoords.lat, lng: userCoords.lng });
+      }
+      map.setZoom(opts.zoom || (isIpFallback ? 13 : 15));
+      loadNearbyPlaces(userCoords.lat, userCoords.lng);
+    }
+  }
+}
+
+function fetchIpGeolocationFallback(opts) {
+  if (userCoords && !userCoords.isIpFallback) {
+    return;
+  }
+  const url = ajaxUrl + "?action=pt_get_ip_geolocation";
+  fetch(url, { method: "GET", credentials: "same-origin" })
+    .then(function (r) {
+      return r.json();
+    })
+    .then(function (json) {
+      if (
+        json &&
+        json.success &&
+        json.data &&
+        typeof json.data.lat === "number" &&
+        typeof json.data.lng === "number"
+      ) {
+        applyUserLocationUpdate(json.data, opts || {}, true);
+      }
+    })
+    .catch(function () {});
+}
+
 function refreshUserGeolocation(options) {
   const opts = options || {};
   if (!navigator.geolocation) {
+    fetchIpGeolocationFallback(opts);
     if (typeof opts.onError === "function") {
       opts.onError(new Error("Geolocation unsupported"));
     }
     return;
   }
 
+  function handleSuccess(pos) {
+    applyUserLocationUpdate(
+      { lat: pos.coords.latitude, lng: pos.coords.longitude },
+      opts,
+      false
+    );
+    if (typeof opts.onSuccess === "function") {
+      opts.onSuccess(userCoords);
+    }
+  }
+
+  function handleFinalError(err) {
+    console.warn("GPS unavailable:", err && err.message ? err.message : err);
+    fetchIpGeolocationFallback(opts);
+    if (typeof opts.onError === "function") {
+      opts.onError(err);
+    }
+  }
+
   navigator.geolocation.getCurrentPosition(
-    function (pos) {
-      const hadCachedCoords = !!userCoords;
-      const prevCoords = userCoords;
-      userCoords = {
-        lat: pos.coords.latitude,
-        lng: pos.coords.longitude,
-      };
-      saveUserCoordsToStorage(userCoords);
-
-      const movedSignificantly =
-        !prevCoords ||
-        Math.abs(prevCoords.lat - userCoords.lat) > 0.0001 ||
-        Math.abs(prevCoords.lng - userCoords.lng) > 0.0001;
-
-      if (map) {
-        renderUserLocationDot(userCoords);
-        const shouldCenter =
-          opts.forceCenter ||
-          (!mapRestoredFromState && (!hadCachedCoords || movedSignificantly)) ||
-          (opts.centerIfIdle && isMapIdleForAutoCenter() && (!hadCachedCoords || movedSignificantly));
-
-        if (shouldCenter) {
-          if (opts.pan) {
-            map.panTo(userCoords);
-          } else {
-            map.setCenter(userCoords);
-          }
-          map.setZoom(opts.zoom || 15);
-          loadNearbyPlaces(userCoords.lat, userCoords.lng);
-        }
-      }
-
-      if (typeof opts.onSuccess === "function") {
-        opts.onSuccess(userCoords);
-      }
-    },
+    handleSuccess,
     function (err) {
-      console.warn("GPS unavailable:", err.message);
-      if (typeof opts.onError === "function") {
-        opts.onError(err);
+      // On desktop/first visit, high-accuracy GPS can time out; retry with network/Wi-Fi accuracy
+      if (err && (err.code === 2 || err.code === 3)) {
+        navigator.geolocation.getCurrentPosition(
+          handleSuccess,
+          handleFinalError,
+          { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
+        );
+        return;
       }
+      handleFinalError(err);
     },
-    { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
   );
 }
 
@@ -618,8 +674,18 @@ window.gm_authFailure = function () {
 };
 
 function initMap(userLat, userLng) {
-  const defaultLat = userLat ? Number(userLat) : 10.7769;
-  const defaultLng = userLng ? Number(userLng) : 106.7009;
+  const initialLat = userLat
+    ? Number(userLat)
+    : userCoords && typeof userCoords.lat === "number"
+      ? userCoords.lat
+      : 10.7769;
+  const initialLng = userLng
+    ? Number(userLng)
+    : userCoords && typeof userCoords.lng === "number"
+      ? userCoords.lng
+      : 106.7009;
+  const defaultLat = initialLat;
+  const defaultLng = initialLng;
   const center = { lat: defaultLat, lng: defaultLng };
 
   const mapElement = document.getElementById("map");

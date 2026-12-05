@@ -1668,6 +1668,65 @@ add_action(
     'pt_detect_country'
 );
 
+add_action('wp_ajax_pt_get_ip_geolocation', 'pt_get_ip_geolocation_ajax');
+add_action('wp_ajax_nopriv_pt_get_ip_geolocation', 'pt_get_ip_geolocation_ajax');
+function pt_get_ip_geolocation_ajax()
+{
+    $ip = '';
+    if (!empty($_SERVER['HTTP_CF_CONNECTING_IP'])) {
+        $ip = sanitize_text_field(wp_unslash((string) $_SERVER['HTTP_CF_CONNECTING_IP']));
+    } elseif (!empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
+        $parts = explode(',', sanitize_text_field(wp_unslash((string) $_SERVER['HTTP_X_FORWARDED_FOR'])));
+        $ip    = trim((string) ($parts[0] ?? ''));
+    } elseif (!empty($_SERVER['REMOTE_ADDR'])) {
+        $ip = sanitize_text_field(wp_unslash((string) $_SERVER['REMOTE_ADDR']));
+    }
+
+    if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+        $ip = '';
+    }
+
+    $cache_key = 'pt_ip_geo_' . md5($ip !== '' ? $ip : 'self');
+    $cached    = get_transient($cache_key);
+    if (is_array($cached) && isset($cached['lat'], $cached['lng'])) {
+        wp_send_json_success($cached);
+    }
+
+    $coords = null;
+    $url1   = $ip !== '' ? ('https://ipwho.is/' . rawurlencode($ip)) : 'https://ipwho.is/';
+    $resp1  = wp_remote_get($url1, ['timeout' => 5]);
+    if (!is_wp_error($resp1) && wp_remote_retrieve_response_code($resp1) === 200) {
+        $body = json_decode((string) wp_remote_retrieve_body($resp1), true);
+        if (is_array($body) && !empty($body['success']) && isset($body['latitude'], $body['longitude'])) {
+            $coords = [
+                'lat' => (float) $body['latitude'],
+                'lng' => (float) $body['longitude'],
+            ];
+        }
+    }
+
+    if (!$coords) {
+        $url2  = $ip !== '' ? ('https://ipapi.co/' . rawurlencode($ip) . '/json/') : 'https://ipapi.co/json/';
+        $resp2 = wp_remote_get($url2, ['timeout' => 5]);
+        if (!is_wp_error($resp2) && wp_remote_retrieve_response_code($resp2) === 200) {
+            $body = json_decode((string) wp_remote_retrieve_body($resp2), true);
+            if (is_array($body) && isset($body['latitude'], $body['longitude'])) {
+                $coords = [
+                    'lat' => (float) $body['latitude'],
+                    'lng' => (float) $body['longitude'],
+                ];
+            }
+        }
+    }
+
+    if (!$coords) {
+        wp_send_json_error(['message' => 'Unable to resolve IP location'], 404);
+    }
+
+    set_transient($cache_key, $coords, HOUR_IN_SECONDS);
+    wp_send_json_success($coords);
+}
+
 
 function pt_detect_country()
 {
