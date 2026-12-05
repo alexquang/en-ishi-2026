@@ -1991,6 +1991,53 @@ function pt_ajax_poll_group_activity() {
 }
 
 /**
+ * Meet -> Private Meeting: "Search for members to invite in the room"
+ * Hiển thị tất cả thành viên trong hệ thống và hỗ trợ tìm theo tên, email, SĐT, alias.
+ */
+add_action('wp_ajax_members_autocomplete', static function () {
+    check_ajax_referer('buddymeet_members_autocomplete');
+
+    $group_id     = isset($_REQUEST['group_id']) && is_numeric($_REQUEST['group_id']) ? absint($_REQUEST['group_id']) : 0;
+    $search_terms = isset($_REQUEST['term']) ? sanitize_text_field(wp_unslash((string) $_REQUEST['term'])) : '';
+    $room         = isset($_REQUEST['room']) ? sanitize_text_field(wp_unslash((string) $_REQUEST['room'])) : '';
+
+    $exclude = array_filter([(int) get_current_user_id()]);
+    if ($group_id > 0 && $room !== '' && function_exists('buddymeet_groups_get_groupmeta') && class_exists('BuddyMeet')) {
+        $room_members = buddymeet_groups_get_groupmeta($group_id, BuddyMeet::ROOM_MEMBERS_PREFIX . $room);
+        if (is_array($room_members)) {
+            $exclude = array_unique(array_merge($exclude, array_map('intval', $room_members)));
+        }
+    }
+
+    $query_args = [
+        'number'  => 100,
+        'orderby' => 'display_name',
+        'order'   => 'ASC',
+        'exclude' => $exclude,
+        'fields'  => ['ID', 'display_name', 'user_login'],
+    ];
+
+    if ($search_terms !== '') {
+        $matched_ids = function_exists('pt_search_user_ids_by_term') ? pt_search_user_ids_by_term($search_terms) : [];
+        if (empty($matched_ids)) {
+            die(wp_json_encode([]));
+        }
+        $query_args['include'] = $matched_ids;
+    }
+
+    $users       = get_users($query_args);
+    $suggestions = [];
+    foreach ($users as $user) {
+        $suggestions[] = [
+            'value' => (int) $user->ID,
+            'label' => ($user->display_name ?: $user->user_login) . ' (' . $user->user_login . ')',
+        ];
+    }
+
+    die(wp_json_encode($suggestions));
+}, 1);
+
+/**
  * Hiển thị mục "Latest updates" (các cập nhật mới nhất) bên trong Home -> Group Activities.
  */
 add_action('bp_after_group_activity_content', static function () {

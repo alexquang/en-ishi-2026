@@ -563,4 +563,15 @@
     pollGroupActivity();
     setInterval(pollGroupActivity, 10000);
   }
+
+  // Meet -> Private Meeting: Show all members immediately on focus of #send-to-input
+  document.addEventListener('focusin', function (e) {
+    if (e.target && e.target.id === 'send-to-input' && window.jQuery && window.jQuery.fn && typeof window.jQuery.fn.autocomplete === 'function') {
+      var $input = window.jQuery(e.target);
+      if ($input.data('ui-autocomplete') || $input.data('autocomplete')) {
+        $input.autocomplete('option', 'minLength', 0);
+        $input.autocomplete('search', $input.val() || '');
+      }
+    }
+  });
 })();
