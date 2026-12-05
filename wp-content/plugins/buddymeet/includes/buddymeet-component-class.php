@@ -205,20 +205,40 @@ class BuddyMeet_Component extends BP_Component {
         $requesting_user_id = get_current_user_id();
 
         $users = isset($_REQUEST['users']) && is_array($_REQUEST['users']) ?
-            array_map('absint', $_REQUEST['users']) : array();
+            array_values(array_unique(array_filter(array_map('absint', $_REQUEST['users'])))) : array();
 
-        $room = isset($_REQUEST['room']) ? sanitize_text_field($_REQUEST['room']) : null;
-        $room_name = isset($_REQUEST['room_name']) ? sanitize_text_field($_REQUEST['room_name']) : null;
-        $current_user = get_current_user_id();
+        $raw_room = isset($_REQUEST['room']) ? trim(sanitize_text_field(wp_unslash($_REQUEST['room']))) : '';
+        $room = ($raw_room !== '') ? $raw_room : null;
 
-        if(is_null($room)){
-            $users[] = $current_user;
+        $raw_room_name = isset($_REQUEST['room_name']) ? trim(sanitize_text_field(wp_unslash($_REQUEST['room_name']))) : '';
+        $room_name = ($raw_room_name !== '') ? $raw_room_name : null;
+
+        $current_user = (int) get_current_user_id();
+        $invited_users = array_values(array_filter($users, function ($uid) use ($current_user) {
+            return (int) $uid > 0 && (int) $uid !== $current_user;
+        }));
+
+        $room_users = $invited_users;
+        if (is_null($room) && $current_user > 0) {
+            $room_users[] = $current_user;
         }
 
-        if (!empty($users)) {
-            $room = $this->add_users_to_room($group_id, $users, $room, $room_name)['id'];
+        $meet_link = '';
+        if (!empty($invited_users) && $group_id) {
+            $room_info = $this->add_users_to_room($group_id, $room_users, $room, $room_name);
+            $room = $room_info['id'];
+            $final_room_name = $room_info['name'];
 
-            foreach ($users as $user_id) {
+            $group = groups_get_group( $group_id );
+            $group_link = trailingslashit( buddymeet_get_group_url( $group ) );
+            $meet_link = $group_link . buddymeet_get_slug() . '/members/' . $room;
+
+            $inviter_data = get_userdata($requesting_user_id);
+            $inviter_display = $inviter_data ? ($inviter_data->display_name ?: $inviter_data->user_login) : ('User #' . $requesting_user_id);
+            $notif_svc = function_exists('buddynext_service') ? buddynext_service('notifications') : null;
+            $has_bn_svc = is_object($notif_svc) && method_exists($notif_svc, 'create');
+
+            foreach ($invited_users as $user_id) {
                 if(bp_is_active( 'notifications' )) {
                     //send the notification
                     $notification_id = bp_notifications_add_notification(array(
@@ -229,18 +249,43 @@ class BuddyMeet_Component extends BP_Component {
                         'component_action' => 'members_send_invites',
                         'allow_duplicate' => true
                     ));
-                    bp_notifications_add_meta($notification_id, 'room', $room);
+                    if ($notification_id) {
+                        bp_notifications_add_meta($notification_id, 'room', $room);
+                    }
                 }
 
-                $group = groups_get_group( $group_id );
-                $group_link = buddymeet_get_group_url( $group );
-                $meet_link = $group_link . buddymeet_get_slug() . '/members/' . $room;
+                if ($has_bn_svc) {
+                    $notif_msg = sprintf('%s đã mời bạn tham gia phòng họp riêng "%s" (%s).', $inviter_display, $final_room_name, $group ? $group->name : 'Group');
+                    try {
+                        $notif_svc->create(array(
+                            'recipient_id' => (int) $user_id,
+                            'actor_id'     => (int) $requesting_user_id,
+                            'sender_id'    => (int) $requesting_user_id,
+                            'type'         => 'groups',
+                            'object_type'  => 'buddymeet',
+                            'object_id'    => (int) $group_id,
+                            'data'         => array(
+                                'url'     => $meet_link,
+                                'room'    => $room,
+                                'message' => $notif_msg,
+                            ),
+                            'url'          => $meet_link,
+                            'title'        => ($group ? $group->name : 'Meet') . ' - Private Meeting',
+                            'message'      => $notif_msg,
+                            'body'         => $notif_msg,
+                        ));
+                    } catch (\Throwable $e) {
+                    }
+                    if (function_exists('pt_flush_all_notif_caches')) {
+                        pt_flush_all_notif_caches((int) $user_id);
+                    }
+                }
 
                 $args = array(
                     'tokens' => array(
                         'group'          => $group,
-                        'group.url'      => buddymeet_get_group_url( $group ),
-                        'group.name'     => $group->name,
+                        'group.url'      => $group_link,
+                        'group.name'     => $group ? $group->name : '',
                         'inviter.name'   => bp_core_get_userlink($requesting_user_id, true, false),
                         'inviter.url'    => bp_core_get_user_domain( $requesting_user_id ),
                         'inviter.id'     => $requesting_user_id,
@@ -248,17 +293,20 @@ class BuddyMeet_Component extends BP_Component {
                     ),
                 );
 
-                bp_send_email( 'budymeet_send_invitation', (int) $user_id, $args );
+                try {
+                    bp_send_email( 'budymeet_send_invitation', (int) $user_id, $args );
+                } catch (\Throwable $e) {
+                }
             }
         }
 
-        $return = array();
-        $initialize = isset($_REQUEST['initialize']) ? $_REQUEST['initialize'] === "true" : false;
-        if($initialize) {
+        $return = array('room' => $room);
+        $initialize = isset($_REQUEST['initialize']) ? ($_REQUEST['initialize'] === "true" || $_REQUEST['initialize'] === true || $_REQUEST['initialize'] === '1') : false;
+        if($initialize && $meet_link !== '') {
             $return['redirect'] = $meet_link;
         }
 
-        die(json_encode($return));
+        die(wp_json_encode($return));
     }
 
     public function members_delete_room() {

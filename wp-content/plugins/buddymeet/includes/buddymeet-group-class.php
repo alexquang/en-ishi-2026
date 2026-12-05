@@ -121,11 +121,19 @@ class BuddyMeet_Group extends BP_Group_Extension {
             return;
         }
 
-        // Check membership status.
-        if ( groups_is_user_member( bp_loggedin_user_id(), $group_id )
-            || groups_is_user_mod( bp_loggedin_user_id(), $group_id )
-            || groups_is_user_admin( bp_loggedin_user_id(), $group_id )
-            || is_super_admin() ) {
+        $uid          = bp_loggedin_user_id();
+        $current_room = function_exists('buddymeet_get_current_user_room_from_path') ? buddymeet_get_current_user_room_from_path() : '';
+        $is_invited   = $uid > 0 && (
+            ($current_room && function_exists('buddymeet_is_member_of_room') && buddymeet_is_member_of_room($uid, $current_room, $group_id))
+            || (function_exists('buddymeet_get_user_rooms') && !empty(buddymeet_get_user_rooms($group_id, $uid)))
+        );
+
+        // Check membership status or room invitation status.
+        if ( groups_is_user_member( $uid, $group_id )
+            || groups_is_user_mod( $uid, $group_id )
+            || groups_is_user_admin( $uid, $group_id )
+            || is_super_admin()
+            || $is_invited ) {
 
             $enabled = buddymeet_is_enabled($group_id);
             if ( $enabled == 1 ) {

@@ -1991,15 +1991,13 @@ function pt_ajax_poll_group_activity() {
 }
 
 /**
- * Meet -> Private Meeting: "Search for members to invite in the room"
- * Hiển thị tất cả thành viên trong hệ thống và hỗ trợ tìm theo tên, email, SĐT, alias.
+ * Lấy danh sách tất cả thành viên trong hệ thống để gợi ý mời vào Private Meeting,
+ * loại trừ user hiện tại và các thành viên đã ở trong phòng họp đó.
  */
-add_action('wp_ajax_members_autocomplete', static function () {
-    check_ajax_referer('buddymeet_members_autocomplete');
-
-    $group_id     = isset($_REQUEST['group_id']) && is_numeric($_REQUEST['group_id']) ? absint($_REQUEST['group_id']) : 0;
-    $search_terms = isset($_REQUEST['term']) ? sanitize_text_field(wp_unslash((string) $_REQUEST['term'])) : '';
-    $room         = isset($_REQUEST['room']) ? sanitize_text_field(wp_unslash((string) $_REQUEST['room'])) : '';
+function pt_get_private_meet_system_members($group_id = 0, $room = '', $search_terms = '') {
+    $group_id     = absint($group_id);
+    $room         = sanitize_text_field((string) $room);
+    $search_terms = sanitize_text_field((string) $search_terms);
 
     $exclude = array_filter([(int) get_current_user_id()]);
     if ($group_id > 0 && $room !== '' && function_exists('buddymeet_groups_get_groupmeta') && class_exists('BuddyMeet')) {
@@ -2010,25 +2008,26 @@ add_action('wp_ajax_members_autocomplete', static function () {
     }
 
     $query_args = [
-        'number'  => 100,
+        'number'  => -1,
         'orderby' => 'display_name',
         'order'   => 'ASC',
         'exclude' => $exclude,
-        'fields'  => ['ID', 'display_name', 'user_login'],
+        'fields'  => ['ID', 'display_name', 'user_login', 'user_email'],
     ];
 
     if ($search_terms !== '') {
         $matched_ids = function_exists('pt_search_user_ids_by_term') ? pt_search_user_ids_by_term($search_terms) : [];
         if (empty($matched_ids)) {
-            die(wp_json_encode([]));
+            return [];
         }
         $query_args['include'] = $matched_ids;
     }
 
-    $users       = get_users($query_args);
-    $suggestions = [];
+    $users         = get_users($query_args);
+    $suggestions   = [];
     $online_cutoff = time() - (15 * MINUTE_IN_SECONDS);
-    foreach ($users as $user) {
+
+    foreach ((array) $users as $user) {
         $uid          = (int) $user->ID;
         $display_name = $user->display_name ?: $user->user_login;
         $avatar_url   = function_exists('bp_core_fetch_avatar')
@@ -2047,11 +2046,52 @@ add_action('wp_ajax_members_autocomplete', static function () {
             'value'     => $uid,
             'label'     => $display_name . ' (' . $user->user_login . ')',
             'name'      => $display_name,
+            'email'     => (string) ($user->user_email ?? ''),
+            'login'     => (string) ($user->user_login ?? ''),
             'avatar'    => $avatar_url,
             'is_online' => $is_online,
         ];
     }
 
+    return $suggestions;
+}
+
+/**
+ * Cho phép thành viên hệ thống (kể cả chưa join group) truy cập link phòng Private Meeting khi đã được mời.
+ */
+add_action('bp_actions', static function () {
+    if (!is_user_logged_in() || !function_exists('bp_is_group') || !bp_is_group() || !function_exists('buddypress')) {
+        return;
+    }
+    $bp = buddypress();
+    if (empty($bp->groups->current_group)) {
+        return;
+    }
+    $slug = function_exists('buddymeet_get_slug') ? buddymeet_get_slug() : 'meet-group';
+    if (!function_exists('bp_is_current_action') || (!bp_is_current_action($slug) && !bp_is_current_action('buddymeet'))) {
+        return;
+    }
+    $group_id     = (int) $bp->groups->current_group->id;
+    $uid          = (int) get_current_user_id();
+    $current_room = function_exists('buddymeet_get_current_user_room_from_path') ? buddymeet_get_current_user_room_from_path() : '';
+    if ($current_room && function_exists('buddymeet_is_member_of_room') && buddymeet_is_member_of_room($uid, $current_room, $group_id)) {
+        $bp->groups->current_group->user_has_access = true;
+        $bp->groups->current_group->is_visible      = true;
+    }
+}, 1);
+
+/**
+ * Meet -> Private Meeting: "Search for members to invite in the room"
+ * Hiển thị tất cả thành viên trong hệ thống và hỗ trợ tìm theo tên, email, SĐT, alias.
+ */
+add_action('wp_ajax_members_autocomplete', static function () {
+    check_ajax_referer('buddymeet_members_autocomplete');
+
+    $group_id     = isset($_REQUEST['group_id']) && is_numeric($_REQUEST['group_id']) ? absint($_REQUEST['group_id']) : 0;
+    $search_terms = isset($_REQUEST['term']) ? sanitize_text_field(wp_unslash((string) $_REQUEST['term'])) : '';
+    $room         = isset($_REQUEST['room']) ? sanitize_text_field(wp_unslash((string) $_REQUEST['room'])) : '';
+
+    $suggestions = pt_get_private_meet_system_members($group_id, $room, $search_terms);
     die(wp_json_encode($suggestions));
 }, 1);
 
@@ -6445,7 +6485,10 @@ add_filter('buddynext_part_notification_row_args', function ($args) {
         }
         $group_id = (int) ($row->object_id ?? 0);
         $meet_url = !empty($raw_data['url']) ? (string) $raw_data['url'] : '';
-        if ($group_id > 0 && function_exists('groups_get_group') && function_exists('bp_get_group_url')) {
+        if ($meet_url !== '' && strpos($meet_url, '/members/') !== false) {
+            $slug     = function_exists('buddymeet_get_slug') ? buddymeet_get_slug() : 'meet-group';
+            $meet_url = str_replace('/buddymeet/members/', '/' . $slug . '/members/', $meet_url);
+        } elseif ($group_id > 0 && function_exists('groups_get_group') && function_exists('bp_get_group_url')) {
             $grp = groups_get_group($group_id);
             if ($grp && !empty($grp->id)) {
                 $slug     = function_exists('buddymeet_get_slug') ? buddymeet_get_slug() : 'meet-group';
@@ -6711,6 +6754,12 @@ add_action('friends_friendship_accepted', static function ($friendship_id, $init
  */
 add_filter('buddynext_notification_url', static function ($url, $type, $actor_id, $object_id, $data) {
     if ($type === 'groups' && (int) $object_id > 0 && function_exists('groups_get_group') && function_exists('bp_get_group_url')) {
+        $raw_arr = is_string($data) ? (json_decode($data, true) ?: []) : (is_array($data) ? $data : []);
+        $raw_url = !empty($raw_arr['url']) ? (string) $raw_arr['url'] : (string) $url;
+        if ($raw_url !== '' && strpos($raw_url, '/members/') !== false) {
+            $slug = function_exists('buddymeet_get_slug') ? buddymeet_get_slug() : 'meet-group';
+            return str_replace('/buddymeet/members/', '/' . $slug . '/members/', $raw_url);
+        }
         $group = groups_get_group((int) $object_id);
         if ($group && !empty($group->id)) {
             $slug = function_exists('buddymeet_get_slug') ? buddymeet_get_slug() : 'meet-group';

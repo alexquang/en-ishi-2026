@@ -587,4 +587,462 @@
     pollGroupActivity();
     setInterval(pollGroupActivity, 10000);
   }
+
+  // =========================================================================
+  // Meet -> Private Meeting: Inline System Members Suggestions & Invites
+  // =========================================================================
+  window.__ptPrivateMeetDelegated = true;
+
+  var pmSelectedIds = new Set();
+  var pmInitialMembers = [];
+  var pmCurrentMembers = [];
+  var pmVisibleLimit = 5;
+  var pmSearchTimer = null;
+  var pmSending = false;
+
+  function getPmAjaxUrl() {
+    if (pollAjaxUrl) {
+      return pollAjaxUrl;
+    }
+    if (window.args && window.args.ajaxurl) {
+      return window.args.ajaxurl;
+    }
+    return '/wp-admin/admin-ajax.php';
+  }
+
+  function foldViText(str) {
+    return String(str || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd');
+  }
+
+  function syncHiddenInviteList() {
+    var ul = document.getElementById('meet-invite-list');
+    if (!ul) {
+      return;
+    }
+    ul.innerHTML = '';
+    pmSelectedIds.forEach(function (uid) {
+      var li = document.createElement('li');
+      li.id = 'uid-' + uid;
+      ul.appendChild(li);
+    });
+  }
+
+  function refreshPmButtons() {
+    var form = document.getElementById('send-invite-form');
+    if (!form || !form.classList.contains('pt-private-meet-form')) {
+      return;
+    }
+    var sendBtn = document.getElementById('sendInviteButton');
+    var stopBtn = document.getElementById('stopCall');
+    var count = pmSelectedIds.size;
+
+    if (sendBtn && !pmSending) {
+      sendBtn.value = count > 0 ? 'Gửi lời mời (' + count + ')' : 'Gửi lời mời';
+      if (count > 0) {
+        sendBtn.disabled = false;
+        sendBtn.classList.remove('submit-disabled');
+      } else {
+        sendBtn.disabled = true;
+        sendBtn.classList.add('submit-disabled');
+      }
+    }
+
+    if (stopBtn) {
+      stopBtn.disabled = false;
+      stopBtn.classList.remove('submit-disabled');
+    }
+  }
+
+  function renderPmSuggestions() {
+    var listEl = document.getElementById('pt-member-suggestions-list');
+    var countEl = document.getElementById('pt-member-suggestions-count');
+    var footerEl = document.getElementById('pt-member-suggestions-footer');
+    if (!listEl) {
+      return;
+    }
+
+    if (countEl) {
+      countEl.textContent = 'Gợi ý thành viên (' + pmCurrentMembers.length + ')';
+    }
+
+    listEl.innerHTML = '';
+
+    if (!pmCurrentMembers.length) {
+      var emptyLi = document.createElement('li');
+      emptyLi.className = 'pt-pm-suggestions-empty';
+      emptyLi.textContent = 'Không tìm thấy thành viên phù hợp.';
+      listEl.appendChild(emptyLi);
+      if (footerEl) {
+        footerEl.style.display = 'none';
+      }
+      return;
+    }
+
+    var slice = pmCurrentMembers.slice(0, pmVisibleLimit);
+    slice.forEach(function (item) {
+      var uid = String(item.value);
+      var isSelected = pmSelectedIds.has(uid);
+      var displayName = item.name || item.label || '';
+
+      var li = document.createElement('li');
+      li.className = 'pt-pm-suggestion-item';
+      li.setAttribute('data-user-id', uid);
+
+      var userWrap = document.createElement('div');
+      userWrap.className = 'pt-pm-suggestion-user';
+
+      var avatarWrap = document.createElement('div');
+      avatarWrap.className = 'pt-pm-avatar-wrap';
+
+      if (item.avatar) {
+        var img = document.createElement('img');
+        img.className = 'pt-pm-avatar';
+        img.src = item.avatar;
+        img.alt = displayName;
+        img.loading = 'lazy';
+        avatarWrap.appendChild(img);
+      } else {
+        var fb = document.createElement('span');
+        fb.className = 'pt-pm-avatar pt-pm-avatar-fallback';
+        fb.textContent = displayName ? displayName.charAt(0).toUpperCase() : '?';
+        avatarWrap.appendChild(fb);
+      }
+
+      if (item.is_online) {
+        var dot = document.createElement('span');
+        dot.className = 'pt-pm-online-dot';
+        dot.title = 'Online';
+        avatarWrap.appendChild(dot);
+      }
+
+      var nameSpan = document.createElement('span');
+      nameSpan.className = 'pt-pm-member-name';
+      nameSpan.textContent = displayName;
+
+      userWrap.appendChild(avatarWrap);
+      userWrap.appendChild(nameSpan);
+
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'pt-pm-invite-toggle' + (isSelected ? ' is-selected' : '');
+      btn.setAttribute('data-user-id', uid);
+      btn.innerHTML = isSelected
+        ? '<span class="pt-pm-btn-icon">&#10003;</span> Đã chọn'
+        : '<span class="pt-pm-btn-icon">+</span> Mời';
+
+      li.appendChild(userWrap);
+      li.appendChild(btn);
+      listEl.appendChild(li);
+    });
+
+    if (footerEl) {
+      footerEl.style.display = pmCurrentMembers.length > pmVisibleLimit ? '' : 'none';
+    }
+  }
+
+  function fetchPmMembersAjax(term) {
+    var form = document.getElementById('send-invite-form');
+    if (!form) {
+      return;
+    }
+    var inputEl = document.getElementById('send-to-input');
+    var nonceEl = document.getElementById('_wpnonce_members_autocomplete');
+    var groupInput = document.getElementById('group_id');
+    var roomInput = document.getElementById('room');
+
+    if (inputEl) {
+      inputEl.classList.add('autocomplete-loading');
+    }
+
+    var params = new URLSearchParams();
+    params.append('action', 'members_autocomplete');
+    params.append('group_id', groupInput ? groupInput.value : String(groupId || 0));
+    params.append('_wpnonce', nonceEl ? nonceEl.value : '');
+    params.append('term', term || '');
+    params.append('room', roomInput ? roomInput.value : '');
+
+    fetch(getPmAjaxUrl(), {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'
+      },
+      body: params.toString()
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (inputEl) {
+          inputEl.classList.remove('autocomplete-loading');
+        }
+        if (Array.isArray(data)) {
+          if (!term) {
+            pmInitialMembers = data;
+          }
+          pmCurrentMembers = data;
+          renderPmSuggestions();
+        }
+      })
+      .catch(function () {
+        if (inputEl) {
+          inputEl.classList.remove('autocomplete-loading');
+        }
+      });
+  }
+
+  function initPrivateMeetForm() {
+    var form = document.getElementById('send-invite-form');
+    if (!form || !form.classList.contains('pt-private-meet-form')) {
+      return;
+    }
+    if (form.dataset.ptPmReady === '1') {
+      refreshPmButtons();
+      return;
+    }
+    form.dataset.ptPmReady = '1';
+    pmSelectedIds.clear();
+    pmVisibleLimit = 5;
+    pmSending = false;
+
+    var jsonScript = document.getElementById('pt-pm-initial-members');
+    var parsed = null;
+    if (jsonScript && jsonScript.textContent) {
+      try {
+        parsed = JSON.parse(jsonScript.textContent);
+      } catch (e) {
+        parsed = null;
+      }
+    }
+
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      pmInitialMembers = parsed;
+      pmCurrentMembers = parsed.slice();
+      renderPmSuggestions();
+    } else {
+      fetchPmMembersAjax('');
+    }
+
+    refreshPmButtons();
+  }
+
+  document.addEventListener('click', function (e) {
+    var toggleBtn = e.target.closest('.pt-pm-invite-toggle');
+    if (toggleBtn) {
+      e.preventDefault();
+      var uid = String(toggleBtn.getAttribute('data-user-id') || '');
+      if (!uid) {
+        return;
+      }
+      if (pmSelectedIds.has(uid)) {
+        pmSelectedIds.delete(uid);
+      } else {
+        pmSelectedIds.add(uid);
+      }
+      var isSel = pmSelectedIds.has(uid);
+      toggleBtn.classList.toggle('is-selected', isSel);
+      toggleBtn.innerHTML = isSel
+        ? '<span class="pt-pm-btn-icon">&#10003;</span> Đã chọn'
+        : '<span class="pt-pm-btn-icon">+</span> Mời';
+      syncHiddenInviteList();
+      refreshPmButtons();
+      return;
+    }
+
+    var moreBtn = e.target.closest('#pt-member-suggestions-more');
+    if (moreBtn) {
+      e.preventDefault();
+      pmVisibleLimit = Math.max(pmCurrentMembers.length, 99999);
+      if (pmCurrentMembers.length > 0) {
+        renderPmSuggestions();
+      } else {
+        document.querySelectorAll('#pt-member-suggestions-list .is-collapsed-extra').forEach(function (el) {
+          el.style.display = '';
+        });
+        var footerEl = document.getElementById('pt-member-suggestions-footer');
+        if (footerEl) {
+          footerEl.style.display = 'none';
+        }
+      }
+      return;
+    }
+
+    var cancelBtn = e.target.closest('#send-invite-form.pt-private-meet-form #stopCall');
+    if (cancelBtn) {
+      e.preventDefault();
+      var roomInput = document.getElementById('room');
+      var currentRoom = roomInput ? roomInput.value.trim() : '';
+      if (!currentRoom) {
+        var href = window.location.href;
+        var meetSlug = href.indexOf('/meet-group/') !== -1 ? '/meet-group/' : '/buddymeet/';
+        var idx = href.indexOf(meetSlug);
+        if (idx !== -1) {
+          var targetGroupMeet = href.substring(0, idx + meetSlug.length) + 'group/';
+          loadGroupTab(targetGroupMeet, true);
+        } else {
+          window.history.back();
+        }
+        return;
+      }
+
+      var delNonce = document.getElementById('_wpnonce_members_delete_room');
+      var grpInput = document.getElementById('group_id');
+      var delParams = new URLSearchParams();
+      delParams.append('action', 'members_delete_room');
+      delParams.append('room', currentRoom);
+      delParams.append('group_id', grpInput ? grpInput.value : String(groupId || 0));
+      delParams.append('_wpnonce', delNonce ? delNonce.value : '');
+
+      fetch(getPmAjaxUrl(), {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'
+        },
+        body: delParams.toString()
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (res) {
+          if (res && res.redirect) {
+            window.location.href = res.redirect;
+          }
+        })
+        .catch(function () {});
+      return;
+    }
+
+    var submitBtn = e.target.closest('#send-invite-form.pt-private-meet-form #sendInviteButton');
+    if (submitBtn) {
+      e.preventDefault();
+      if (pmSending || pmSelectedIds.size === 0) {
+        return;
+      }
+
+      var roomEl = document.getElementById('room');
+      var activeRoomId = roomEl ? roomEl.value.trim() : '';
+      var roomNameEl = document.getElementById('room_name');
+      var roomNameVal = roomNameEl ? roomNameEl.value.trim() : '';
+
+      if (!activeRoomId && !roomNameVal && roomNameEl) {
+        roomNameEl.setCustomValidity('Vui lòng nhập tên phòng họp');
+        roomNameEl.reportValidity();
+        roomNameEl.focus();
+        return;
+      }
+
+      pmSending = true;
+      submitBtn.disabled = true;
+      submitBtn.value = 'Đang gửi lời mời...';
+
+      var sendNonce = document.getElementById('_wpnonce_send_invites');
+      var grpEl = document.getElementById('group_id');
+      var bodyParams = new URLSearchParams();
+      bodyParams.append('action', 'members_send_invites');
+      pmSelectedIds.forEach(function (uid) {
+        bodyParams.append('users[]', uid);
+      });
+      bodyParams.append('room_name', roomNameVal);
+      if (activeRoomId) {
+        bodyParams.append('room', activeRoomId);
+      }
+      bodyParams.append('group_id', grpEl ? grpEl.value : String(groupId || 0));
+      bodyParams.append('initialize', activeRoomId === '' ? 'true' : 'false');
+      bodyParams.append('_wpnonce', sendNonce ? sendNonce.value : '');
+
+      fetch(getPmAjaxUrl(), {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'
+        },
+        body: bodyParams.toString()
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (res) {
+          pmSending = false;
+          if (res && res.redirect) {
+            window.location.href = res.redirect;
+            return;
+          }
+          var invitedSet = new Set(pmSelectedIds);
+          pmSelectedIds.clear();
+          syncHiddenInviteList();
+          pmInitialMembers = pmInitialMembers.filter(function (m) {
+            return !invitedSet.has(String(m.value));
+          });
+          pmCurrentMembers = pmCurrentMembers.filter(function (m) {
+            return !invitedSet.has(String(m.value));
+          });
+          renderPmSuggestions();
+          refreshPmButtons();
+          showGroupToast({ message: 'Đã gửi lời mời tham gia phòng họp thành công!' });
+        })
+        .catch(function () {
+          pmSending = false;
+          refreshPmButtons();
+        });
+    }
+  });
+
+  document.addEventListener('input', function (e) {
+    if (!e.target) {
+      return;
+    }
+    if (e.target.id === 'room_name') {
+      e.target.setCustomValidity('');
+      refreshPmButtons();
+      return;
+    }
+    if (e.target.id === 'send-to-input') {
+      var term = e.target.value.trim();
+      pmVisibleLimit = 5;
+
+      if (pmInitialMembers.length > 0) {
+        if (!term) {
+          pmCurrentMembers = pmInitialMembers.slice();
+        } else {
+          var folded = foldViText(term);
+          pmCurrentMembers = pmInitialMembers.filter(function (m) {
+            var hay = foldViText((m.name || '') + ' ' + (m.email || '') + ' ' + (m.login || '') + ' ' + (m.label || ''));
+            return hay.indexOf(folded) !== -1;
+          });
+        }
+        renderPmSuggestions();
+      }
+
+      clearTimeout(pmSearchTimer);
+      pmSearchTimer = setTimeout(function () {
+        if (!term && pmInitialMembers.length > 0) {
+          return;
+        }
+        fetchPmMembersAjax(term);
+      }, 250);
+    }
+  });
+
+  document.addEventListener('change', function (e) {
+    if (e.target && e.target.id === 'active-rooms') {
+      var selRoom = e.target.value;
+      var locHref = window.location.href;
+      var mSlug = locHref.indexOf('meet-group/') !== -1 ? 'meet-group/' : 'buddymeet/';
+      var idx = locHref.indexOf(mSlug);
+      if (idx !== -1) {
+        window.location.href = locHref.substring(0, idx) + mSlug + 'members/' + selRoom;
+      }
+    }
+  });
+
+  if (window.jQuery) {
+    window.jQuery(document).on('ptGroupTabLoaded', function () {
+      initPrivateMeetForm();
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initPrivateMeetForm);
+  } else {
+    initPrivateMeetForm();
+  }
 })();

@@ -1961,6 +1961,7 @@ body.groups.single-item #item-body .pt-pm-actions {
   padding: 0 !important;
 }
 
+body.groups.single-item #item-body form#send-invite-form.standard-form .submit.pt-pm-actions input#stopCall.pt-pm-btn-cancel,
 body.groups.single-item #item-body .pt-pm-actions .pt-pm-btn-cancel {
   height: 40px !important;
   padding: 0 20px !important;
@@ -1971,13 +1972,16 @@ body.groups.single-item #item-body .pt-pm-actions .pt-pm-btn-cancel {
   font-size: 14px !important;
   font-weight: 600 !important;
   cursor: pointer !important;
+  box-shadow: none !important;
   transition: background-color 0.15s ease;
 }
 
+body.groups.single-item #item-body form#send-invite-form.standard-form .submit.pt-pm-actions input#stopCall.pt-pm-btn-cancel:hover,
 body.groups.single-item #item-body .pt-pm-actions .pt-pm-btn-cancel:hover {
   background: #f1f5f9 !important;
 }
 
+body.groups.single-item #item-body form#send-invite-form.standard-form .submit.pt-pm-actions input#sendInviteButton.pt-pm-btn-submit,
 body.groups.single-item #item-body .pt-pm-actions .pt-pm-btn-submit {
   height: 40px !important;
   padding: 0 22px !important;
@@ -1991,6 +1995,8 @@ body.groups.single-item #item-body .pt-pm-actions .pt-pm-btn-submit {
   box-shadow: 0 3px 10px rgba(1, 32, 104, 0.2) !important;
 }
 
+body.groups.single-item #item-body form#send-invite-form.standard-form .submit.pt-pm-actions input#sendInviteButton.pt-pm-btn-submit.submit-disabled,
+body.groups.single-item #item-body form#send-invite-form.standard-form .submit.pt-pm-actions input#sendInviteButton.pt-pm-btn-submit:disabled,
 body.groups.single-item #item-body .pt-pm-actions .pt-pm-btn-submit.submit-disabled,
 body.groups.single-item #item-body .pt-pm-actions .pt-pm-btn-submit:disabled {
   opacity: 0.5 !important;

@@ -1,5 +1,26 @@
 jQuery(document).ready( function() {
-	const ajaxurl = args.ajaxurl;
+	if (window.__ptPrivateMeetDelegated && jQuery('#send-invite-form.pt-private-meet-form').length) {
+		if (typeof(api) !== 'undefined' && typeof(args) !== 'undefined') {
+			api.addListener('videoConferenceJoined', function(){
+				saveMeetingStatus(args.groupId);
+			});
+			api.addListener('videoConferenceLeft', function () {
+				leaveMeeting(args.groupId);
+				const url = window.location.href;
+				const slug = '/meet-group/';
+				const index = url.indexOf(slug);
+				const legacyIndex = index === -1 ? url.indexOf('/buddymeet/') : -1;
+				if (index !== -1) {
+					window.location.href = url.substring(0, index + slug.length);
+				} else if (legacyIndex !== -1) {
+					window.location.href = url.substring(0, legacyIndex) + slug;
+				}
+			});
+		}
+		return;
+	}
+
+	const ajaxurl = (typeof args !== 'undefined' && args.ajaxurl) ? args.ajaxurl : '/wp-admin/admin-ajax.php';
 
 	const room = jQuery('#room').val();
 	let initializeMeet = room === '' || room === undefined;

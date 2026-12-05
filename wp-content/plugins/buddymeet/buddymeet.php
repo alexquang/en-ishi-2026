@@ -280,7 +280,13 @@ class BuddyMeet {
 
     public function enqueue_scripts(){
         $load_scripts = false;
-        if(is_page() || is_single() || is_singular()){
+        if (function_exists('bp_is_group') && bp_is_group()) {
+            global $bp;
+            if (isset($bp->current_action) && buddymeet_get_slug() === $bp->current_action) {
+                $load_scripts = true;
+            }
+        }
+        if(!$load_scripts && (is_page() || is_single() || is_singular())){
             $post = get_post();
             if($post && has_shortcode($post->post_content, buddymeet_get_slug())){
                 $load_scripts = true;
@@ -295,8 +301,10 @@ class BuddyMeet {
         $load_scripts = apply_filters( 'buddymeet_enqueue_scripts_load_scripts', $load_scripts );
 
         if($load_scripts){
+            $invites_js_file = $this->plugin_dir . 'assets/js/invites.js';
+            $invites_js_ver  = file_exists($invites_js_file) ? filemtime($invites_js_file) : buddymeet_get_version();
             wp_enqueue_script('jquery-ui-autocomplete');
-            wp_enqueue_script( 'buddymeet-invites-js', buddymeet_get_plugin_url()  . 'assets/js/invites.js', array( 'jquery-ui-autocomplete' ) );
+            wp_enqueue_script( 'buddymeet-invites-js', buddymeet_get_plugin_url()  . 'assets/js/invites.js', array( 'jquery', 'jquery-ui-autocomplete' ), $invites_js_ver, true );
             wp_localize_script('buddymeet-invites-js', 'args', array(
                 'ajaxurl' =>  admin_url( 'admin-ajax.php', 'relative' ),
                 'groupId' => bp_get_current_group_id()
