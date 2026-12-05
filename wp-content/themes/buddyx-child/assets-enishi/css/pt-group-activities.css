@@ -9,6 +9,29 @@ body.groups.single-item .site-sub-header {
 body.groups.single-item #buddypress.buddypress-wrap {
   max-width: 100%;
   margin: 0 auto;
+  font-family: var(--global-font-family, "Poppins", sans-serif);
+}
+
+/* 2-Column Main + Sidebar Grid on Desktop */
+@media (min-width: 992px) {
+  body.groups.single-item .site-wrapper.group-home {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) 310px !important;
+    gap: 20px !important;
+    align-items: start !important;
+  }
+
+  body.groups.single-item .site-wrapper.group-home > .bp-wrap:only-child {
+    grid-column: 1 / -1 !important;
+  }
+
+  body.groups.single-item .site-wrapper.group-home > #secondary.widget-area {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    float: none !important;
+  }
 }
 
 /* Unified Group Header Card */
@@ -112,51 +135,74 @@ body.groups.single-item #item-header #item-header-avatar img.avatar {
 }
 
 body.groups.single-item #item-header #item-header-content {
-  flex: 1 1 260px;
+  flex: 1 1 280px;
   min-width: 0;
   margin: 0 !important;
-  padding: 14px 0 0 !important;
+  padding: 16px 0 0 !important;
   text-align: left !important;
+  display: grid !important;
+  grid-template-columns: auto minmax(0, 1fr) !important;
+  column-gap: 6px !important;
+  row-gap: 4px !important;
+  align-items: center !important;
 }
 
 body.groups.single-item #item-header h2.bp-group-title {
-  margin: 0 0 6px !important;
+  grid-column: 1 / -1 !important;
+  margin: 0 0 2px !important;
   padding: 0 !important;
-  font-size: 24px !important;
-  font-weight: 800 !important;
+  font-family: var(--global-font-family, "Poppins", sans-serif) !important;
+  font-size: 22px !important;
+  font-weight: 700 !important;
   color: #0f172a !important;
   letter-spacing: -0.02em;
-  line-height: 1.2 !important;
+  line-height: 1.25 !important;
 }
 
 body.groups.single-item #item-header p.group-status {
   display: inline-flex !important;
   align-items: center;
-  margin: 0 8px 6px 0 !important;
+  width: fit-content;
+  margin: 0 !important;
   padding: 3px 10px !important;
   border-radius: 999px !important;
   background: #eff6ff !important;
   color: #1d4ed8 !important;
   font-size: 12px !important;
-  font-weight: 700 !important;
+  font-weight: 600 !important;
   line-height: 1.3 !important;
 }
 
 body.groups.single-item #item-header p.group-status strong {
-  font-weight: 700 !important;
+  font-weight: 600 !important;
 }
 
 body.groups.single-item #item-header p.activity {
   display: inline-flex !important;
   align-items: center;
-  margin: 0 0 6px 0 !important;
+  margin: 0 !important;
   font-size: 12.5px !important;
+  font-weight: 400 !important;
   color: #64748b !important;
 }
 
-body.groups.single-item #item-header .groups-meta,
-body.groups.single-item #item-header .group-button {
+body.groups.single-item #item-header p.group-status + p.activity::before {
+  content: "•";
+  margin: 0 6px 0 2px;
+  color: #94a3b8;
+}
+
+body.groups.single-item #item-header .groups-meta {
+  grid-column: 1 / -1 !important;
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 8px !important;
   margin: 8px 0 0 !important;
+}
+
+body.groups.single-item #item-header .group-button {
+  margin: 0 !important;
 }
 
 body.groups.single-item #item-header .group-button a,
@@ -164,12 +210,22 @@ body.groups.single-item #item-header .group-button button {
   display: inline-flex !important;
   align-items: center;
   gap: 6px;
-  padding: 7px 16px !important;
-  border-radius: 9px !important;
-  font-size: 12.5px !important;
+  padding: 7px 14px !important;
+  border-radius: 8px !important;
+  font-size: 13px !important;
   font-weight: 600 !important;
   line-height: 1.3 !important;
+  border: 1px solid #cbd5e1 !important;
+  background: #ffffff !important;
+  color: #0f172a !important;
   box-shadow: none !important;
+  transition: all 0.15s ease;
+}
+
+body.groups.single-item #item-header .group-button a:hover,
+body.groups.single-item #item-header .group-button button:hover {
+  background: #f8fafc !important;
+  border-color: #94a3b8 !important;
 }
 
 /* Group Administrators Box */
@@ -372,11 +428,12 @@ body.groups.single-item #item-body h2.bp-screen-title {
   margin: 0 0 16px !important;
   padding: 0 0 12px !important;
   border-bottom: 1px solid #f1f5f9;
-  font-size: 20px !important;
-  font-weight: 800 !important;
+  font-family: var(--global-font-family, "Poppins", sans-serif) !important;
+  font-size: 17px !important;
+  font-weight: 700 !important;
   color: #0f172a !important;
-  letter-spacing: -0.02em;
-  line-height: 1.25;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
 }
 
 /* What's New Post Composer */
@@ -661,14 +718,29 @@ body.groups.single-item .site-wrapper.group-home #secondary.widget-area .widget-
   margin: 0 0 12px !important;
   padding: 0 0 10px !important;
   border-bottom: 1px solid #f1f5f9 !important;
+  font-family: var(--global-font-family, "Poppins", sans-serif) !important;
   font-size: 16px !important;
-  font-weight: 800 !important;
+  font-weight: 700 !important;
   color: #0f172a !important;
 }
 
 body.groups.single-item .site-wrapper.group-home #secondary.widget-area img.avatar {
+  width: 36px !important;
+  height: 36px !important;
   border-radius: 50% !important;
   object-fit: cover !important;
+}
+
+body.groups.single-item .site-wrapper.group-home #secondary.widget-area .item-title,
+body.groups.single-item .site-wrapper.group-home #secondary.widget-area .item-title a {
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  color: #0f172a !important;
+}
+
+body.groups.single-item .site-wrapper.group-home #secondary.widget-area .item-meta {
+  font-size: 12px !important;
+  color: #64748b !important;
 }
 
 /* Invite Members Tab — Clean 2-Column Card Grid */
