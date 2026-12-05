@@ -591,9 +591,14 @@
       leaveMeeting(true);
     });
 
-    window.addEventListener("pagehide", function () {
+    function handleLeaveOnExit() {
       leaveMeeting(false);
-    });
+    }
+
+    window.ptEndActiveGroupMeeting = handleLeaveOnExit;
+    window.addEventListener("ptGroupTabWillChange", handleLeaveOnExit);
+    window.addEventListener("pagehide", handleLeaveOnExit);
+    window.addEventListener("beforeunload", handleLeaveOnExit);
 
     startMeeting();
   };

@@ -172,12 +172,36 @@
     }, Promise.resolve());
   }
 
+  function teardownActiveMeet(container) {
+    if (typeof window.ptEndActiveGroupMeeting === 'function') {
+      try {
+        window.ptEndActiveGroupMeeting();
+      } catch (e) {}
+    }
+    window.dispatchEvent(new CustomEvent('ptGroupTabWillChange'));
+
+    if (container) {
+      container.querySelectorAll('video, audio').forEach(function (mediaEl) {
+        if (mediaEl.srcObject && typeof mediaEl.srcObject.getTracks === 'function') {
+          mediaEl.srcObject.getTracks().forEach(function (track) {
+            try {
+              track.stop();
+            } catch (e) {}
+          });
+          mediaEl.srcObject = null;
+        }
+      });
+    }
+  }
+
   function loadGroupTab(url, pushHistory) {
     var itemBody = document.getElementById('item-body');
     if (!itemBody) {
       window.location.href = url;
       return;
     }
+
+    teardownActiveMeet(itemBody);
 
     if (activeController) {
       activeController.abort();
