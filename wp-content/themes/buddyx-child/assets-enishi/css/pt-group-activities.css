@@ -748,11 +748,27 @@ body.groups.single-item #activity-stream .activity-meta button:hover {
 }
 
 body.groups.single-item #activity-stream .activity-comments {
+  margin: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+body.groups.single-item #activity-stream .activity-comments > ul,
+body.groups.single-item #activity-stream .activity-comments > form.ac-form {
   margin-top: 12px !important;
   padding: 12px 14px !important;
   background: #f8fafc !important;
-  border: 1px solid #f1f5f9 !important;
+  border: 0 !important;
   border-radius: 12px !important;
+}
+
+body.groups.single-item #activity-stream .activity-comments > ul:empty {
+  display: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
 }
 
 /* Right Sidebar Cards (Members, About, Latest updates) */
