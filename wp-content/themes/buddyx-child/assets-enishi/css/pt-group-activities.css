@@ -637,8 +637,18 @@ body.groups.single-item #item-body #activity-filter-by {
 }
 
 /* Activity Stream Cards */
+body.groups.single-item #buddypress #item-body #activity-stream,
+body.groups.single-item #buddypress #item-body .activity.single-group {
+  width: 100% !important;
+  max-width: 100% !important;
+  float: none !important;
+  display: block !important;
+}
+
+body.groups.single-item #buddypress #item-body #activity-stream ul.activity-list,
 body.groups.single-item #activity-stream ul.activity-list {
   width: 100% !important;
+  max-width: 100% !important;
   margin: 0 !important;
   padding: 0 !important;
   list-style: none !important;
@@ -647,10 +657,13 @@ body.groups.single-item #activity-stream ul.activity-list {
   gap: 14px;
 }
 
+body.groups.single-item #buddypress #item-body #activity-stream ul.activity-list > li.activity-item,
 body.groups.single-item #activity-stream ul.activity-list > li.activity-item {
   width: 100% !important;
   max-width: 100% !important;
+  flex: 1 1 100% !important;
   float: none !important;
+  box-sizing: border-box !important;
   background: #ffffff !important;
   border: 1px solid #e2e8f0 !important;
   border-radius: 14px !important;
@@ -658,6 +671,11 @@ body.groups.single-item #activity-stream ul.activity-list > li.activity-item {
   margin: 0 !important;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03) !important;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+body.groups.single-item #buddypress #item-body #activity-stream .activity-content {
+  width: 100% !important;
+  max-width: 100% !important;
 }
 
 body.groups.single-item #activity-stream ul.activity-list > li.activity-item:hover {
