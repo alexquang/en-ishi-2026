@@ -1418,7 +1418,41 @@ function pt_render_system_membership_list($args = []) {
         $query_args['order']   = 'DESC';
     }
 
-    if ($search !== '') {
+    if ($mode === 'members' && $group_id > 0 && function_exists('buddypress')) {
+        global $wpdb;
+        $bp = buddypress();
+        $members_table = isset($bp->groups->table_name_members) ? $bp->groups->table_name_members : ($wpdb->prefix . 'bp_groups_members');
+        $joined_ids = array_map(
+            'intval',
+            (array) $wpdb->get_col(
+                $wpdb->prepare(
+                    "SELECT user_id FROM {$members_table} WHERE group_id = %d AND is_confirmed = 1 AND is_banned = 0",
+                    $group_id
+                )
+            )
+        );
+        $joined_ids = array_values(array_unique(array_filter($joined_ids)));
+
+        if (empty($joined_ids)) {
+            return [
+                'html'  => '<div class="pt-members-empty"><p>' . esc_html__('No members have joined this group yet.', 'buddyx-child') . '</p></div>',
+                'total' => 0,
+            ];
+        }
+
+        if ($search !== '') {
+            $matched_ids = pt_search_user_ids_by_term($search);
+            $joined_ids  = array_values(array_intersect($joined_ids, $matched_ids));
+            if (empty($joined_ids)) {
+                return [
+                    'html'  => '<div class="pt-members-empty"><p>' . esc_html__('No members found matching your search.', 'buddyx-child') . '</p></div>',
+                    'total' => 0,
+                ];
+            }
+        }
+
+        $query_args['include'] = $joined_ids;
+    } elseif ($search !== '') {
         $matched_ids = pt_search_user_ids_by_term($search);
         if (empty($matched_ids)) {
             return [

@@ -5,8 +5,14 @@
  * @since 3.0.0
  */
 
+$group_id     = function_exists('bp_get_current_group_id') ? (int) bp_get_current_group_id() : 0;
 $initial_list = function_exists('pt_render_system_membership_list')
-    ? pt_render_system_membership_list(['orderby' => 'newest', 'page' => 1])
+    ? pt_render_system_membership_list([
+        'orderby'  => 'newest',
+        'page'     => 1,
+        'mode'     => 'members',
+        'group_id' => $group_id,
+    ])
     : ['html' => '', 'total' => 0];
 ?>
 
@@ -38,6 +44,12 @@ $initial_list = function_exists('pt_render_system_membership_list')
     <span class="pt-members-total-badge" id="pt-members-total-badge"><?php echo esc_html((string) ($initial_list['total'] ?? 0)); ?></span>
 </h2>
 
-<div id="members-group-list" class="group_members dir-list pt-system-members-wrap" data-ajax-url="<?php echo esc_url(admin_url('admin-ajax.php')); ?>">
+<div
+    id="members-group-list"
+    class="group_members dir-list pt-system-members-wrap"
+    data-mode="members"
+    data-group-id="<?php echo esc_attr((string) $group_id); ?>"
+    data-ajax-url="<?php echo esc_url(admin_url('admin-ajax.php')); ?>"
+>
     <?php echo $initial_list['html']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 </div><!-- .group_members.dir-list -->
