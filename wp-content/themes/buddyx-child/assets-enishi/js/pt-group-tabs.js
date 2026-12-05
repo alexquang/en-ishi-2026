@@ -5,6 +5,19 @@
     return;
   }
 
+  function detachGroupStickySidebar() {
+    if (window.jQuery) {
+      window.jQuery('.site-wrapper.group-home .sticky-sidebar').trigger('sticky_kit:detach');
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', detachGroupStickySidebar);
+  } else {
+    detachGroupStickySidebar();
+  }
+  window.addEventListener('load', detachGroupStickySidebar);
+
   var activeController = null;
 
   function normalizeUrl(url) {

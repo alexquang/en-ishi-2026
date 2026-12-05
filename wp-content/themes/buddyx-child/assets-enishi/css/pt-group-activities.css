@@ -34,6 +34,18 @@ body.groups.single-item #buddypress.buddypress-wrap {
   }
 }
 
+body.groups.single-item .site-wrapper.group-home #secondary.widget-area,
+body.groups.single-item .site-wrapper.group-home #secondary.widget-area .sticky-sidebar,
+body.groups.single-item .site-wrapper.group-home #secondary.widget-area .sticky-sidebar.is_stuck {
+  position: static !important;
+  top: auto !important;
+  left: auto !important;
+  right: auto !important;
+  bottom: auto !important;
+  width: 100% !important;
+  transform: none !important;
+}
+
 /* Unified Group Header Card */
 body.groups.single-item #item-header.groups-header {
   position: relative;
