@@ -1257,27 +1257,30 @@ add_filter('bp_after_nouveau_ajax_get_users_to_invite_parse_args', static functi
     return $r;
 }, 20);
 
-add_filter('bp_user_query_uid_clauses', static function ($sql, $query) {
+/**
+ * Tìm danh sách User IDs theo từ khóa: tên, email, số điện thoại, alias (@username / user_nicename / nickname).
+ */
+function pt_search_user_ids_by_term($raw_term) {
     global $wpdb;
 
-    if (!wp_doing_ajax() || (($_REQUEST['action'] ?? '') !== 'groups_get_group_potential_invites')) {
-        return $sql;
-    }
-
-    $raw_term = isset($query->query_vars['search_terms']) ? (string) $query->query_vars['search_terms'] : '';
-    $term     = ltrim(trim($raw_term), '@');
+    $term = ltrim(trim((string) $raw_term), '@');
     if ($term === '') {
-        return $sql;
+        return [];
     }
 
-    $like     = '%' . $wpdb->esc_like($term) . '%';
-    $digits   = preg_replace('/\D+/', '', $term);
-    $all_ids  = [];
+    $like    = '%' . $wpdb->esc_like($term) . '%';
+    $digits  = preg_replace('/\D+/', '', $term);
+    $all_ids = [];
 
-    // 1. wp_users: user_login, user_nicename, display_name
+    // 1. wp_users: user_login, user_nicename, display_name, user_email
     $u_ids = $wpdb->get_col(
         $wpdb->prepare(
-            "SELECT ID FROM {$wpdb->users} WHERE user_login LIKE %s OR user_nicename LIKE %s OR display_name LIKE %s",
+            "SELECT ID FROM {$wpdb->users}
+             WHERE user_login LIKE %s
+                OR user_nicename LIKE %s
+                OR display_name LIKE %s
+                OR user_email LIKE %s",
+            $like,
             $like,
             $like,
             $like
@@ -1350,7 +1353,16 @@ add_filter('bp_user_query_uid_clauses', static function ($sql, $query) {
         }
     }
 
-    $all_ids = array_values(array_unique(array_filter($all_ids)));
+    return array_values(array_unique(array_filter($all_ids)));
+}
+
+add_filter('bp_user_query_uid_clauses', static function ($sql, $query) {
+    if (!wp_doing_ajax() || (($_REQUEST['action'] ?? '') !== 'groups_get_group_potential_invites')) {
+        return $sql;
+    }
+
+    $raw_term = isset($query->query_vars['search_terms']) ? (string) $query->query_vars['search_terms'] : '';
+    $all_ids  = pt_search_user_ids_by_term($raw_term);
     if (!empty($all_ids)) {
         $id_list = implode(',', $all_ids);
         $uid_col = !empty($query->uid_name) ? $query->uid_name : 'ID';
@@ -1363,6 +1375,148 @@ add_filter('bp_user_query_uid_clauses', static function ($sql, $query) {
 
     return $sql;
 }, 20, 2);
+
+/**
+ * Render danh sách tất cả thành viên trong hệ thống cho tab Members (Membership List),
+ * hỗ trợ tìm kiếm theo tên, email, số điện thoại, alias và sắp xếp.
+ */
+function pt_render_system_membership_list($args = []) {
+    $search   = isset($args['search']) ? sanitize_text_field(wp_unslash((string) $args['search'])) : '';
+    $orderby  = isset($args['orderby']) ? sanitize_key((string) $args['orderby']) : 'newest';
+    $page     = max(1, (int) ($args['page'] ?? 1));
+    $per_page = max(1, min(48, (int) ($args['per_page'] ?? 20)));
+
+    $query_args = [
+        'number'      => $per_page,
+        'paged'       => $page,
+        'count_total' => true,
+        'fields'      => 'all',
+    ];
+
+    if ($orderby === 'alphabetical') {
+        $query_args['orderby'] = 'display_name';
+        $query_args['order']   = 'ASC';
+    } elseif ($orderby === 'active') {
+        $query_args['orderby'] = 'meta_value';
+        $query_args['meta_key'] = 'last_activity';
+        $query_args['order']   = 'DESC';
+    } else {
+        $query_args['orderby'] = 'registered';
+        $query_args['order']   = 'DESC';
+    }
+
+    if ($search !== '') {
+        $matched_ids = pt_search_user_ids_by_term($search);
+        if (empty($matched_ids)) {
+            return [
+                'html'  => '<div class="pt-members-empty"><p>' . esc_html__('No members found matching your search.', 'buddyx-child') . '</p></div>',
+                'total' => 0,
+            ];
+        }
+        $query_args['include'] = $matched_ids;
+    }
+
+    $user_query = new WP_User_Query($query_args);
+    $users      = $user_query->get_results();
+    $total      = (int) $user_query->get_total();
+
+    if (empty($users)) {
+        return [
+            'html'  => '<div class="pt-members-empty"><p>' . esc_html__('No members found.', 'buddyx-child') . '</p></div>',
+            'total' => 0,
+        ];
+    }
+
+    $current_user_id = get_current_user_id();
+    ob_start();
+    ?>
+    <ul id="members-list" class="item-list members-list bp-list grid two pt-system-members-grid">
+        <?php foreach ($users as $user) :
+            $uid          = (int) $user->ID;
+            $profile_url  = function_exists('bp_members_get_user_url')
+                ? bp_members_get_user_url($uid)
+                : (function_exists('bp_core_get_user_domain') ? bp_core_get_user_domain($uid) : get_author_posts_url($uid));
+            $display_name = $user->display_name ?: $user->user_login;
+            $alias        = $user->user_nicename ?: $user->user_login;
+            $avatar_html  = function_exists('bp_core_fetch_avatar')
+                ? bp_core_fetch_avatar([
+                    'item_id' => $uid,
+                    'type'    => 'thumb',
+                    'width'   => 52,
+                    'height'  => 52,
+                    'class'   => 'avatar',
+                ])
+                : get_avatar($uid, 52);
+
+            $last_activity = function_exists('bp_get_user_last_activity') ? bp_get_user_last_activity($uid) : '';
+            $activity_text = $last_activity
+                ? sprintf(__('Active %s', 'buddyx-child'), bp_core_time_since($last_activity))
+                : sprintf(__('Joined %s', 'buddyx-child'), date_i18n(get_option('date_format'), strtotime($user->user_registered)));
+            ?>
+            <li class="item-entry pt-system-member-card" data-bp-item-id="<?php echo esc_attr($uid); ?>" data-bp-item-component="members">
+                <div class="list-wrap">
+                    <div class="item-avatar">
+                        <a href="<?php echo esc_url($profile_url); ?>">
+                            <?php echo $avatar_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                        </a>
+                    </div>
+                    <div class="item">
+                        <div class="item-block">
+                            <div class="member-info-wrapper">
+                                <h3 class="list-title member-name">
+                                    <a href="<?php echo esc_url($profile_url); ?>"><?php echo esc_html($display_name); ?></a>
+                                </h3>
+                                <p class="pt-member-alias">@<?php echo esc_html($alias); ?></p>
+                                <p class="joined item-meta"><?php echo esc_html($activity_text); ?></p>
+                            </div>
+                            <div class="member-action-wrapper">
+                                <div class="members-meta action">
+                                    <?php
+                                    if (is_user_logged_in() && $current_user_id !== $uid && function_exists('bp_add_friend_button')) {
+                                        bp_add_friend_button($uid);
+                                    } else {
+                                        echo '<div class="generic-button"><a class="button" href="' . esc_url($profile_url) . '">' . esc_html__('View Profile', 'buddyx-child') . '</a></div>';
+                                    }
+                                    ?>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </li>
+        <?php endforeach; ?>
+    </ul>
+    <?php
+    $total_pages = (int) ceil($total / $per_page);
+    if ($total_pages > 1) :
+        ?>
+        <div class="pt-members-pagination">
+            <?php if ($page > 1) : ?>
+                <button type="button" class="pt-page-btn" data-page="<?php echo esc_attr($page - 1); ?>">&laquo; <?php esc_html_e('Prev', 'buddyx-child'); ?></button>
+            <?php endif; ?>
+            <span class="pt-page-info"><?php echo esc_html(sprintf(__('Page %1$d of %2$d', 'buddyx-child'), $page, $total_pages)); ?></span>
+            <?php if ($page < $total_pages) : ?>
+                <button type="button" class="pt-page-btn" data-page="<?php echo esc_attr($page + 1); ?>"><?php esc_html_e('Next', 'buddyx-child'); ?> &raquo;</button>
+            <?php endif; ?>
+        </div>
+    <?php endif;
+
+    return [
+        'html'  => ob_get_clean(),
+        'total' => $total,
+    ];
+}
+
+add_action('wp_ajax_pt_group_membership_search', 'pt_ajax_group_membership_search');
+add_action('wp_ajax_nopriv_pt_group_membership_search', 'pt_ajax_group_membership_search');
+function pt_ajax_group_membership_search() {
+    $res = pt_render_system_membership_list([
+        'search'  => $_REQUEST['search'] ?? '',
+        'orderby' => $_REQUEST['orderby'] ?? 'newest',
+        'page'    => $_REQUEST['page'] ?? 1,
+    ]);
+    wp_send_json_success($res);
+}
 
 add_filter('bp_nouveau_get_nav_link_text', function ($link_text, $nav_item, $displayed_nav) {
 

@@ -275,4 +275,85 @@
   window.addEventListener('popstate', function () {
     loadGroupTab(window.location.href, false);
   });
+
+  // Live Search, Sort & Pagination for Group Members Tab (System Membership List)
+  var memberSearchTimer = null;
+  var memberSearchController = null;
+
+  function fetchGroupMembershipList(page) {
+    var wrap = document.getElementById('members-group-list');
+    if (!wrap || !wrap.classList.contains('pt-system-members-wrap')) {
+      return;
+    }
+
+    var ajaxUrl = wrap.getAttribute('data-ajax-url');
+    if (!ajaxUrl) {
+      return;
+    }
+
+    var searchInput = document.getElementById('pt-group-members-search');
+    var orderbySelect = document.getElementById('pt-group-members-orderby');
+    var searchVal = searchInput ? searchInput.value.trim() : '';
+    var orderbyVal = orderbySelect ? orderbySelect.value : 'newest';
+
+    if (memberSearchController) {
+      memberSearchController.abort();
+    }
+    memberSearchController = new AbortController();
+
+    wrap.classList.add('is-searching');
+
+    var params = new URLSearchParams();
+    params.append('action', 'pt_group_membership_search');
+    params.append('search', searchVal);
+    params.append('orderby', orderbyVal);
+    params.append('page', String(page || 1));
+
+    fetch(ajaxUrl + '?' + params.toString(), {
+      method: 'GET',
+      credentials: 'same-origin',
+      signal: memberSearchController.signal
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (json) {
+        if (json && json.success && json.data) {
+          wrap.innerHTML = json.data.html || '';
+          var badge = document.getElementById('pt-members-total-badge');
+          if (badge && typeof json.data.total !== 'undefined') {
+            badge.textContent = String(json.data.total);
+          }
+        }
+        wrap.classList.remove('is-searching');
+      })
+      .catch(function (err) {
+        if (err && err.name === 'AbortError') {
+          return;
+        }
+        wrap.classList.remove('is-searching');
+      });
+  }
+
+  document.addEventListener('input', function (e) {
+    if (e.target && e.target.id === 'pt-group-members-search') {
+      clearTimeout(memberSearchTimer);
+      memberSearchTimer = setTimeout(function () {
+        fetchGroupMembershipList(1);
+      }, 260);
+    }
+  });
+
+  document.addEventListener('change', function (e) {
+    if (e.target && e.target.id === 'pt-group-members-orderby') {
+      fetchGroupMembershipList(1);
+    }
+  });
+
+  document.addEventListener('click', function (e) {
+    var pageBtn = e.target.closest('.pt-members-pagination .pt-page-btn');
+    if (!pageBtn) {
+      return;
+    }
+    var page = parseInt(pageBtn.getAttribute('data-page') || '1', 10);
+    fetchGroupMembershipList(page);
+  });
 })();
