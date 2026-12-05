@@ -222,6 +222,21 @@
           .then(function () {
             itemBody.classList.remove('pt-tab-loading');
 
+            // Trigger BuddyPress Nouveau AJAX list loader if #item-body contains [data-bp-list] (e.g. Home activity stream)
+            var bpList = itemBody.querySelector('[data-bp-list]');
+            if (bpList && window.bp && window.bp.Nouveau && typeof window.bp.Nouveau.objectRequest === 'function') {
+              var bpObj = bpList.getAttribute('data-bp-list');
+              if (bpObj) {
+                window.bp.Nouveau.objectRequest({
+                  object: bpObj,
+                  scope: 'all',
+                  filter: '',
+                  search_terms: '',
+                  extras: {}
+                });
+              }
+            }
+
             // Re-init BuddyPress Nouveau activity/components if present
             if (window.jQuery) {
               window.jQuery(document).trigger('ptGroupTabLoaded', [url]);

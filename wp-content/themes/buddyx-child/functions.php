@@ -1198,6 +1198,17 @@ add_action('pt_buddymeet_group_opened', static function ($group_id, $opener_id, 
             pt_flush_all_notif_caches($member_id);
         }
     }
+
+    if (function_exists('pt_record_group_activity_log')) {
+        $opener_link = function_exists('bp_core_get_userlink') ? bp_core_get_userlink($opener_id) : esc_html($opener_name);
+        $group_link  = '<a href="' . esc_url($meet_url) . '">' . esc_html($group_name) . '</a>';
+        pt_record_group_activity_log(
+            $group_id,
+            $opener_id,
+            'group_meet_opened',
+            sprintf('%1$s opened a Meet room in %2$s', $opener_link, $group_link)
+        );
+    }
 }, 10, 3);
 
 /**
@@ -1577,7 +1588,130 @@ function pt_ajax_toggle_group_invite() {
         ]);
     }
 
+    if ($invited && function_exists('pt_record_group_activity_log') && function_exists('groups_get_group')) {
+        $grp          = groups_get_group($group_id);
+        $inviter_link = function_exists('bp_core_get_userlink') ? bp_core_get_userlink($current_uid) : '';
+        $invited_link = function_exists('bp_core_get_userlink') ? bp_core_get_userlink($user_id) : '';
+        $grp_url      = function_exists('bp_get_group_url') ? bp_get_group_url($grp) : bp_get_group_permalink($grp);
+        $grp_link     = '<a href="' . esc_url($grp_url) . '">' . esc_html($grp->name) . '</a>';
+        pt_record_group_activity_log(
+            $group_id,
+            $current_uid,
+            'group_member_invited',
+            sprintf('%1$s invited %2$s to join %3$s', $inviter_link, $invited_link, $grp_link),
+            '',
+            $user_id
+        );
+    }
+
     wp_send_json_success(['invited' => true]);
+}
+
+/**
+ * Helper ghi nhận mọi thao tác của user vào Group Activities.
+ */
+function pt_record_group_activity_log($group_id, $user_id, $type, $action_text, $content = '', $secondary_item_id = 0) {
+    $group_id = (int) $group_id;
+    $user_id  = (int) $user_id;
+    if ($group_id <= 0 || $user_id <= 0 || !function_exists('groups_record_activity') || !function_exists('groups_get_group')) {
+        return false;
+    }
+
+    $group = groups_get_group($group_id);
+    if (!$group || empty($group->id)) {
+        return false;
+    }
+
+    $group_url = function_exists('bp_get_group_url') ? bp_get_group_url($group) : bp_get_group_permalink($group);
+
+    return groups_record_activity([
+        'user_id'           => $user_id,
+        'action'            => $action_text,
+        'content'           => $content,
+        'primary_link'      => $group_url,
+        'component'         => 'groups',
+        'type'              => $type,
+        'item_id'           => $group_id,
+        'secondary_item_id' => (int) $secondary_item_id,
+        'hide_sitewide'     => ($group->status !== 'public'),
+    ]);
+}
+
+add_action('groups_leave_group', static function ($group_id, $user_id) {
+    $group    = groups_get_group($group_id);
+    $grp_url  = function_exists('bp_get_group_url') ? bp_get_group_url($group) : bp_get_group_permalink($group);
+    $u_link   = function_exists('bp_core_get_userlink') ? bp_core_get_userlink($user_id) : '';
+    $grp_link = '<a href="' . esc_url($grp_url) . '">' . esc_html($group->name) . '</a>';
+    pt_record_group_activity_log($group_id, $user_id, 'left_group', sprintf('%1$s left the group %2$s', $u_link, $grp_link));
+}, 10, 2);
+
+add_action('groups_accept_invite', static function ($user_id, $group_id) {
+    $group    = groups_get_group($group_id);
+    $grp_url  = function_exists('bp_get_group_url') ? bp_get_group_url($group) : bp_get_group_permalink($group);
+    $u_link   = function_exists('bp_core_get_userlink') ? bp_core_get_userlink($user_id) : '';
+    $grp_link = '<a href="' . esc_url($grp_url) . '">' . esc_html($group->name) . '</a>';
+    pt_record_group_activity_log($group_id, $user_id, 'accepted_group_invite', sprintf('%1$s accepted an invitation to join %2$s', $u_link, $grp_link));
+}, 10, 2);
+
+add_action('groups_group_details_edited', static function ($group_id) {
+    $uid      = get_current_user_id();
+    $group    = groups_get_group($group_id);
+    $grp_url  = function_exists('bp_get_group_url') ? bp_get_group_url($group) : bp_get_group_permalink($group);
+    $u_link   = function_exists('bp_core_get_userlink') ? bp_core_get_userlink($uid) : '';
+    $grp_link = '<a href="' . esc_url($grp_url) . '">' . esc_html($group->name) . '</a>';
+    pt_record_group_activity_log($group_id, $uid, 'group_details_updated', sprintf('%1$s updated the details of group %2$s', $u_link, $grp_link));
+});
+
+add_action('groups_settings_updated', static function ($group_id) {
+    $uid      = get_current_user_id();
+    $group    = groups_get_group($group_id);
+    $grp_url  = function_exists('bp_get_group_url') ? bp_get_group_url($group) : bp_get_group_permalink($group);
+    $u_link   = function_exists('bp_core_get_userlink') ? bp_core_get_userlink($uid) : '';
+    $grp_link = '<a href="' . esc_url($grp_url) . '">' . esc_html($group->name) . '</a>';
+    pt_record_group_activity_log($group_id, $uid, 'group_settings_updated', sprintf('%1$s updated the settings of group %2$s', $u_link, $grp_link));
+});
+
+add_action('groups_avatar_uploaded', static function ($group_id) {
+    $uid      = get_current_user_id();
+    $group    = groups_get_group($group_id);
+    $grp_url  = function_exists('bp_get_group_url') ? bp_get_group_url($group) : bp_get_group_permalink($group);
+    $u_link   = function_exists('bp_core_get_userlink') ? bp_core_get_userlink($uid) : '';
+    $grp_link = '<a href="' . esc_url($grp_url) . '">' . esc_html($group->name) . '</a>';
+    pt_record_group_activity_log($group_id, $uid, 'group_avatar_updated', sprintf('%1$s updated the profile photo of group %2$s', $u_link, $grp_link));
+});
+
+add_action('groups_cover_image_uploaded', static function ($group_id) {
+    $uid      = get_current_user_id();
+    $group    = groups_get_group($group_id);
+    $grp_url  = function_exists('bp_get_group_url') ? bp_get_group_url($group) : bp_get_group_permalink($group);
+    $u_link   = function_exists('bp_core_get_userlink') ? bp_core_get_userlink($uid) : '';
+    $grp_link = '<a href="' . esc_url($grp_url) . '">' . esc_html($group->name) . '</a>';
+    pt_record_group_activity_log($group_id, $uid, 'group_cover_updated', sprintf('%1$s updated the cover photo of group %2$s', $u_link, $grp_link));
+});
+
+foreach ([
+    'groups_promoted_member' => ['type' => 'group_member_promoted', 'verb' => 'promoted'],
+    'groups_demoted_member'  => ['type' => 'group_member_demoted', 'verb' => 'demoted'],
+    'groups_banned_member'   => ['type' => 'group_member_banned', 'verb' => 'banned'],
+    'groups_unbanned_member' => ['type' => 'group_member_unbanned', 'verb' => 'unbanned'],
+    'groups_remove_member'   => ['type' => 'group_member_removed', 'verb' => 'removed'],
+] as $pt_hook => $pt_meta) {
+    add_action($pt_hook, static function ($group_id, $target_user_id) use ($pt_meta) {
+        $actor_id = get_current_user_id() ?: (int) $target_user_id;
+        $group    = groups_get_group($group_id);
+        $grp_url  = function_exists('bp_get_group_url') ? bp_get_group_url($group) : bp_get_group_permalink($group);
+        $actor    = function_exists('bp_core_get_userlink') ? bp_core_get_userlink($actor_id) : '';
+        $target   = function_exists('bp_core_get_userlink') ? bp_core_get_userlink($target_user_id) : '';
+        $grp_link = '<a href="' . esc_url($grp_url) . '">' . esc_html($group->name) . '</a>';
+        pt_record_group_activity_log(
+            $group_id,
+            $actor_id,
+            $pt_meta['type'],
+            sprintf('%1$s %2$s %3$s in %4$s', $actor, $pt_meta['verb'], $target, $grp_link),
+            '',
+            $target_user_id
+        );
+    }, 10, 2);
 }
 
 add_filter('bp_nouveau_get_nav_link_text', function ($link_text, $nav_item, $displayed_nav) {
