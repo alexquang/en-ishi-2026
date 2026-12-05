@@ -723,6 +723,12 @@ body.groups.single-item .site-wrapper.group-home #secondary.widget-area .widget 
   box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03) !important;
 }
 
+body.groups.single-item #secondary.widget-area .widget:has(.bp-latest-activities-block),
+body.groups.single-item #secondary.widget-area .widget:has(.bp-latest-activities),
+body.groups.single-item #secondary.widget-area .widget_bp_latest_activities {
+  display: none !important;
+}
+
 body.groups.single-item .site-wrapper.group-home #secondary.widget-area .widget-title {
   margin: 0 0 12px !important;
   padding: 0 0 10px !important;

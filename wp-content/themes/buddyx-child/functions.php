@@ -1994,6 +1994,22 @@ add_action('bp_after_group_activity_content', static function () {
     <?php
 });
 
+/**
+ * Ẩn widget "Latest updates" ở sidebar bên phải trên trang chi tiết Group.
+ */
+add_filter('render_block', static function ($block_content, $block) {
+    if (
+        !is_admin()
+        && function_exists('bp_is_group')
+        && bp_is_group()
+        && !empty($block['blockName'])
+        && $block['blockName'] === 'bp/latest-activities'
+    ) {
+        return '';
+    }
+    return $block_content;
+}, 10, 2);
+
 add_filter('bp_nouveau_get_nav_link_text', function ($link_text, $nav_item, $displayed_nav) {
 
     if (
