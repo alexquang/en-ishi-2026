@@ -40,6 +40,11 @@
     var userName = cfg.userName || "Guest";
     var userAvatar = cfg.userAvatar || "";
 
+    if (root.dataset.ptZmeetActiveRoom === roomName && root.querySelector(".pt-zmeet-root") && !root.querySelector(".pt-zmeet-overlay")) {
+      return;
+    }
+    root.dataset.ptZmeetActiveRoom = roomName;
+
     var localStream = null;
     var screenStream = null;
     var peer = null;
@@ -88,10 +93,10 @@
             "</div>" +
             '<div class="pt-zmeet-chat-list" id="ptZmeetChatList"></div>' +
             '<div class="pt-zmeet-participants-list" id="ptZmeetParticipantsList" style="display:none;"></div>' +
-            '<form class="pt-zmeet-chat-form" id="ptZmeetChatForm">' +
+            '<div class="pt-zmeet-chat-form" id="ptZmeetChatForm">' +
               '<input type="text" id="ptZmeetChatInput" placeholder="Send a message..." autocomplete="off" />' +
-              '<button type="submit">Send</button>' +
-            "</form>" +
+              '<button type="button" id="ptZmeetChatSendBtn">Send</button>' +
+            "</div>" +
           "</aside>" +
         "</div>" +
         '<div class="pt-zmeet-controls">' +
@@ -111,6 +116,7 @@
     var participantsListEl = root.querySelector("#ptZmeetParticipantsList");
     var chatFormEl = root.querySelector("#ptZmeetChatForm");
     var chatInputEl = root.querySelector("#ptZmeetChatInput");
+    var chatSendBtn = root.querySelector("#ptZmeetChatSendBtn");
     var micBtn = root.querySelector("#ptZmeetMicBtn");
     var camBtn = root.querySelector("#ptZmeetCamBtn");
     var screenBtn = root.querySelector("#ptZmeetScreenBtn");
@@ -353,6 +359,7 @@
 
     function leaveMeeting(showEndedOverlay) {
       isJoined = false;
+      delete root.dataset.ptZmeetActiveRoom;
       if (syncTimer) {
         clearInterval(syncTimer);
         syncTimer = null;
@@ -419,12 +426,40 @@
       }
     }
 
-    async function startMeeting() {
-      if (typeof window.Peer === "undefined") {
-        statusTextEl.textContent = "PeerJS not loaded";
-        return;
+    function ensurePeerJsLoaded() {
+      if (typeof window.Peer !== "undefined") {
+        return Promise.resolve(true);
       }
+      return new Promise(function (resolve) {
+        var existing = document.querySelector('script[src*="peerjs"]');
+        var waitTicks = 0;
+        var checkTimer = setInterval(function () {
+          waitTicks++;
+          if (typeof window.Peer !== "undefined") {
+            clearInterval(checkTimer);
+            resolve(true);
+          } else if (waitTicks >= 20) {
+            clearInterval(checkTimer);
+            var fallbackScript = document.createElement("script");
+            fallbackScript.src = "https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js";
+            fallbackScript.onload = function () {
+              resolve(typeof window.Peer !== "undefined");
+            };
+            fallbackScript.onerror = function () {
+              resolve(false);
+            };
+            document.head.appendChild(fallbackScript);
+          }
+        }, 150);
+        if (!existing) {
+          var s = document.createElement("script");
+          s.src = "https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js";
+          document.head.appendChild(s);
+        }
+      });
+    }
 
+    async function startMeeting() {
       try {
         localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
         isMicOn = true;
@@ -449,6 +484,28 @@
       createOrUpdateTile("local", userName, userAvatar, localStream, true, isMicOn, isCamOn);
       renderParticipantsList();
 
+      var hasPeerLib = await ensurePeerJsLoaded();
+      if (!hasPeerLib || typeof window.Peer === "undefined") {
+        myPeerId = "http-" + Math.random().toString(36).slice(2, 10);
+        isJoined = true;
+        statusTextEl.textContent = "Connected";
+        syncRoomWithServer();
+        syncTimer = setInterval(syncRoomWithServer, 2500);
+        return;
+      }
+
+      var fallbackTimer = setTimeout(function () {
+        if (!isJoined) {
+          myPeerId = "http-" + Math.random().toString(36).slice(2, 10);
+          isJoined = true;
+          statusTextEl.textContent = "Connected";
+          syncRoomWithServer();
+          if (!syncTimer) {
+            syncTimer = setInterval(syncRoomWithServer, 2500);
+          }
+        }
+      }, 4000);
+
       peer = new window.Peer(undefined, {
         debug: 1,
         config: {
@@ -460,11 +517,14 @@
       });
 
       peer.on("open", function (id) {
+        clearTimeout(fallbackTimer);
         myPeerId = id;
         isJoined = true;
         statusTextEl.textContent = "Connected";
         syncRoomWithServer();
-        syncTimer = setInterval(syncRoomWithServer, 2500);
+        if (!syncTimer) {
+          syncTimer = setInterval(syncRoomWithServer, 2500);
+        }
       });
 
       peer.on("call", function (call) {
@@ -473,7 +533,15 @@
       });
 
       peer.on("error", function () {
-        statusTextEl.textContent = "Reconnecting...";
+        if (!isJoined) {
+          myPeerId = "http-" + Math.random().toString(36).slice(2, 10);
+          isJoined = true;
+          statusTextEl.textContent = "Connected";
+          syncRoomWithServer();
+          if (!syncTimer) {
+            syncTimer = setInterval(syncRoomWithServer, 2500);
+          }
+        }
       });
     }
 
@@ -554,13 +622,15 @@
           b.classList.toggle("is-active", b === tabBtn);
         });
         chatListEl.style.display = activeTab === "chat" ? "flex" : "none";
-        chatFormEl.style.display = activeTab === "chat" ? "flex" : "none";
+        if (chatFormEl) {
+          chatFormEl.style.display = activeTab === "chat" ? "flex" : "none";
+        }
         participantsListEl.style.display = activeTab === "participants" ? "flex" : "none";
       });
     });
 
-    chatFormEl.addEventListener("submit", function (e) {
-      e.preventDefault();
+    function submitChatMessage() {
+      if (!chatInputEl) return;
       var text = chatInputEl.value.trim();
       if (!text) return;
       chatInputEl.value = "";
@@ -585,7 +655,23 @@
           }
         })
         .catch(function () {});
-    });
+    }
+
+    if (chatSendBtn) {
+      chatSendBtn.addEventListener("click", function (e) {
+        e.preventDefault();
+        submitChatMessage();
+      });
+    }
+
+    if (chatInputEl) {
+      chatInputEl.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          submitChatMessage();
+        }
+      });
+    }
 
     leaveBtn.addEventListener("click", function () {
       leaveMeeting(true);

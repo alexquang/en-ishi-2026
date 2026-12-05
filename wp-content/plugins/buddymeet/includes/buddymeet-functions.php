@@ -328,7 +328,7 @@ function buddymeet_render_jitsi_meet($room = null, $subject = null){
     global $bp;
     $group_id = bp_get_current_group_id();
 
-    if (is_user_logged_in() && $group_id > 0) {
+    if (is_user_logged_in() && $group_id > 0 && (is_null($room) || $room === '')) {
         do_action('pt_buddymeet_group_opened', (int) $group_id, get_current_user_id(), '');
     }
 

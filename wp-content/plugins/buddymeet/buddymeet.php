@@ -550,14 +550,17 @@ class BuddyMeet {
         $peer_url = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
 
         if (wp_doing_ajax()) {
+            $inline_out = '';
             if ($css_url) {
-                echo '<link rel="stylesheet" href="' . esc_url($css_url) . '" />';
+                $inline_out .= '<link rel="stylesheet" href="' . esc_url($css_url) . '" />';
             }
-            echo '<script src="' . esc_url($peer_url) . '"></script>';
+            $inline_out .= '<script src="' . esc_url($peer_url) . '"></script>';
             if ($js_url) {
-                echo '<script src="' . esc_url($js_url) . '"></script>';
+                $inline_out .= '<script src="' . esc_url($js_url) . '"></script>';
             }
-            echo '<script>if (typeof window.ptInitZoomMeet === "function") { window.ptInitZoomMeet(' . wp_json_encode($zoom_config) . '); }</script>';
+            $inline_out .= '<div id="meet" data-pt-zoom-config="' . esc_attr(wp_json_encode($zoom_config)) . '"></div>';
+            $inline_out .= '<script>if (typeof window.ptInitZoomMeet === "function") { window.ptInitZoomMeet(' . wp_json_encode($zoom_config) . '); }</script>';
+            return $inline_out;
         } else {
             if (file_exists($css_file)) {
                 wp_enqueue_style('pt-zoom-meet-css', get_stylesheet_directory_uri() . '/assets-enishi/css/pt-zoom-meet.css', array(), filemtime($css_file));
@@ -569,7 +572,7 @@ class BuddyMeet {
             }
         }
 
-        return '<div id="meet"></div>';
+        return '<div id="meet" data-pt-zoom-config="' . esc_attr(wp_json_encode($zoom_config)) . '"></div>';
     }
 
     public function get_jitsi_init_template(){

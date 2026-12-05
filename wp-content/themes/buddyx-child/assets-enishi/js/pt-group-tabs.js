@@ -1050,15 +1050,51 @@
     }
   });
 
+  function ensureZoomMeetMounted() {
+    var meetEl = document.querySelector('#meet[data-pt-zoom-config]');
+    if (!meetEl) {
+      return;
+    }
+    var rawCfg = meetEl.getAttribute('data-pt-zoom-config');
+    if (!rawCfg) {
+      return;
+    }
+    var parsedCfg = null;
+    try {
+      parsedCfg = JSON.parse(rawCfg);
+    } catch (e) {
+      return;
+    }
+    if (!parsedCfg) {
+      return;
+    }
+
+    var ticks = 0;
+    var timer = setInterval(function () {
+      ticks++;
+      if (typeof window.ptInitZoomMeet === 'function') {
+        clearInterval(timer);
+        window.ptInitZoomMeet(parsedCfg);
+      } else if (ticks >= 30) {
+        clearInterval(timer);
+      }
+    }, 150);
+  }
+
   if (window.jQuery) {
     window.jQuery(document).on('ptGroupTabLoaded', function () {
       initPrivateMeetForm();
+      ensureZoomMeetMounted();
     });
   }
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initPrivateMeetForm);
+    document.addEventListener('DOMContentLoaded', function () {
+      initPrivateMeetForm();
+      ensureZoomMeetMounted();
+    });
   } else {
     initPrivateMeetForm();
+    ensureZoomMeetMounted();
   }
 })();

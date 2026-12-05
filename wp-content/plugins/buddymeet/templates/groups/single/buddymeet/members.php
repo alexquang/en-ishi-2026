@@ -35,14 +35,35 @@ $initial_visible_limit = 5;
 
 do_action( 'bp_before_group_meet_member_content' ) ?>
 
+<?php if ( $room ) :
+    $pm_group_obj = function_exists( 'groups_get_current_group' ) ? groups_get_current_group() : null;
+    $pm_meet_url  = ( $pm_group_obj && function_exists( 'bp_get_group_url' ) )
+        ? trailingslashit( bp_get_group_url( $pm_group_obj ) ) . buddymeet_get_slug() . '/members/' . $room['id']
+        : '';
+    ?>
+    <div id="meet-wrapper" class="members-meet-parent group-meet pt-buddymeet-container" style="background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:16px;margin-bottom:20px;box-shadow:0 2px 10px rgba(15,23,42,0.04);">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid #f1f5f9;">
+            <div style="display:flex;align-items:center;gap:10px;">
+                <span style="width:10px;height:10px;border-radius:9999px;background:#10b981;display:inline-block;"></span>
+                <strong style="font-size:15px;color:#0f172a;"><?php echo esc_html( $room['name'] ); ?> — <?php esc_html_e( 'Private Meeting Room', 'buddymeet' ); ?></strong>
+            </div>
+            <?php if ( $pm_meet_url ) : ?>
+                <button type="button"
+                    onclick="navigator.clipboard && navigator.clipboard.writeText('<?php echo esc_js( $pm_meet_url ); ?>').then(() => { this.textContent = '<?php echo esc_js( __( 'Copied!', 'buddymeet' ) ); ?>'; setTimeout(() => { this.textContent = '<?php echo esc_js( __( 'Copy Room Link', 'buddymeet' ) ); ?>'; }, 2000); });"
+                    style="padding:7px 14px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;font-size:12.5px;font-weight:600;cursor:pointer;">
+                    <?php esc_html_e( 'Copy Room Link', 'buddymeet' ); ?>
+                </button>
+            <?php endif; ?>
+        </div>
+        <?php buddymeet_render_jitsi_meet( $room['id'], $room['name'] ); ?>
+    </div>
+<?php endif; ?>
+
 <form action="#" method="post" id="send-invite-form" class="standard-form pt-private-meet-form">
 
-    <div id="meet-wrapper" class="members-meet-parent">
-        <?php if($room):?>
-            <?php buddymeet_render_jitsi_meet($room['id'], $room['name']); ?>
-            <input type="hidden" name="room" id="room" value="<?php esc_attr_e($room['id']); ?>" />
-        <?php endif;?>
-    </div>
+    <?php if ( $room ) : ?>
+        <input type="hidden" name="room" id="room" value="<?php esc_attr_e( $room['id'] ); ?>" />
+    <?php endif; ?>
     <?php wp_nonce_field( 'buddymeet_members_delete_room', '_wpnonce_members_delete_room' ) ?>
 
     <div class="pt-pm-field">
