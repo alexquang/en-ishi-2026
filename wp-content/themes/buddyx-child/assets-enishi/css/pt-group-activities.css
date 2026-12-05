@@ -436,7 +436,8 @@ body.groups.single-item #item-body.pt-tab-loading::before {
   100% { background-position: -200% 0; }
 }
 
-body.groups.single-item #item-body h2.bp-screen-title {
+body.groups.single-item #item-body h2.bp-screen-title,
+body.groups.single-item #item-body #group-settings-form > h2 {
   margin: 0 0 16px !important;
   padding: 0 0 12px !important;
   border-bottom: 1px solid #f1f5f9;

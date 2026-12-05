@@ -104,9 +104,9 @@
         return;
       }
 
-      // Sync BuddyPress / WordPress localized data scripts if not already present (e.g. group_invites)
+      // Sync BuddyPress / WordPress localized data scripts if not already present (e.g. group_invites, bp-plupload, bp-avatar)
       var id = s.id || '';
-      if (id && (id.indexOf('bp-nouveau') !== -1 || id.indexOf('invite') !== -1 || id.indexOf('meet') !== -1)) {
+      if (id && (id.indexOf('bp-') !== -1 || id.indexOf('plupload') !== -1 || id.indexOf('invite') !== -1 || id.indexOf('meet') !== -1)) {
         if (!document.getElementById(id) && s.textContent.trim()) {
           scriptsToLoad.push({ type: 'inline', text: s.textContent, id: id });
         }
@@ -266,7 +266,7 @@
       return;
     }
 
-    var link = e.target.closest('#object-nav #group-primary-nav a');
+    var link = e.target.closest('#object-nav #group-primary-nav a, #item-body #subnav.bp-subnavs a');
     if (!link) {
       return;
     }
