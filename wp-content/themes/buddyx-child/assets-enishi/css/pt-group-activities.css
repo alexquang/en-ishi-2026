@@ -1506,6 +1506,101 @@ body.groups.single-item #item-body .pt-latest-update-body p:last-child {
   margin-bottom: 0;
 }
 
+/* Realtime Group Update Toast */
+.pt-group-toast-container {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 99999;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 380px;
+  width: calc(100vw - 32px);
+  pointer-events: none;
+}
+
+.pt-group-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-left: 4px solid #2563eb;
+  border-radius: 12px;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
+  font-family: var(--global-font-family, "Poppins", sans-serif);
+  animation: ptToastSlideIn 0.22s ease;
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+.pt-group-toast.is-leaving {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.pt-group-toast-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.pt-group-toast-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.pt-group-toast-msg {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #0f172a;
+}
+
+.pt-group-toast-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.pt-group-toast-view {
+  padding: 5px 10px !important;
+  border-radius: 7px !important;
+  border: 0 !important;
+  background: #eff6ff !important;
+  color: #1d4ed8 !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  cursor: pointer;
+}
+
+.pt-group-toast-close {
+  padding: 2px 6px !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: #64748b !important;
+  font-size: 16px !important;
+  line-height: 1 !important;
+  cursor: pointer;
+}
+
+@keyframes ptToastSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @media (max-width: 768px) {
   body.groups.single-item #buddypress.buddypress-wrap #group-invites-container .bp-invites-content ul.item-list,
   body.groups.single-item #item-body #members-group-list ul#member-list,

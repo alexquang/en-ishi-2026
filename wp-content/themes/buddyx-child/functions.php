@@ -163,6 +163,17 @@ function buddyx_child_enqueue_styles()
                 filemtime($group_tabs_js_path),
                 true
             );
+            $gid_for_js = function_exists('bp_get_current_group_id') ? (int) bp_get_current_group_id() : 0;
+            $grp_obj    = ($gid_for_js > 0 && function_exists('groups_get_group')) ? groups_get_group($gid_for_js) : null;
+            $grp_url    = $grp_obj
+                ? (function_exists('bp_get_group_url') ? bp_get_group_url($grp_obj) : bp_get_group_permalink($grp_obj))
+                : '';
+            wp_localize_script('pt-group-tabs', 'ptGroupTabsConfig', [
+                'groupId'       => $gid_for_js,
+                'groupUrl'      => $grp_url,
+                'ajaxUrl'       => admin_url('admin-ajax.php'),
+                'currentUserId' => get_current_user_id(),
+            ]);
         }
     }
 
@@ -1608,6 +1619,21 @@ function pt_ajax_toggle_group_invite() {
 
     if ($inv_action === 'uninvite' && function_exists('groups_uninvite_user')) {
         groups_uninvite_user($user_id, $group_id);
+        if (function_exists('pt_record_group_activity_log') && function_exists('groups_get_group')) {
+            $grp          = groups_get_group($group_id);
+            $inviter_link = function_exists('bp_core_get_userlink') ? bp_core_get_userlink($current_uid) : '';
+            $invited_link = function_exists('bp_core_get_userlink') ? bp_core_get_userlink($user_id) : '';
+            $grp_url      = function_exists('bp_get_group_url') ? bp_get_group_url($grp) : bp_get_group_permalink($grp);
+            $grp_link     = '<a href="' . esc_url($grp_url) . '">' . esc_html($grp->name) . '</a>';
+            pt_record_group_activity_log(
+                $group_id,
+                $current_uid,
+                'group_member_uninvited',
+                sprintf('%1$s canceled the invitation for %2$s in %3$s', $inviter_link, $invited_link, $grp_link),
+                '',
+                $user_id
+            );
+        }
         wp_send_json_success(['invited' => false]);
     }
 
@@ -1662,7 +1688,7 @@ function pt_record_group_activity_log($group_id, $user_id, $type, $action_text, 
 
     $group_url = function_exists('bp_get_group_url') ? bp_get_group_url($group) : bp_get_group_permalink($group);
 
-    return groups_record_activity([
+    $act_id = groups_record_activity([
         'user_id'           => $user_id,
         'action'            => $action_text,
         'content'           => $content,
@@ -1673,6 +1699,58 @@ function pt_record_group_activity_log($group_id, $user_id, $type, $action_text, 
         'secondary_item_id' => (int) $secondary_item_id,
         'hide_sitewide'     => ($group->status !== 'public'),
     ]);
+
+    // Gửi notification cho các thành viên khác trong group khi có cập nhật mới
+    if ($act_id && $type !== 'group_meet_opened' && function_exists('groups_get_group_members')) {
+        $cooldown_key = 'pt_grp_notif_' . $group_id . '_' . $user_id . '_' . sanitize_key($type);
+        if (!get_transient($cooldown_key)) {
+            set_transient($cooldown_key, 1, 10);
+            $plain_msg   = trim(wp_strip_all_tags((string) $action_text));
+            $members_res = groups_get_group_members([
+                'group_id'            => $group_id,
+                'exclude_admins_mods' => false,
+                'exclude_banned'      => true,
+                'per_page'            => 200,
+                'page'                => 1,
+            ]);
+            $members     = !empty($members_res['members']) && is_array($members_res['members']) ? $members_res['members'] : [];
+            $notif_svc   = function_exists('buddynext_service') ? buddynext_service('notifications') : null;
+            $has_bn_svc  = is_object($notif_svc) && method_exists($notif_svc, 'create');
+
+            foreach ($members as $member) {
+                $member_id = (int) ($member->ID ?? 0);
+                if ($member_id <= 0 || $member_id === $user_id) {
+                    continue;
+                }
+                if ($has_bn_svc) {
+                    try {
+                        $notif_svc->create([
+                            'recipient_id' => $member_id,
+                            'actor_id'     => $user_id,
+                            'sender_id'    => $user_id,
+                            'type'         => 'groups',
+                            'object_type'  => 'group_activity',
+                            'object_id'    => $group_id,
+                            'data'         => [
+                                'url'     => $group_url,
+                                'message' => $plain_msg,
+                            ],
+                            'url'          => $group_url,
+                            'title'        => $group->name,
+                            'message'      => $plain_msg,
+                            'body'         => $plain_msg,
+                        ]);
+                    } catch (\Throwable $e) {
+                    }
+                }
+                if (function_exists('pt_flush_all_notif_caches')) {
+                    pt_flush_all_notif_caches($member_id);
+                }
+            }
+        }
+    }
+
+    return $act_id;
 }
 
 add_action('groups_leave_group', static function ($group_id, $user_id) {
@@ -1750,6 +1828,105 @@ foreach ([
             $target_user_id
         );
     }, 10, 2);
+}
+
+add_action('groups_cover_image_deleted', static function ($group_id) {
+    $uid      = get_current_user_id();
+    $group    = groups_get_group($group_id);
+    $grp_url  = function_exists('bp_get_group_url') ? bp_get_group_url($group) : bp_get_group_permalink($group);
+    $u_link   = function_exists('bp_core_get_userlink') ? bp_core_get_userlink($uid) : '';
+    $grp_link = '<a href="' . esc_url($grp_url) . '">' . esc_html($group->name) . '</a>';
+    pt_record_group_activity_log($group_id, $uid, 'group_cover_deleted', sprintf('%1$s deleted the cover photo of group %2$s', $u_link, $grp_link));
+});
+
+add_action('groups_membership_requested', static function ($user_id, $admins, $group_id) {
+    $group    = groups_get_group($group_id);
+    $grp_url  = function_exists('bp_get_group_url') ? bp_get_group_url($group) : bp_get_group_permalink($group);
+    $u_link   = function_exists('bp_core_get_userlink') ? bp_core_get_userlink($user_id) : '';
+    $grp_link = '<a href="' . esc_url($grp_url) . '">' . esc_html($group->name) . '</a>';
+    pt_record_group_activity_log($group_id, $user_id, 'group_membership_requested', sprintf('%1$s requested to join group %2$s', $u_link, $grp_link));
+}, 10, 3);
+
+add_action('groups_membership_accepted', static function ($user_id, $group_id) {
+    $group    = groups_get_group($group_id);
+    $grp_url  = function_exists('bp_get_group_url') ? bp_get_group_url($group) : bp_get_group_permalink($group);
+    $u_link   = function_exists('bp_core_get_userlink') ? bp_core_get_userlink($user_id) : '';
+    $grp_link = '<a href="' . esc_url($grp_url) . '">' . esc_html($group->name) . '</a>';
+    pt_record_group_activity_log($group_id, $user_id, 'group_membership_accepted', sprintf('%1$s joined group %2$s', $u_link, $grp_link));
+}, 10, 2);
+
+add_action('groups_membership_rejected', static function ($user_id, $group_id) {
+    $actor_id = get_current_user_id() ?: (int) $user_id;
+    $group    = groups_get_group($group_id);
+    $grp_url  = function_exists('bp_get_group_url') ? bp_get_group_url($group) : bp_get_group_permalink($group);
+    $u_link   = function_exists('bp_core_get_userlink') ? bp_core_get_userlink($user_id) : '';
+    $grp_link = '<a href="' . esc_url($grp_url) . '">' . esc_html($group->name) . '</a>';
+    pt_record_group_activity_log($group_id, $actor_id, 'group_membership_rejected', sprintf("%1\$s's membership request was declined in %2\$s", $u_link, $grp_link), '', $user_id);
+}, 10, 2);
+
+/**
+ * Polling hoạt động mới trong Group để hiển thị Toast realtime cho user đang xem Group.
+ */
+add_action('wp_ajax_pt_poll_group_activity', 'pt_ajax_poll_group_activity');
+add_action('wp_ajax_nopriv_pt_poll_group_activity', 'pt_ajax_poll_group_activity');
+function pt_ajax_poll_group_activity() {
+    global $wpdb;
+
+    $group_id = isset($_REQUEST['group_id']) ? (int) $_REQUEST['group_id'] : 0;
+    $last_id  = isset($_REQUEST['last_id']) ? (int) $_REQUEST['last_id'] : 0;
+
+    if ($group_id <= 0 || !function_exists('buddypress')) {
+        wp_send_json_success(['last_id' => 0, 'items' => []]);
+    }
+
+    $bp        = buddypress();
+    $act_table = isset($bp->activity->table_name) ? $bp->activity->table_name : ($wpdb->prefix . 'bp_activity');
+
+    if ($last_id <= 0) {
+        $max_id = (int) $wpdb->get_var(
+            $wpdb->prepare(
+                "SELECT MAX(id) FROM {$act_table} WHERE component = 'groups' AND item_id = %d",
+                $group_id
+            )
+        );
+        wp_send_json_success(['last_id' => $max_id, 'items' => []]);
+    }
+
+    $rows = $wpdb->get_results(
+        $wpdb->prepare(
+            "SELECT id, user_id, action, date_recorded
+             FROM {$act_table}
+             WHERE component = 'groups' AND item_id = %d AND id > %d
+             ORDER BY id ASC
+             LIMIT 10",
+            $group_id,
+            $last_id
+        )
+    );
+
+    $items   = [];
+    $new_max = $last_id;
+    foreach ((array) $rows as $row) {
+        $aid = (int) $row->id;
+        if ($aid > $new_max) {
+            $new_max = $aid;
+        }
+        $uid         = (int) $row->user_id;
+        $avatar_url  = function_exists('bp_core_fetch_avatar')
+            ? bp_core_fetch_avatar(['item_id' => $uid, 'type' => 'thumb', 'html' => false])
+            : get_avatar_url($uid);
+        $items[] = [
+            'id'      => $aid,
+            'user_id' => $uid,
+            'avatar'  => $avatar_url,
+            'message' => trim(wp_strip_all_tags((string) $row->action)),
+        ];
+    }
+
+    wp_send_json_success([
+        'last_id' => $new_max,
+        'items'   => $items,
+    ]);
 }
 
 /**

@@ -437,4 +437,105 @@
         inviteBtn.disabled = false;
       });
   });
+
+  // Live Toast Notification for Group Updates
+  var groupCfg = window.ptGroupTabsConfig || {};
+  var groupId = parseInt(groupCfg.groupId || '0', 10);
+  var pollAjaxUrl = groupCfg.ajaxUrl || '';
+  var currentUserId = parseInt(groupCfg.currentUserId || '0', 10);
+  var groupUrl = groupCfg.groupUrl || '';
+  var lastActivityId = 0;
+
+  function ensureToastContainer() {
+    var box = document.getElementById('pt-group-toast-container');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'pt-group-toast-container';
+      box.className = 'pt-group-toast-container';
+      document.body.appendChild(box);
+    }
+    return box;
+  }
+
+  function showGroupToast(item) {
+    if (!item || !item.message) {
+      return;
+    }
+    var box = ensureToastContainer();
+    var toast = document.createElement('div');
+    toast.className = 'pt-group-toast';
+
+    var avatarHtml = item.avatar
+      ? '<img src="' + item.avatar.replace(/"/g, '&quot;') + '" alt="" class="pt-group-toast-avatar" />'
+      : '';
+
+    var msgSpan = document.createElement('span');
+    msgSpan.className = 'pt-group-toast-msg';
+    msgSpan.textContent = item.message;
+
+    toast.innerHTML = avatarHtml + '<div class="pt-group-toast-body"></div><div class="pt-group-toast-actions"><button type="button" class="pt-group-toast-view">View</button><button type="button" class="pt-group-toast-close" aria-label="Close">&times;</button></div>';
+    toast.querySelector('.pt-group-toast-body').appendChild(msgSpan);
+
+    toast.querySelector('.pt-group-toast-view').addEventListener('click', function () {
+      toast.remove();
+      if (groupUrl) {
+        loadGroupTab(groupUrl, true);
+      }
+    });
+
+    toast.querySelector('.pt-group-toast-close').addEventListener('click', function () {
+      toast.remove();
+    });
+
+    box.appendChild(toast);
+    setTimeout(function () {
+      if (toast.parentNode) {
+        toast.classList.add('is-leaving');
+        setTimeout(function () {
+          if (toast.parentNode) {
+            toast.remove();
+          }
+        }, 250);
+      }
+    }, 7000);
+  }
+
+  function pollGroupActivity() {
+    if (!groupId || !pollAjaxUrl || document.visibilityState !== 'visible') {
+      return;
+    }
+
+    var params = new URLSearchParams();
+    params.append('action', 'pt_poll_group_activity');
+    params.append('group_id', String(groupId));
+    params.append('last_id', String(lastActivityId));
+
+    fetch(pollAjaxUrl + '?' + params.toString(), {
+      method: 'GET',
+      credentials: 'same-origin'
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (json) {
+        if (!json || !json.success || !json.data) {
+          return;
+        }
+        var wasInit = lastActivityId === 0;
+        if (typeof json.data.last_id === 'number' && json.data.last_id > lastActivityId) {
+          lastActivityId = json.data.last_id;
+        }
+        if (!wasInit && Array.isArray(json.data.items)) {
+          json.data.items.forEach(function (item) {
+            if (!currentUserId || parseInt(item.user_id, 10) !== currentUserId) {
+              showGroupToast(item);
+            }
+          });
+        }
+      })
+      .catch(function () {});
+  }
+
+  if (groupId > 0 && pollAjaxUrl) {
+    pollGroupActivity();
+    setInterval(pollGroupActivity, 10000);
+  }
 })();
