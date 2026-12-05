@@ -1474,9 +1474,70 @@ function pt_render_system_membership_list($args = []) {
         $query_args['include'] = $matched_ids;
     }
 
-    $user_query = new WP_User_Query($query_args);
-    $users      = $user_query->get_results();
-    $total      = (int) $user_query->get_total();
+    if ($mode === 'invite' && $group_id > 0) {
+        $invited_ids = [];
+        if (function_exists('groups_get_invites')) {
+            $inv_objs = groups_get_invites([
+                'item_id'     => $group_id,
+                'invite_sent' => 'sent',
+                'per_page'    => 9999,
+            ]);
+            foreach ((array) $inv_objs as $inv) {
+                if (!empty($inv->user_id)) {
+                    $invited_ids[] = (int) $inv->user_id;
+                }
+            }
+        }
+        $invited_lookup = array_flip(array_unique(array_filter($invited_ids)));
+
+        $id_query_args = $query_args;
+        $id_query_args['fields']      = 'ID';
+        $id_query_args['number']      = -1;
+        $id_query_args['paged']       = 1;
+        $id_query_args['count_total'] = false;
+
+        $all_id_query = new WP_User_Query($id_query_args);
+        $ordered_ids  = array_map('intval', (array) $all_id_query->get_results());
+        $total        = count($ordered_ids);
+
+        if ($total === 0) {
+            return [
+                'html'  => '<div class="pt-members-empty"><p>' . esc_html__('No members found.', 'buddyx-child') . '</p></div>',
+                'total' => 0,
+            ];
+        }
+
+        $invited_first = [];
+        $others        = [];
+        foreach ($ordered_ids as $oid) {
+            if (isset($invited_lookup[$oid])) {
+                $invited_first[] = $oid;
+            } else {
+                $others[] = $oid;
+            }
+        }
+
+        $merged_ids = array_merge($invited_first, $others);
+        $offset     = ($page - 1) * $per_page;
+        $page_ids   = array_slice($merged_ids, $offset, $per_page);
+
+        if (empty($page_ids)) {
+            $users = [];
+        } else {
+            $page_query = new WP_User_Query([
+                'include'     => $page_ids,
+                'orderby'     => 'include',
+                'number'      => count($page_ids),
+                'count_total' => false,
+                'fields'      => 'all',
+            ]);
+            $users = $page_query->get_results();
+        }
+    } else {
+        $user_query = new WP_User_Query($query_args);
+        $users      = $user_query->get_results();
+        $total      = (int) $user_query->get_total();
+    }
 
     if (empty($users)) {
         return [

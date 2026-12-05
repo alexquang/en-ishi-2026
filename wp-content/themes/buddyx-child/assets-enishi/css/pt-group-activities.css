@@ -1024,6 +1024,12 @@ body.groups.single-item #item-body .members-group-list ul.item-list {
   list-style: none !important;
 }
 
+body.groups.single-item #item-body ul#members-list.pt-system-members-grid::before,
+body.groups.single-item #item-body ul#members-list.pt-system-members-grid::after {
+  display: none !important;
+  content: none !important;
+}
+
 body.groups.single-item #item-body #members-group-list ul#member-list > li,
 body.groups.single-item #item-body .members-group-list ul.item-list > li {
   float: none !important;
@@ -1400,6 +1406,8 @@ body.groups.single-item #item-body .pt-system-member-card .item-block {
 
 body.groups.single-item #item-body .pt-system-member-card .member-info-wrapper {
   min-width: 0 !important;
+  max-width: 100% !important;
+  overflow: hidden !important;
   flex: 1 1 auto !important;
   text-align: left !important;
 }
