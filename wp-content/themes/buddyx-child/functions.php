@@ -1752,6 +1752,71 @@ foreach ([
     }, 10, 2);
 }
 
+/**
+ * Hiển thị mục "Latest updates" (các cập nhật mới nhất) bên trong Home -> Group Activities.
+ */
+add_action('bp_after_group_activity_content', static function () {
+    if (!function_exists('bp_is_group_home') || !bp_is_group_home() || !function_exists('bp_activity_get')) {
+        return;
+    }
+
+    $res = bp_activity_get([
+        'filter'           => ['action' => 'activity_update'],
+        'per_page'         => 5,
+        'page'             => 1,
+        'display_comments' => false,
+        'show_hidden'      => false,
+    ]);
+
+    $activities = !empty($res['activities']) ? $res['activities'] : [];
+    if (empty($activities)) {
+        return;
+    }
+    ?>
+    <div class="pt-group-latest-updates">
+        <h3 class="pt-latest-updates-title"><?php esc_html_e('Latest updates', 'buddyx-child'); ?></h3>
+        <ul class="pt-latest-updates-list">
+            <?php foreach ($activities as $act) :
+                $uid          = (int) $act->user_id;
+                $profile_url  = function_exists('bp_members_get_user_url')
+                    ? bp_members_get_user_url($uid)
+                    : (function_exists('bp_core_get_user_domain') ? bp_core_get_user_domain($uid) : '#');
+                $user_name    = !empty($act->display_name) ? $act->display_name : get_the_author_meta('display_name', $uid);
+                $avatar_html  = function_exists('bp_core_fetch_avatar')
+                    ? bp_core_fetch_avatar([
+                        'item_id' => $uid,
+                        'type'    => 'thumb',
+                        'width'   => 40,
+                        'height'  => 40,
+                        'class'   => 'avatar',
+                    ])
+                    : get_avatar($uid, 40);
+                $time_since   = function_exists('bp_core_time_since') ? bp_core_time_since($act->date_recorded) : '';
+                $act_link     = function_exists('bp_activity_get_permalink') ? bp_activity_get_permalink($act->id, $act) : $profile_url;
+                $content_html = trim(wp_strip_all_tags((string) $act->content)) !== '' ? $act->content : $act->action;
+                ?>
+                <li class="pt-latest-update-item">
+                    <div class="pt-latest-update-head">
+                        <a href="<?php echo esc_url($profile_url); ?>" class="pt-latest-update-avatar">
+                            <?php echo $avatar_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                        </a>
+                        <div class="pt-latest-update-meta">
+                            <a href="<?php echo esc_url($profile_url); ?>" class="pt-latest-update-author"><?php echo esc_html($user_name ?: __('Member', 'buddyx-child')); ?></a>
+                            <?php if ($time_since !== '') : ?>
+                                <a href="<?php echo esc_url($act_link); ?>" class="pt-latest-update-time"><?php echo esc_html($time_since); ?></a>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                    <div class="pt-latest-update-body">
+                        <?php echo wp_kses_post(wpautop($content_html)); ?>
+                    </div>
+                </li>
+            <?php endforeach; ?>
+        </ul>
+    </div>
+    <?php
+});
+
 add_filter('bp_nouveau_get_nav_link_text', function ($link_text, $nav_item, $displayed_nav) {
 
     if (
