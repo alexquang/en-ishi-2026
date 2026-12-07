@@ -14,20 +14,18 @@ bp_nouveau_before_loop(); ?>
 
 <?php if (bp_has_groups(bp_ajax_querystring('groups'))) : ?>
 	<?php
-	global $groups_template, $wpdb;
+	global $groups_template;
 
 	$user_id      = get_current_user_id();
 	$user_fav_ids = $user_id ? (array) get_user_meta($user_id, 'pt_favorite_groups', true) : [];
 	$user_fav_ids = array_map('intval', array_filter($user_fav_ids));
 
-	$live_table_name = $wpdb->prefix . 'group_live_status';
-	$has_live_table  = ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $live_table_name)) === $live_table_name);
-	$active_streams  = get_option('pt_active_livestreams', []);
+	$active_streams = get_option('pt_active_livestreams', []);
 	if (! is_array($active_streams)) {
 		$active_streams = [];
 	}
 
-	// Lọc các livestream còn hoạt động (heartbeat trong 45 giây gần nhất) và lập chỉ mục theo host_id / room
+	// Lọc các livestream còn hoạt động (heartbeat hợp lệ trong 45 giây gần nhất) và lập chỉ mục theo host_id / room
 	$now                    = time();
 	$active_streams_by_host = [];
 	$active_streams_by_room = [];
@@ -36,7 +34,7 @@ bp_nouveau_before_loop(); ?>
 			continue;
 		}
 		$updated_at = isset($stream_info['updated_at']) ? (int) $stream_info['updated_at'] : 0;
-		if ($updated_at > 0 && ($now - $updated_at) > 45) {
+		if ($updated_at <= 0 || ($now - $updated_at) > 45) {
 			continue;
 		}
 		$host_id = isset($stream_info['host_id']) ? (int) $stream_info['host_id'] : 0;
@@ -58,9 +56,8 @@ bp_nouveau_before_loop(); ?>
 
 	/**
 	 * Lấy dữ liệu thực tế từ BuddyPress & BuddyMeet cho từng Group:
-	 * - Trạng thái phòng Meet (`buddymeet_is_enabled`, `buddymeet_room_members_*`, `group_live_status`, `pt_active_livestreams`)
-	 * - Số người đang tham gia / thành viên của Group (`total_member_count` từ BuddyPress `groups_get_groupmeta($gid, 'total_member_count')`)
-	 * - Hoạt động gần đây của Group (`last_activity` từ BuddyPress)
+	 * - Trạng thái phòng Meet đang hoạt động (`pt_meet_peers_*` heartbeat còn hiệu lực, `pt_active_livestreams`)
+	 * - Số thành viên của Group (`total_member_count` từ BuddyPress `groups_get_groupmeta($gid, 'total_member_count')`)
 	 */
 	$group_buddy_data = [];
 	if (! empty($groups_template->groups)) {
@@ -77,7 +74,8 @@ bp_nouveau_before_loop(); ?>
 				$bp_member_count = (int) groups_get_groupmeta($gid, 'total_member_count', true);
 			}
 
-			// 2. Lấy số người đang trong phòng BuddyMeet của Group (nếu có)
+			// 2. Lấy số người đang thực sự tham gia phòng BuddyMeet của Group (chỉ dựa trên PeerJS heartbeat còn hiệu lực,
+			//    không đếm buddymeet_room_members_* vì đó là danh sách thành viên được mời/lưu tĩnh)
 			$buddymeet_members_count = 0;
 			$buddymeet_enabled       = false;
 			if (function_exists('buddymeet_is_enabled')) {
@@ -87,60 +85,26 @@ bp_nouveau_before_loop(); ?>
 				$buddymeet_enabled = ($bm_meta === '1' || $bm_meta === 1 || $bm_meta === true);
 			}
 
-			if (function_exists('groups_get_groupmeta')) {
+			if ($buddymeet_enabled && function_exists('groups_get_groupmeta')) {
 				$bm_room = groups_get_groupmeta($gid, 'buddymeet_room', true);
 				if (! empty($bm_room)) {
-					$bm_room_members = groups_get_groupmeta($gid, 'buddymeet_room_members_' . $bm_room, true);
-					if (is_array($bm_room_members)) {
-						$buddymeet_members_count = count(array_filter($bm_room_members));
-					}
-
 					// Kiểm tra phòng Meet PeerJS đang hoạt động (transient pt_meet_peers_{md5($bm_room)})
 					$meet_peers = get_transient('pt_meet_peers_' . md5((string) $bm_room));
 					if (is_array($meet_peers) && ! empty($meet_peers)) {
 						$active_meet_peers = 0;
 						foreach ($meet_peers as $mp) {
-							if (is_array($mp) && ($now - (int) ($mp['updated_at'] ?? 0)) <= 20) {
+							if (is_array($mp) && ! empty($mp['updated_at']) && ($now - (int) $mp['updated_at']) <= 20) {
 								$active_meet_peers++;
 							}
 						}
 						if ($active_meet_peers > 0) {
-							$buddymeet_members_count = max($buddymeet_members_count, $active_meet_peers);
-						}
-					}
-				}
-
-				// Kiểm tra toàn bộ các room buddymeet_room_members_* của group trong bảng bp_groups_groupmeta
-				$bp_groupmeta_table = $wpdb->prefix . 'bp_groups_groupmeta';
-				$room_rows          = $wpdb->get_col(
-					$wpdb->prepare(
-						"SELECT meta_value FROM {$bp_groupmeta_table} WHERE group_id = %d AND meta_key LIKE %s",
-						$gid,
-						$wpdb->esc_like('buddymeet_room_members_') . '%'
-					)
-				);
-				if (! empty($room_rows)) {
-					foreach ($room_rows as $serialized_members) {
-						$arr = maybe_unserialize($serialized_members);
-						if (is_array($arr)) {
-							$buddymeet_members_count = max($buddymeet_members_count, count(array_filter($arr)));
+							$buddymeet_members_count = $active_meet_peers;
 						}
 					}
 				}
 			}
 
-			// 3. Lấy số người đang live trong bảng group_live_status
-			$live_table_count = 0;
-			if ($has_live_table) {
-				$live_table_count = (int) $wpdb->get_var(
-					$wpdb->prepare(
-						"SELECT COUNT(*) FROM {$live_table_name} WHERE group_id = %d AND status = 1",
-						$gid
-					)
-				);
-			}
-
-			// 4. Kiểm tra chủ group (creator_id) hoặc phòng của group có đang livestream trong pt_active_livestreams
+			// 3. Kiểm tra chủ group (creator_id) hoặc phòng của group có đang livestream trong pt_active_livestreams
 			$stream_viewers = 0;
 			$owner_live_url = '';
 			$creator_id     = isset($g_obj->creator_id) ? (int) $g_obj->creator_id : 0;
@@ -163,8 +127,8 @@ bp_nouveau_before_loop(); ?>
 				}
 			}
 
-			// 5. Chỉ đánh dấu Live khi chủ group / group thực sự đang phát livestream hoặc có phiên Meet đang hoạt động
-			$active_live_viewers = max($live_table_count, $buddymeet_members_count, $stream_viewers);
+			// 4. Chỉ đánh dấu Live khi chủ group / group thực sự đang phát livestream hoặc có phiên Meet đang hoạt động
+			$active_live_viewers = max($buddymeet_members_count, $stream_viewers);
 			$is_live_active      = ($active_live_viewers > 0);
 			$viewer_count        = $is_live_active ? $active_live_viewers : $bp_member_count;
 

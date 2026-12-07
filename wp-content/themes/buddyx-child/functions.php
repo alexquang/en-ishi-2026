@@ -5019,7 +5019,11 @@ function pt_ajax_meet_leave()
         $peers     = get_transient($peers_key);
         if (is_array($peers) && isset($peers[$peer_id])) {
             unset($peers[$peer_id]);
-            set_transient($peers_key, $peers, 60);
+            if (empty($peers)) {
+                delete_transient($peers_key);
+            } else {
+                set_transient($peers_key, $peers, 60);
+            }
         }
     }
 
