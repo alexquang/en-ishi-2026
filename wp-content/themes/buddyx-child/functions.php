@@ -6081,6 +6081,43 @@ function pt_delete_group_cover_history_item_ajax()
     wp_send_json_success(['deleted' => $history_id]);
 }
 
+add_action('wp_ajax_pt_get_group_cover_history', 'pt_get_group_cover_history_ajax');
+function pt_get_group_cover_history_ajax()
+{
+    if (!is_user_logged_in()) {
+        wp_send_json_error(['message' => 'Login required'], 403);
+    }
+
+    check_ajax_referer('pt_group_cover_history', 'nonce');
+
+    $group_id = isset($_REQUEST['group_id']) ? (int) $_REQUEST['group_id'] : 0;
+    if ($group_id <= 0 || !function_exists('bp_attachments_current_user_can')) {
+        wp_send_json_error(['message' => 'Invalid parameters'], 400);
+    }
+
+    if (!bp_attachments_current_user_can('edit_cover_image', ['object' => 'group', 'item_id' => $group_id])) {
+        wp_send_json_error(['message' => 'Permission denied'], 403);
+    }
+
+    $raw_history = pt_get_group_cover_history($group_id);
+    $history     = [];
+    foreach ($raw_history as $item) {
+        $history[] = [
+            'id'   => (string) ($item['id'] ?? ''),
+            'url'  => (string) ($item['url'] ?? ''),
+            'name' => (string) ($item['name'] ?? 'Cover Image'),
+            'date' => !empty($item['uploaded_at']) ? date_i18n('d/m/Y H:i', strtotime((string) $item['uploaded_at'])) : '',
+        ];
+    }
+
+    $current_url = function_exists('bp_get_group_cover_url') ? (string) bp_get_group_cover_url($group_id) : '';
+
+    wp_send_json_success([
+        'history'     => $history,
+        'current_url' => $current_url,
+    ]);
+}
+
 /**
  * Get stored avatar history list for a BuddyPress group.
  *
