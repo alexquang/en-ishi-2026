@@ -1,0 +1,751 @@
+/* ==========================================================================
+   EN-ISHI / G-Maps+a — WordPress Login Page (wp-login.php) Layout
+   Matches the BuddyX Child website palette, typography, header & card UI.
+   ========================================================================== */
+
+:root {
+  --pt-login-navy: #012068;
+  --pt-login-navy-2: #1a3a8f;
+  --pt-login-dark: #111f31;
+  --pt-login-accent: #ef5455;
+  --pt-login-orange: #ff6d00;
+  --pt-login-text: #0f172a;
+  --pt-login-muted: #64748b;
+  --pt-login-border: #e2e8f0;
+  --pt-login-input-border: #d9dde5;
+  --pt-login-font: "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+html {
+  background: #f1f5f9;
+  min-height: 100%;
+}
+
+body.login.enishi-wp-login {
+  min-height: 100vh;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(circle at 12% 10%, rgba(239, 84, 85, 0.08) 0%, transparent 40%),
+    radial-gradient(circle at 88% 14%, rgba(1, 32, 104, 0.08) 0%, transparent 42%),
+    linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+  font-family: var(--pt-login-font);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--pt-login-text);
+  -webkit-font-smoothing: antialiased;
+}
+
+body.login.enishi-wp-login * {
+  box-sizing: border-box;
+}
+
+/* --------------------------------------------------------------------------
+   Top Header Bar (matches .site-header-wrapper on main website)
+   -------------------------------------------------------------------------- */
+.enishi-login-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  width: 100%;
+  background: #ffffff;
+  border-bottom: 1px solid var(--pt-login-border);
+  box-shadow:
+    0 1px 0 0 rgba(255, 255, 255, 0.05),
+    0 5px 12px 0 rgba(15, 23, 42, 0.05);
+}
+
+.enishi-login-topbar__inner {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 10px 24px;
+  min-height: 66px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.enishi-login-topbar__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  color: var(--pt-login-text);
+  font-weight: 700;
+  font-size: 18px;
+  letter-spacing: -0.01em;
+}
+
+.enishi-login-topbar__brand:focus {
+  outline: 2px solid var(--pt-login-navy);
+  outline-offset: 4px;
+  border-radius: 6px;
+  box-shadow: none;
+}
+
+.enishi-login-topbar__logo {
+  display: block;
+  width: auto;
+  max-height: 40px;
+  max-width: 180px;
+  object-fit: contain;
+}
+
+.enishi-login-topbar__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.enishi-login-topbar__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  color: #1e293b;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+  transition: color 0.16s ease, background-color 0.16s ease;
+}
+
+.enishi-login-topbar__link:hover {
+  color: var(--pt-login-accent);
+  background: #f8fafc;
+}
+
+.enishi-login-topbar__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 16px;
+  min-height: 38px;
+  border-radius: 6px;
+  background: var(--pt-login-dark);
+  border: 1px solid #5b7fa3;
+  color: #ffffff !important;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 2px 6px rgba(0, 0, 0, 0.16);
+  transition: all 0.18s ease;
+}
+
+.enishi-login-topbar__btn:hover {
+  background: #162b43;
+  border-color: #3da5ff;
+  color: #ffffff !important;
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 4px 12px rgba(17, 31, 49, 0.22);
+}
+
+.enishi-login-topbar__btn:focus {
+  outline: 2px solid #3da5ff;
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+/* --------------------------------------------------------------------------
+   Main Centered Stage
+   -------------------------------------------------------------------------- */
+.enishi-login-main {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 36px 18px 40px;
+  width: 100%;
+}
+
+/* Hide default WordPress top logo (replaced by .enishi-login-card-header) */
+body.login.enishi-wp-login h1.wp-login-logo,
+body.login.enishi-wp-login #login > h1:first-child {
+  display: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   Unified Login Card (#login)
+   -------------------------------------------------------------------------- */
+body.login.enishi-wp-login #login {
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+  padding: 34px 32px 26px;
+  background: #ffffff;
+  border: 1px solid var(--pt-login-border);
+  border-radius: 18px;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.08);
+}
+
+body.login.enishi-wp-login.login-action-confirm_admin_email #login {
+  max-width: 560px;
+  margin-top: 0;
+}
+
+/* Card Header: Brand Logo + Contextual Title */
+.enishi-login-card-header {
+  text-align: center;
+  margin-bottom: 24px;
+}
+
+.enishi-login-card-brand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 14px;
+  text-decoration: none;
+}
+
+.enishi-login-card-brand img {
+  display: block;
+  width: auto;
+  max-height: 40px;
+  max-width: 210px;
+  object-fit: contain;
+}
+
+.enishi-login-card-badge {
+  width: 52px;
+  height: 52px;
+  margin: 0 auto 14px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(239, 84, 85, 0.12), rgba(1, 32, 104, 0.1));
+  border: 1px solid rgba(1, 32, 104, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--pt-login-navy);
+}
+
+.enishi-login-card-title {
+  margin: 0 0 6px;
+  font-family: var(--pt-login-font);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  color: var(--pt-login-navy);
+}
+
+.enishi-login-card-subtitle {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--pt-login-muted);
+}
+
+/* --------------------------------------------------------------------------
+   Notices, Messages & Errors
+   -------------------------------------------------------------------------- */
+body.login.enishi-wp-login .message,
+body.login.enishi-wp-login .notice,
+body.login.enishi-wp-login .success,
+body.login.enishi-wp-login #login_error,
+body.login.enishi-wp-login #login-message {
+  margin: 0 0 18px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-family: var(--pt-login-font);
+  font-size: 13px;
+  line-height: 1.5;
+  box-shadow: none;
+}
+
+body.login.enishi-wp-login .message,
+body.login.enishi-wp-login .notice-info,
+body.login.enishi-wp-login #login-message {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-left: 4px solid var(--pt-login-navy);
+  color: #1e3a8a;
+}
+
+body.login.enishi-wp-login .notice-error,
+body.login.enishi-wp-login #login_error {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-left: 4px solid #dc2626;
+  color: #991b1b;
+}
+
+body.login.enishi-wp-login .success,
+body.login.enishi-wp-login .notice-success {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  border-left: 4px solid #16a34a;
+  color: #065f46;
+}
+
+body.login.enishi-wp-login #login_error a,
+body.login.enishi-wp-login .message a {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+/* --------------------------------------------------------------------------
+   Form Layout & Inputs (matches pt-pmpro.css form styling)
+   -------------------------------------------------------------------------- */
+body.login.enishi-wp-login #login form {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+
+body.login.enishi-wp-login label {
+  display: block;
+  margin-bottom: 6px;
+  font-family: var(--pt-login-font);
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+  line-height: 1.4;
+}
+
+body.login.enishi-wp-login form .input,
+body.login.enishi-wp-login input[type="text"],
+body.login.enishi-wp-login input[type="password"],
+body.login.enishi-wp-login input[type="email"] {
+  width: 100%;
+  min-height: 44px;
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--pt-login-input-border);
+  border-radius: 10px;
+  background: #f8fafc;
+  font-family: var(--pt-login-font);
+  font-size: 14.5px;
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--pt-login-text);
+  box-shadow: none;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+
+body.login.enishi-wp-login.js input.password-input {
+  padding-right: 44px;
+  font-family: var(--pt-login-font);
+}
+
+body.login.enishi-wp-login form .input:focus,
+body.login.enishi-wp-login input[type="text"]:focus,
+body.login.enishi-wp-login input[type="password"]:focus,
+body.login.enishi-wp-login input[type="email"]:focus {
+  background: #ffffff;
+  border-color: var(--pt-login-navy);
+  box-shadow: 0 0 0 3px rgba(1, 32, 104, 0.11);
+  outline: none;
+}
+
+body.login.enishi-wp-login .user-pass-wrap,
+body.login.enishi-wp-login .user-pass1-wrap,
+body.login.enishi-wp-login .user-pass2-wrap {
+  margin-bottom: 16px;
+}
+
+body.login.enishi-wp-login .user-pass-wrap input.password-input,
+body.login.enishi-wp-login .user-pass1-wrap input.password-input,
+body.login.enishi-wp-login .user-pass2-wrap input.password-input {
+  margin-bottom: 0;
+}
+
+/* Show/Hide Password Toggle Button */
+body.login.enishi-wp-login .wp-pwd {
+  position: relative;
+}
+
+body.login.enishi-wp-login .button.wp-hide-pw {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 0 10px 10px 0;
+  background: transparent;
+  color: var(--pt-login-muted);
+  box-shadow: none;
+  cursor: pointer;
+}
+
+body.login.enishi-wp-login .button.wp-hide-pw:hover {
+  color: var(--pt-login-navy);
+  background: transparent;
+}
+
+body.login.enishi-wp-login .button.wp-hide-pw:focus {
+  color: var(--pt-login-navy);
+  border: 0;
+  box-shadow: none;
+  outline: 2px solid var(--pt-login-navy);
+  outline-offset: -3px;
+}
+
+body.login.enishi-wp-login .button.wp-hide-pw .dashicons {
+  position: static;
+  top: auto;
+  width: 19px;
+  height: 19px;
+  font-size: 19px;
+  line-height: 1;
+}
+
+/* Password Strength Meter & Hints */
+body.login.enishi-wp-login #pass-strength-result {
+  margin: 8px 0 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+body.login.enishi-wp-login #login form .indicator-hint,
+body.login.enishi-wp-login #login #reg_passmail {
+  margin: 0 0 16px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--pt-login-muted);
+}
+
+/* Remember Me */
+body.login.enishi-wp-login form .forgetmenot {
+  float: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 18px;
+}
+
+body.login.enishi-wp-login form input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--pt-login-navy);
+  border-radius: 4px;
+  border: 1px solid #cbd5e1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+body.login.enishi-wp-login .forgetmenot label,
+body.login.enishi-wp-login .pw-weak label {
+  display: inline-block;
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: #475569;
+  cursor: pointer;
+}
+
+/* Submit & Buttons */
+body.login.enishi-wp-login #login form p.submit,
+body.login.enishi-wp-login .login-action-lostpassword p.submit {
+  margin: 0;
+  padding: 0;
+}
+
+body.login.enishi-wp-login .button-primary,
+body.login.enishi-wp-login #wp-submit {
+  float: none;
+  width: 100%;
+  min-height: 46px;
+  padding: 11px 20px;
+  border: 0;
+  border-radius: 10px;
+  background: linear-gradient(135deg, var(--pt-login-navy) 0%, var(--pt-login-navy-2) 100%);
+  color: #ffffff;
+  font-family: var(--pt-login-font);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  text-shadow: none;
+  box-shadow: 0 6px 16px rgba(1, 32, 104, 0.24);
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
+}
+
+body.login.enishi-wp-login .button-primary:hover,
+body.login.enishi-wp-login #wp-submit:hover {
+  background: linear-gradient(135deg, var(--pt-login-navy) 0%, var(--pt-login-navy-2) 100%);
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+  box-shadow: 0 8px 22px rgba(1, 32, 104, 0.3);
+}
+
+body.login.enishi-wp-login .button-primary:active,
+body.login.enishi-wp-login #wp-submit:active {
+  transform: translateY(0);
+}
+
+body.login.enishi-wp-login .button-primary:focus,
+body.login.enishi-wp-login #wp-submit:focus {
+  box-shadow: 0 0 0 3px rgba(1, 32, 104, 0.25);
+  outline: none;
+}
+
+/* Reset Password & Confirm Admin Email Secondary Buttons */
+body.login.enishi-wp-login .reset-pass-submit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+body.login.enishi-wp-login .reset-pass-submit .button {
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  border-radius: 10px;
+  font-family: var(--pt-login-font);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+body.login.enishi-wp-login .reset-pass-submit .wp-generate-pw,
+body.login.enishi-wp-login .admin-email__actions .button:not(.button-primary) {
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  color: var(--pt-login-text);
+  box-shadow: none;
+}
+
+body.login.enishi-wp-login .reset-pass-submit .wp-generate-pw:hover,
+body.login.enishi-wp-login .admin-email__actions .button:not(.button-primary):hover {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+  color: var(--pt-login-navy);
+}
+
+body.login.enishi-wp-login .admin-email__heading {
+  border-bottom-color: #f1f5f9;
+  color: var(--pt-login-text);
+  font-weight: 600;
+}
+
+body.login.enishi-wp-login .admin-email__actions .button-primary {
+  width: auto;
+  min-height: 42px;
+  padding: 9px 18px;
+}
+
+/* --------------------------------------------------------------------------
+   Card Footer Links (#nav, #backtoblog, privacy policy)
+   -------------------------------------------------------------------------- */
+body.login.enishi-wp-login #nav {
+  margin: 22px 0 0;
+  padding: 16px 0 0;
+  border-top: 1px solid #f1f5f9;
+  text-align: center;
+  font-size: 13.5px;
+  color: var(--pt-login-muted);
+}
+
+body.login.enishi-wp-login #backtoblog {
+  margin: 8px 0 0;
+  padding: 0;
+  text-align: center;
+  font-size: 13.5px;
+}
+
+body.login.enishi-wp-login #nav a,
+body.login.enishi-wp-login #backtoblog a {
+  color: var(--pt-login-navy);
+  font-weight: 600;
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+body.login.enishi-wp-login #nav a:hover,
+body.login.enishi-wp-login #backtoblog a:hover {
+  color: var(--pt-login-accent);
+  text-decoration: underline;
+}
+
+body.login.enishi-wp-login #nav a:focus,
+body.login.enishi-wp-login #backtoblog a:focus {
+  color: var(--pt-login-navy);
+  box-shadow: none;
+  outline: 2px solid var(--pt-login-navy);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+body.login.enishi-wp-login .privacy-policy-page-link {
+  margin: 12px 0 0;
+  text-align: center;
+  font-size: 12.5px;
+  width: 100%;
+}
+
+body.login.enishi-wp-login .privacy-policy-page-link a {
+  color: var(--pt-login-muted);
+  text-decoration: none;
+}
+
+body.login.enishi-wp-login .privacy-policy-page-link a:hover {
+  color: var(--pt-login-navy);
+  text-decoration: underline;
+}
+
+/* --------------------------------------------------------------------------
+   Language Switcher (below card)
+   -------------------------------------------------------------------------- */
+body.login.enishi-wp-login .language-switcher {
+  margin: 18px auto 0;
+  padding: 0;
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  max-width: 440px;
+}
+
+body.login.enishi-wp-login #language-switcher {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 12px;
+  background: #ffffff;
+  border: 1px solid var(--pt-login-border);
+  border-radius: 10px;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+}
+
+body.login.enishi-wp-login #language-switcher label {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  color: var(--pt-login-muted);
+}
+
+body.login.enishi-wp-login #language-switcher select {
+  margin: 0;
+  padding: 6px 10px;
+  min-height: 34px;
+  border: 1px solid var(--pt-login-input-border);
+  border-radius: 8px;
+  background: #f8fafc;
+  font-family: var(--pt-login-font);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--pt-login-text);
+}
+
+body.login.enishi-wp-login .language-switcher .button {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--pt-login-border);
+  border-radius: 8px;
+  background: #f8fafc;
+  color: var(--pt-login-text);
+  font-family: var(--pt-login-font);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+body.login.enishi-wp-login .language-switcher .button:hover {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+  color: var(--pt-login-navy);
+}
+
+/* --------------------------------------------------------------------------
+   Bottom Footer
+   -------------------------------------------------------------------------- */
+.enishi-login-footer {
+  padding: 14px 20px 24px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--pt-login-muted);
+}
+
+.enishi-login-footer a {
+  color: var(--pt-login-navy);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.enishi-login-footer a:hover {
+  color: var(--pt-login-accent);
+  text-decoration: underline;
+}
+
+/* --------------------------------------------------------------------------
+   Interim Login Modal (inside wp-admin iframe)
+   -------------------------------------------------------------------------- */
+body.login.enishi-wp-login.interim-login {
+  background: transparent;
+  min-height: auto;
+  display: block;
+}
+
+body.login.enishi-wp-login.interim-login #login {
+  margin: 8px auto 16px;
+  padding: 26px 24px 22px;
+  box-shadow: none;
+}
+
+/* --------------------------------------------------------------------------
+   Responsive
+   -------------------------------------------------------------------------- */
+@media (max-width: 600px) {
+  .enishi-login-topbar__inner {
+    padding: 10px 16px;
+    min-height: 58px;
+  }
+
+  .enishi-login-topbar__logo {
+    max-height: 32px;
+    max-width: 145px;
+  }
+
+  .enishi-login-topbar__link {
+    display: none;
+  }
+
+  .enishi-login-topbar__btn {
+    padding: 7px 12px;
+    min-height: 34px;
+    font-size: 12.5px;
+  }
+
+  .enishi-login-main {
+    padding: 24px 14px 32px;
+  }
+
+  body.login.enishi-wp-login #login {
+    padding: 28px 20px 22px;
+    border-radius: 16px;
+  }
+
+  .enishi-login-card-title {
+    font-size: 20px;
+  }
+}
