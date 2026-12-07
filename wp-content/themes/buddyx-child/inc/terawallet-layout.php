@@ -126,13 +126,13 @@ if (!function_exists('enishi_format_wallet_amount_plain')) {
 
 if (!function_exists('enishi_get_wallet_transactions_url')) {
     /**
-     * Resolve the TeraWallet Transactions tab URL.
+     * Resolve the TeraWallet dashboard URL for Wallet Transfer notifications.
      *
      * @return string
      */
     function enishi_get_wallet_transactions_url()
     {
-        return add_query_arg('wallet_action', 'transactions', enishi_get_terawallet_url());
+        return enishi_get_terawallet_url();
     }
 }
 
@@ -339,7 +339,7 @@ add_action('wp_footer', static function () {
             <div style="font-size:13px;line-height:1.45;color:#f1f5f9;word-break:break-word;"><?php echo esc_html($msg); ?></div>
             <div style="margin-top:8px;">
                 <a href="<?php echo esc_url($tx_url); ?>" style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:7px;background:rgba(255,255,255,0.1);color:#ffffff;font-size:12px;font-weight:600;text-decoration:none;">
-                    <?php esc_html_e('View Transactions', 'buddyx-child'); ?> &rarr;
+                    <?php esc_html_e('View My Wallet', 'buddyx-child'); ?> &rarr;
                 </a>
             </div>
         </div>
@@ -376,12 +376,14 @@ add_filter('buddynext_notification_force_on_site', static function ($force, $rec
  * BuddyNext notification URL, message, meta & row formatting for wallet transfers.
  */
 add_filter('buddynext_notification_url', static function ($url, $type, $actor_id, $object_id, $data) {
-    if ($type === 'wallet') {
-        $raw = is_string($data) ? (json_decode($data, true) ?: []) : (is_array($data) ? $data : []);
-        return !empty($raw['url']) ? (string) $raw['url'] : enishi_get_wallet_transactions_url();
+    $raw     = is_string($data) ? (json_decode($data, true) ?: []) : (is_array($data) ? $data : []);
+    $raw_url = !empty($raw['url']) ? (string) $raw['url'] : '';
+    $raw_msg = !empty($raw['message']) ? (string) $raw['message'] : '';
+    if ($type === 'wallet' || ($raw_url !== '' && strpos($raw_url, 'my-wallet') !== false) || ($raw_msg !== '' && stripos($raw_msg, 'Wallet Transfer') !== false)) {
+        return enishi_get_terawallet_url();
     }
     return $url;
-}, 15, 5);
+}, 20, 5);
 
 add_filter('buddynext_notification_message', static function ($message, $type, $actor_name, $object_id, $data) {
     if ($type === 'wallet') {
@@ -416,32 +418,36 @@ add_filter('buddynext_part_notification_row_args', static function ($args) {
     $type     = !empty($row->type) ? (string) $row->type : '';
     $obj_type = !empty($row->object_type) ? (string) $row->object_type : '';
 
-    if ($type !== 'wallet' && $obj_type !== 'wallet_transfer') {
-        return $args;
-    }
-
     $raw_data = [];
     if (!empty($row->data)) {
         $raw_data = is_string($row->data) ? (json_decode($row->data, true) ?: []) : (array) $row->data;
+    }
+
+    $raw_url = !empty($raw_data['url']) ? (string) $raw_data['url'] : '';
+    $raw_msg = !empty($raw_data['message']) ? (string) $raw_data['message'] : '';
+    $is_wallet = ($type === 'wallet' || $obj_type === 'wallet_transfer' || ($raw_url !== '' && strpos($raw_url, 'my-wallet') !== false) || ($raw_msg !== '' && stripos($raw_msg, 'Wallet Transfer') !== false));
+
+    if (!$is_wallet) {
+        return $args;
     }
 
     if (!isset($args['payload']) || !is_array($args['payload'])) {
         $args['payload'] = [];
     }
 
-    $args['payload']['url']   = !empty($raw_data['url']) ? (string) $raw_data['url'] : enishi_get_wallet_transactions_url();
+    $args['payload']['url']   = enishi_get_terawallet_url();
     $args['payload']['label'] = __('Wallet', 'buddyx-child');
     $args['payload']['icon']  = 'wallet';
     $args['payload']['tone']  = 'success';
 
-    if (!empty($raw_data['message'])) {
-        $args['payload']['message'] = (string) $raw_data['message'];
+    if ($raw_msg !== '') {
+        $args['payload']['message'] = $raw_msg;
     } elseif (empty($args['payload']['message'])) {
         $args['payload']['message'] = __('You received a Wallet Transfer.', 'buddyx-child');
     }
 
     return $args;
-}, 15, 1);
+}, 25, 1);
 
 /**
  * Register 'wallet' component and format BuddyPress notifications for wallet transfers.

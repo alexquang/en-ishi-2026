@@ -6711,6 +6711,23 @@ add_filter('buddynext_part_notification_row_args', function ($args) {
         return $args;
     }
 
+    $raw_url   = !empty($raw_data['url']) ? (string) $raw_data['url'] : '';
+    $raw_msg   = !empty($raw_data['message']) ? (string) $raw_data['message'] : '';
+    $is_wallet = ($type === 'wallet' || $obj_type === 'wallet_transfer' || ($raw_url !== '' && strpos($raw_url, 'my-wallet') !== false) || ($raw_msg !== '' && stripos($raw_msg, 'Wallet Transfer') !== false));
+    if ($is_wallet) {
+        if (!isset($args['payload']) || !is_array($args['payload'])) {
+            $args['payload'] = [];
+        }
+        $args['payload']['url']   = function_exists('enishi_get_terawallet_url') ? enishi_get_terawallet_url() : home_url('/my-wallet/');
+        $args['payload']['label'] = __('Wallet', 'buddyx-child');
+        $args['payload']['icon']  = 'wallet';
+        $args['payload']['tone']  = 'success';
+        if ($raw_msg !== '') {
+            $args['payload']['message'] = $raw_msg;
+        }
+        return $args;
+    }
+
     $current_msg = $args['payload']['message'] ?? '';
     $is_fallback_text = empty($current_msg)
         || $current_msg === 'You have a new notification.'
@@ -7237,6 +7254,8 @@ function pt_get_realtime_notifications_ajax()
                             }
                         } elseif ($item_url === '' && $item_type === 'friends' && function_exists('bp_members_get_user_url')) {
                             $item_url = add_query_arg('tab', 'friend', bp_members_get_user_url($current_user_id));
+                        } elseif ($item_type === 'wallet' || $obj_type === 'wallet_transfer' || ($item_url !== '' && strpos($item_url, 'my-wallet') !== false)) {
+                            $item_url = function_exists('enishi_get_terawallet_url') ? enishi_get_terawallet_url() : home_url('/my-wallet/');
                         }
                         if ($item_url === '') {
                             $item_url = $messages_url;
@@ -7626,7 +7645,7 @@ add_action('wp_footer', function () {
             var targetLink = (item && item.link) ? item.link : myMessagesUrl;
             var itemId = (item && item.id) ? item.id : 0;
             var isPrivateMeet = !!(item && (item.is_private_meet || (targetLink && targetLink.indexOf('/members/') !== -1 && targetLink.indexOf('meet-group') !== -1)));
-            var isWalletTransfer = !!(item && (item.is_wallet_transfer || (targetLink && targetLink.indexOf('wallet_action=transactions') !== -1)));
+            var isWalletTransfer = !!(item && (item.is_wallet_transfer || (targetLink && targetLink.indexOf('my-wallet') !== -1)));
             var headerLabel = isPrivateMeet ? 'Private Meeting Invitation' : (isWalletTransfer ? 'Wallet Transfer Received' : 'New notification');
             var iconChar = isPrivateMeet ? '📹' : (isWalletTransfer ? '💸' : '🔔');
 
@@ -7659,7 +7678,7 @@ add_action('wp_footer', function () {
                 var walletLink = document.createElement('a');
                 walletLink.href = targetLink;
                 walletLink.style.cssText = 'display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:6px 12px;border-radius:8px;background:linear-gradient(135deg,#059669,#047857);color:#fff;font-size:12.5px;font-weight:700;text-decoration:none;';
-                walletLink.textContent = 'View Transactions →';
+                walletLink.textContent = 'View My Wallet →';
                 bodyWrap.appendChild(walletLink);
             }
 
