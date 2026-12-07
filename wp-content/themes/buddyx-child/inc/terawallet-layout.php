@@ -59,8 +59,193 @@ add_action('template_redirect', static function () {
     }
 }, 5);
 
+if (!function_exists('enishi_ensure_single_wc_page')) {
+    /**
+     * Ensure a single WooCommerce utility page (Cart or Checkout) exists, is published,
+     * does not collide with Paid Memberships Pro pages, and is saved in WP options.
+     *
+     * @param string $option_key    WooCommerce option name (e.g. 'woocommerce_checkout_page_id').
+     * @param string $shortcode_tag Classic shortcode tag (e.g. 'woocommerce_checkout').
+     * @param string $block_marker  Block comment marker (e.g. 'wp:woocommerce/checkout').
+     * @param string $default_slug  Preferred page slug (e.g. 'checkout').
+     * @param string $fallback_slug Conflict-free page slug (e.g. 'wc-checkout').
+     * @param string $page_title    Page title when creating a new page.
+     * @param bool   $created_flag  Passed by reference; set true if a new page was inserted.
+     * @return int Page ID (> 0 on success).
+     */
+    function enishi_ensure_single_wc_page($option_key, $shortcode_tag, $block_marker, $default_slug, $fallback_slug, $page_title, &$created_flag)
+    {
+        global $wpdb;
+
+        $pmpro_ids = [];
+        if (function_exists('pmpro_getOption')) {
+            $pmpro_ids = array_filter(array_map('intval', [
+                pmpro_getOption('checkout_page_id'),
+                pmpro_getOption('account_page_id'),
+                pmpro_getOption('levels_page_id'),
+                pmpro_getOption('confirmation_page_id'),
+                pmpro_getOption('invoice_page_id'),
+                pmpro_getOption('billing_page_id'),
+                pmpro_getOption('cancel_page_id'),
+            ]));
+        }
+
+        $is_pmpro_post = static function ($post) use ($pmpro_ids) {
+            if (!($post instanceof WP_Post)) {
+                return false;
+            }
+            if (in_array((int) $post->ID, $pmpro_ids, true)) {
+                return true;
+            }
+            return strpos((string) $post->post_content, '[pmpro_') !== false;
+        };
+
+        $has_wc_content = static function ($content) use ($shortcode_tag, $block_marker) {
+            $content = (string) $content;
+            return strpos($content, '[' . $shortcode_tag) !== false
+                || strpos($content, $block_marker) !== false;
+        };
+
+        $shortcode_content = '<!-- wp:shortcode -->[' . $shortcode_tag . ']<!-- /wp:shortcode -->';
+
+        // 1. Fast path: verify currently configured option ID.
+        $current_id = (int) get_option($option_key, 0);
+        if ($current_id > 0) {
+            $post = get_post($current_id);
+            if ($post instanceof WP_Post && $post->post_type === 'page' && !$is_pmpro_post($post)) {
+                if ($post->post_status === 'publish' && $has_wc_content($post->post_content)) {
+                    return $current_id;
+                }
+                if ($post->post_status === 'publish' && trim((string) $post->post_content) === '') {
+                    wp_update_post([
+                        'ID'           => $current_id,
+                        'post_content' => $shortcode_content,
+                    ]);
+                    return $current_id;
+                }
+                if ($post->post_status !== 'publish' && $has_wc_content($post->post_content)) {
+                    wp_update_post([
+                        'ID'          => $current_id,
+                        'post_status' => 'publish',
+                    ]);
+                    $created_flag = true;
+                    return $current_id;
+                }
+            }
+        }
+
+        // 2. Search existing published pages containing the WooCommerce shortcode or block.
+        if ($wpdb) {
+            $candidates = $wpdb->get_results(
+                $wpdb->prepare(
+                    "SELECT ID, post_content, post_status FROM {$wpdb->posts}
+                     WHERE post_type = 'page'
+                       AND post_status IN ('publish', 'draft', 'private', 'trash')
+                       AND (post_content LIKE %s OR post_content LIKE %s)
+                     ORDER BY FIELD(post_status, 'publish', 'private', 'draft', 'trash'), ID ASC
+                     LIMIT 5",
+                    '%[' . $wpdb->esc_like($shortcode_tag) . '%',
+                    '%' . $wpdb->esc_like($block_marker) . '%'
+                )
+            );
+
+            if (!empty($candidates)) {
+                foreach ($candidates as $cand) {
+                    $cand_post = get_post((int) $cand->ID);
+                    if ($cand_post instanceof WP_Post && !$is_pmpro_post($cand_post)) {
+                        if ($cand_post->post_status !== 'publish') {
+                            wp_update_post([
+                                'ID'          => $cand_post->ID,
+                                'post_status' => 'publish',
+                            ]);
+                            $created_flag = true;
+                        }
+                        update_option($option_key, (int) $cand_post->ID);
+                        return (int) $cand_post->ID;
+                    }
+                }
+            }
+        }
+
+        // 3. Create a new dedicated WooCommerce page with conflict-free slug.
+        $existing_by_slug = get_page_by_path($default_slug, OBJECT, 'page');
+        $chosen_slug      = ($existing_by_slug instanceof WP_Post) ? $fallback_slug : $default_slug;
+
+        $new_id = wp_insert_post([
+            'post_status'    => 'publish',
+            'post_type'      => 'page',
+            'post_author'    => get_current_user_id() ?: 1,
+            'post_name'      => $chosen_slug,
+            'post_title'     => $page_title,
+            'post_content'   => $shortcode_content,
+            'comment_status' => 'closed',
+            'ping_status'    => 'closed',
+        ], true);
+
+        if (!is_wp_error($new_id) && (int) $new_id > 0) {
+            update_option($option_key, (int) $new_id);
+            $created_flag = true;
+            return (int) $new_id;
+        }
+
+        return 0;
+    }
+}
+
+if (!function_exists('enishi_ensure_woocommerce_cart_checkout_pages')) {
+    /**
+     * Automatically ensure WooCommerce Cart and Checkout pages exist and are configured.
+     *
+     * @return array{cart_id:int, checkout_id:int}
+     */
+    function enishi_ensure_woocommerce_cart_checkout_pages()
+    {
+        if (!class_exists('WooCommerce')) {
+            return ['cart_id' => 0, 'checkout_id' => 0];
+        }
+
+        $created = false;
+
+        $cart_id = enishi_ensure_single_wc_page(
+            'woocommerce_cart_page_id',
+            'woocommerce_cart',
+            'wp:woocommerce/cart',
+            'cart',
+            'wc-cart',
+            __('Cart', 'buddyx-child'),
+            $created
+        );
+
+        $checkout_id = enishi_ensure_single_wc_page(
+            'woocommerce_checkout_page_id',
+            'woocommerce_checkout',
+            'wp:woocommerce/checkout',
+            'checkout',
+            'wc-checkout',
+            __('Checkout', 'buddyx-child'),
+            $created
+        );
+
+        if ($created) {
+            flush_rewrite_rules(false);
+        }
+
+        return [
+            'cart_id'     => $cart_id,
+            'checkout_id' => $checkout_id,
+        ];
+    }
+}
+
+add_action('init', static function () {
+    if (wp_doing_cron() || (defined('WP_CLI') && WP_CLI)) {
+        return;
+    }
+    enishi_ensure_woocommerce_cart_checkout_pages();
+}, 8);
+
 /**
- * Add body class on WooCommerce My Account / TeraWallet pages for consistent layout.
+ * Add body class on WooCommerce My Account / TeraWallet / Checkout pages for consistent layout.
  */
 add_filter('body_class', static function ($classes) {
     $is_wallet_endpoint = false;
@@ -76,11 +261,17 @@ add_filter('body_class', static function ($classes) {
         $classes[] = 'enishi-terawallet-page';
     }
 
+    $is_wc_flow = (function_exists('is_checkout') && is_checkout())
+        || (function_exists('is_cart') && is_cart());
+    if ($is_wc_flow) {
+        $classes[] = 'enishi-wc-checkout-page';
+    }
+
     return array_values(array_unique($classes));
 });
 
 /**
- * Enqueue TeraWallet layout stylesheet.
+ * Enqueue TeraWallet & Checkout layout stylesheet.
  */
 add_action('wp_enqueue_scripts', static function () {
     $css_path = get_stylesheet_directory() . '/assets-enishi/css/pt-wallet.css';
@@ -89,7 +280,9 @@ add_action('wp_enqueue_scripts', static function () {
     }
 
     $should_load = is_page('my-wallet')
-        || (function_exists('is_account_page') && is_account_page());
+        || (function_exists('is_account_page') && is_account_page())
+        || (function_exists('is_checkout') && is_checkout())
+        || (function_exists('is_cart') && is_cart());
 
     if ($should_load) {
         wp_enqueue_style(
@@ -100,6 +293,116 @@ add_action('wp_enqueue_scripts', static function () {
         );
     }
 }, 30);
+
+/**
+ * Streamline Checkout fields for digital TeraWallet top-up orders (pre-fill user name/email, skip physical street address).
+ */
+add_filter('woocommerce_checkout_fields', static function ($fields) {
+    if (!function_exists('is_wallet_rechargeable_cart') || !is_wallet_rechargeable_cart()) {
+        return $fields;
+    }
+
+    $remove_billing = [
+        'billing_company',
+        'billing_address_1',
+        'billing_address_2',
+        'billing_city',
+        'billing_postcode',
+        'billing_state',
+        'billing_phone',
+    ];
+    foreach ($remove_billing as $key) {
+        unset($fields['billing'][$key]);
+    }
+
+    if (isset($fields['billing']['billing_country'])) {
+        $fields['billing']['billing_country']['required'] = false;
+    }
+
+    unset($fields['order']['order_comments']);
+
+    return $fields;
+}, 20);
+
+add_filter('woocommerce_checkout_get_value', static function ($value, $input) {
+    if ($value !== null && $value !== '') {
+        return $value;
+    }
+    if (!is_user_logged_in() || !function_exists('is_wallet_rechargeable_cart') || !is_wallet_rechargeable_cart()) {
+        return $value;
+    }
+
+    $user = wp_get_current_user();
+    if (!($user instanceof WP_User) || !$user->ID) {
+        return $value;
+    }
+
+    switch ($input) {
+        case 'billing_first_name':
+            $first = trim((string) $user->first_name);
+            if ($first !== '') {
+                return $first;
+            }
+            $parts = preg_split('/\s+/', trim((string) ($user->display_name ?: $user->user_login)));
+            return !empty($parts[0]) ? $parts[0] : $user->user_login;
+
+        case 'billing_last_name':
+            $last = trim((string) $user->last_name);
+            if ($last !== '') {
+                return $last;
+            }
+            $parts = preg_split('/\s+/', trim((string) ($user->display_name ?: '')));
+            return (is_array($parts) && count($parts) > 1) ? implode(' ', array_slice($parts, 1)) : 'Member';
+
+        case 'billing_email':
+            return (string) $user->user_email;
+    }
+
+    return $value;
+}, 10, 2);
+
+/**
+ * Show a "Back to My Wallet" navigation link on Wallet Topup Checkout and Order Received screens.
+ */
+add_action('woocommerce_before_checkout_form', static function () {
+    if (!function_exists('is_wallet_rechargeable_cart') || !is_wallet_rechargeable_cart()) {
+        return;
+    }
+    $wallet_url = add_query_arg('wallet_action', 'add', enishi_get_terawallet_url());
+    ?>
+    <div class="enishi-wallet-checkout-back" style="margin-bottom:18px;">
+        <a href="<?php echo esc_url($wallet_url); ?>" style="display:inline-flex;align-items:center;gap:6px;font-size:13.5px;font-weight:600;color:#012068;text-decoration:none;">
+            &larr; <?php esc_html_e('Back to My Wallet', 'buddyx-child'); ?>
+        </a>
+    </div>
+    <?php
+}, 5);
+
+add_action('woocommerce_thankyou', static function ($order_id) {
+    if (!$order_id || !function_exists('wc_get_order') || !function_exists('is_wallet_rechargeable_order')) {
+        return;
+    }
+    $order = wc_get_order($order_id);
+    if (!$order || !is_wallet_rechargeable_order($order)) {
+        return;
+    }
+    $wallet_url = enishi_get_terawallet_url();
+    ?>
+    <div class="enishi-wallet-thankyou-cta" style="margin:22px 0;">
+        <a href="<?php echo esc_url($wallet_url); ?>" style="display:inline-flex;align-items:center;gap:8px;padding:11px 22px;border-radius:10px;background:linear-gradient(135deg,#012068,#1a3a8f);color:#ffffff;font-family:Poppins,sans-serif;font-size:14px;font-weight:600;text-decoration:none;box-shadow:0 4px 12px rgba(1,32,104,0.22);">
+            &larr; <?php esc_html_e('Return to My Wallet', 'buddyx-child'); ?>
+        </a>
+    </div>
+    <?php
+}, 5);
+
+add_filter('buddynext_client_nav_deny', static function ($deny) {
+    if (!is_array($deny)) {
+        $deny = [];
+    }
+    $deny['wc_checkout'] = ['/wc-checkout', '/wc-cart', '/cart', '/my-wallet'];
+    return $deny;
+});
 
 if (!function_exists('enishi_format_wallet_amount_plain')) {
     /**

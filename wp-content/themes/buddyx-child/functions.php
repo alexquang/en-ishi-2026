@@ -2988,7 +2988,11 @@ add_filter('body_class', function ($classes) {
         $classes[] = 'my-wallet-page';
     }
 
-    $is_pmpro_page = (function_exists('pmpro_is_plugin_page') && pmpro_is_plugin_page())
+    $is_wc_cart_or_checkout = (function_exists('is_checkout') && is_checkout())
+        || (function_exists('is_cart') && is_cart());
+
+    $is_pmpro_page = !$is_wc_cart_or_checkout && (
+        (function_exists('pmpro_is_plugin_page') && pmpro_is_plugin_page())
         || is_page([
             'membership-account',
             'membership-levels',
@@ -3003,9 +3007,10 @@ add_filter('body_class', function ($classes) {
             'invoice',
             'levels',
             'checkout',
-        ]);
+        ])
+    );
 
-    if (!$is_pmpro_page && function_exists('pmpro_getOption')) {
+    if (!$is_wc_cart_or_checkout && !$is_pmpro_page && function_exists('pmpro_getOption')) {
         $pmpro_page_ids = array_filter([
             (int) pmpro_getOption('account_page_id'),
             (int) pmpro_getOption('billing_page_id'),

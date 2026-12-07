@@ -280,3 +280,88 @@ body.my-wallet-page article:has(.woo-wallet-my-wallet-container) .entry-header {
     overflow-x: auto;
   }
 }
+
+/* =====================================================
+   WOOCOMMERCE WALLET TOPUP CHECKOUT & CART LAYOUT
+   ===================================================== */
+body.enishi-wc-checkout-page .site-sub-header {
+  display: none !important;
+}
+
+body.enishi-wc-checkout-page,
+body.enishi-wc-checkout-page .site,
+body.enishi-wc-checkout-page .site-content,
+body.enishi-wc-checkout-page .site-main,
+body.enishi-wc-checkout-page #primary,
+body.enishi-wc-checkout-page .site-footer,
+body.enishi-wc-checkout-page .site-footer-wrapper {
+  background: #f4f7fb !important;
+}
+
+body.enishi-wc-checkout-page #page > .container {
+  max-width: 1080px !important;
+  margin: 0 auto !important;
+  padding: 28px 18px 56px !important;
+}
+
+body.enishi-wc-checkout-page article.page {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 28px 30px;
+  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.04);
+  font-family: "Poppins", sans-serif;
+}
+
+body.enishi-wc-checkout-page .entry-header .entry-title {
+  margin: 0 0 20px;
+  font-family: "Poppins", sans-serif;
+  font-size: 26px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+body.enishi-wc-checkout-page .woocommerce input.input-text,
+body.enishi-wc-checkout-page .woocommerce select,
+body.enishi-wc-checkout-page .woocommerce textarea {
+  border: 1px solid #d9dde5;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-family: "Poppins", sans-serif;
+  font-size: 14px;
+  color: #0f172a;
+  background: #ffffff;
+}
+
+body.enishi-wc-checkout-page .woocommerce input.input-text:focus,
+body.enishi-wc-checkout-page .woocommerce select:focus,
+body.enishi-wc-checkout-page .woocommerce textarea:focus {
+  outline: none;
+  border-color: #012068;
+  box-shadow: 0 0 0 3px rgba(1, 32, 104, 0.1);
+}
+
+body.enishi-wc-checkout-page .woocommerce #place_order,
+body.enishi-wc-checkout-page .woocommerce a.checkout-button {
+  border-radius: 10px !important;
+  border: 0 !important;
+  padding: 12px 24px !important;
+  background: linear-gradient(135deg, #012068, #1a3a8f) !important;
+  color: #ffffff !important;
+  font-family: "Poppins", sans-serif !important;
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  box-shadow: 0 4px 12px rgba(1, 32, 104, 0.22) !important;
+  cursor: pointer;
+}
+
+body.enishi-wc-checkout-page .woocommerce #place_order:hover,
+body.enishi-wc-checkout-page .woocommerce a.checkout-button:hover {
+  filter: brightness(1.08);
+}
+
+@media (max-width: 640px) {
+  body.enishi-wc-checkout-page article.page {
+    padding: 20px 16px;
+  }
+}

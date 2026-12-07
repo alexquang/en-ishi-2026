@@ -357,6 +357,9 @@ if ( ! class_exists( 'Woo_Wallet_Frontend' ) ) {
 								wc()->session->set_customer_session_cookie( true );
 								wc()->session->save_data();
 							}
+							if ( wc_get_page_id( 'checkout' ) <= 0 && function_exists( 'enishi_ensure_woocommerce_cart_checkout_pages' ) ) {
+								enishi_ensure_woocommerce_cart_checkout_pages();
+							}
 							$redirect_to_checkout = apply_filters( 'woo_wallet_redirect_to_checkout_after_added_amount', true );
 							if ( $redirect_to_checkout && wc_get_page_id( 'checkout' ) > 0 ) {
 								$redirect_url = wc_get_checkout_url();
