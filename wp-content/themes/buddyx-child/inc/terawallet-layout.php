@@ -237,6 +237,11 @@ if (!function_exists('enishi_ensure_woocommerce_cart_checkout_pages')) {
     }
 }
 
+// Always disable WooCommerce Coming Soon mode so /checkout/ and /cart/ work for TeraWallet top-up.
+add_filter('pre_option_woocommerce_coming_soon', static function () {
+    return 'no';
+}, 99);
+
 if (!function_exists('enishi_sync_woocommerce_wallet_payment_setup')) {
     /**
      * Align WooCommerce currency and Stripe payment gateway credentials with the website's
@@ -246,6 +251,14 @@ if (!function_exists('enishi_sync_woocommerce_wallet_payment_setup')) {
     {
         if (!class_exists('WooCommerce')) {
             return;
+        }
+
+        // 0. Ensure WooCommerce Coming Soon mode is disabled in DB so store/checkout pages are live.
+        if (get_option('woocommerce_coming_soon', 'no') !== 'no') {
+            update_option('woocommerce_coming_soon', 'no');
+        }
+        if (get_option('woocommerce_store_pages_only', 'no') !== 'no') {
+            update_option('woocommerce_store_pages_only', 'no');
         }
 
         // 1. Keep WooCommerce currency & decimals aligned with the site's primary PMPro currency (default USD).
@@ -269,12 +282,23 @@ if (!function_exists('enishi_sync_woocommerce_wallet_payment_setup')) {
         }
 
         // 2. Sync Stripe API / Connect keys from Paid Memberships Pro into WooCommerce Stripe Gateway when needed.
-        $has_stripe_plugin = class_exists('WC_Stripe')
+        $stripe_plugin_file = 'woocommerce-gateway-stripe/woocommerce-gateway-stripe.php';
+        $has_stripe_plugin  = class_exists('WC_Stripe')
             || defined('WC_STRIPE_VERSION')
-            || file_exists(WP_PLUGIN_DIR . '/woocommerce-gateway-stripe/woocommerce-gateway-stripe.php');
+            || file_exists(WP_PLUGIN_DIR . '/' . $stripe_plugin_file);
 
         if (!$has_stripe_plugin) {
             return;
+        }
+
+        // Auto-activate WooCommerce Stripe Gateway plugin if installed but inactive.
+        if (!class_exists('WC_Stripe') && !defined('WC_STRIPE_VERSION') && file_exists(WP_PLUGIN_DIR . '/' . $stripe_plugin_file)) {
+            if (!function_exists('is_plugin_active')) {
+                require_once ABSPATH . 'wp-admin/includes/plugin.php';
+            }
+            if (function_exists('is_plugin_active') && !is_plugin_active($stripe_plugin_file) && function_exists('activate_plugin')) {
+                activate_plugin($stripe_plugin_file, '', false, true);
+            }
         }
 
         $wc_stripe = get_option('woocommerce_stripe_settings', []);
@@ -294,10 +318,13 @@ if (!function_exists('enishi_sync_woocommerce_wallet_payment_setup')) {
                 && (bool) preg_match('/^[rs]k_live_/', trim($sec));
         };
 
+        $host_name       = strtolower((string) wp_parse_url(home_url('/'), PHP_URL_HOST));
+        $is_dev_env      = (strpos($host_name, 'dev.') === 0 || strpos($host_name, 'staging.') === 0 || $host_name === 'localhost' || $host_name === '127.0.0.1');
         $wc_testmode     = ('yes' === ($wc_stripe['testmode'] ?? 'yes'));
         $wc_has_test     = $is_valid_test_pair($wc_stripe['test_publishable_key'] ?? '', $wc_stripe['test_secret_key'] ?? '');
         $wc_has_live     = $is_valid_live_pair($wc_stripe['publishable_key'] ?? '', $wc_stripe['secret_key'] ?? '');
-        $wc_active_ready = ('yes' === ($wc_stripe['enabled'] ?? 'no')) && ($wc_testmode ? $wc_has_test : $wc_has_live);
+        $wc_active_ready = ('yes' === ($wc_stripe['enabled'] ?? 'no'))
+            && ($wc_testmode ? $wc_has_test : ($wc_has_live && !$is_dev_env));
 
         if ($wc_active_ready) {
             // Ensure UPE card method is not accidentally empty/blocked by PMC sync on restricted keys.
@@ -350,7 +377,7 @@ if (!function_exists('enishi_sync_woocommerce_wallet_payment_setup')) {
         }
 
         $pmpro_env = (string) get_option('pmpro_gateway_environment', 'sandbox');
-        $use_live  = ($found_live !== null && is_ssl() && ($pmpro_env === 'live' || $found_test === null));
+        $use_live  = (!$is_dev_env && $found_live !== null && is_ssl() && ($pmpro_env === 'live' || $found_test === null));
 
         $wc_stripe['enabled']     = 'yes';
         $wc_stripe['testmode']    = $use_live ? 'no' : 'yes';
