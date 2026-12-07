@@ -306,6 +306,39 @@ if (!function_exists('enishi_sync_woocommerce_wallet_payment_setup')) {
             $wc_stripe = [];
         }
 
+        // 2a. Central merchant Stripe account (all wallet deposits are collected here, then
+        // TeraWallet credits the depositing user's balance when the order is paid).
+        // Keys come from constants / env (wp-config-local.php) and are NEVER committed to git.
+        $central_pub = defined('ENISHI_STRIPE_PUBLISHABLE_KEY') ? ENISHI_STRIPE_PUBLISHABLE_KEY : (string) getenv('ENISHI_STRIPE_PUBLISHABLE_KEY');
+        $central_sec = defined('ENISHI_STRIPE_SECRET_KEY') ? ENISHI_STRIPE_SECRET_KEY : (string) getenv('ENISHI_STRIPE_SECRET_KEY');
+        $central_pub = trim((string) $central_pub);
+        $central_sec = trim((string) $central_sec);
+        if ($central_pub !== '' && $central_sec !== '') {
+            $is_live_key = (bool) preg_match('/^pk_live_/', $central_pub) && (bool) preg_match('/^[rs]k_live_/', $central_sec);
+            $is_test_key = (bool) preg_match('/^pk_test_/', $central_pub) && (bool) preg_match('/^[rs]k_test_/', $central_sec);
+            if ($is_live_key || $is_test_key) {
+                $desired = $wc_stripe;
+                $desired['enabled']  = 'yes';
+                $desired['testmode'] = $is_live_key ? 'no' : 'yes';
+                if ($is_live_key) {
+                    $desired['publishable_key'] = $central_pub;
+                    $desired['secret_key']      = $central_sec;
+                } else {
+                    $desired['test_publishable_key'] = $central_pub;
+                    $desired['test_secret_key']      = $central_sec;
+                }
+                $desired['capture']     = 'yes';
+                $desired['pmc_enabled'] = 'no';
+                $desired['title']       = !empty($desired['title']) ? $desired['title'] : __('Credit / Debit Card', 'buddyx-child');
+                $desired['upe_checkout_experience_enabled']           = 'yes';
+                $desired['upe_checkout_experience_accepted_payments'] = ['card'];
+                if ($desired !== $wc_stripe) {
+                    update_option('woocommerce_stripe_settings', $desired);
+                }
+                return;
+            }
+        }
+
         $is_valid_test_pair = static function ($pub, $sec) {
             return is_string($pub) && is_string($sec)
                 && (bool) preg_match('/^pk_test_/', trim($pub))
