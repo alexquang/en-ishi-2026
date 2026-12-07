@@ -19,6 +19,10 @@
   window.addEventListener('load', detachGroupStickySidebar);
 
   var activeController = null;
+  var TAB_CACHE_TTL_MS = 60000;
+  var tabCache = new Map();
+  var pendingFetches = new Map();
+  var idlePrefetchStarted = false;
 
   function normalizeUrl(url) {
     try {
@@ -26,6 +30,143 @@
       return u.origin + u.pathname.replace(/\/+$/, '') + '/' + u.search;
     } catch (e) {
       return url;
+    }
+  }
+
+  function isPrefetchableUrl(url) {
+    if (!url) {
+      return false;
+    }
+    var lower = String(url).toLowerCase();
+    // Never prefetch destructive or action-triggering URLs
+    if (
+      lower.indexOf('/delete-group') !== -1 ||
+      lower.indexOf('action=') !== -1 ||
+      lower.indexOf('_wpnonce=') !== -1 ||
+      lower.indexOf('logout') !== -1
+    ) {
+      return false;
+    }
+    return true;
+  }
+
+  function getCachedTabHtml(normUrl) {
+    var entry = tabCache.get(normUrl);
+    if (!entry) {
+      return null;
+    }
+    if (Date.now() - entry.ts > TAB_CACHE_TTL_MS) {
+      tabCache.delete(normUrl);
+      return null;
+    }
+    return entry.html;
+  }
+
+  function clearTabCache() {
+    tabCache.clear();
+  }
+
+  function fetchTabHtml(url, isPrefetch) {
+    var normUrl = normalizeUrl(url);
+    var cached = getCachedTabHtml(normUrl);
+    if (cached) {
+      return Promise.resolve(cached);
+    }
+
+    if (pendingFetches.has(normUrl)) {
+      return pendingFetches.get(normUrl);
+    }
+
+    var reqPromise = fetch(url, {
+      method: 'GET',
+      credentials: 'same-origin',
+      priority: isPrefetch ? 'low' : 'high',
+      headers: {
+        'X-PT-Group-Tab': '1'
+      }
+    })
+      .then(function (response) {
+        if (!response.ok) {
+          throw new Error('HTTP ' + response.status);
+        }
+        return response.text();
+      })
+      .then(function (html) {
+        tabCache.set(normUrl, { html: html, ts: Date.now() });
+        return html;
+      })
+      .finally(function () {
+        pendingFetches.delete(normUrl);
+      });
+
+    pendingFetches.set(normUrl, reqPromise);
+    return reqPromise;
+  }
+
+  function prefetchTab(url) {
+    if (!isPrefetchableUrl(url)) {
+      return Promise.resolve();
+    }
+    var normUrl = normalizeUrl(url);
+    if (normUrl === normalizeUrl(window.location.href)) {
+      return Promise.resolve();
+    }
+    if (getCachedTabHtml(normUrl) || pendingFetches.has(normUrl)) {
+      return Promise.resolve();
+    }
+    return fetchTabHtml(url, true).catch(function () {});
+  }
+
+  function scheduleIdlePrefetch() {
+    if (idlePrefetchStarted) {
+      return;
+    }
+    idlePrefetchStarted = true;
+
+    var run = function () {
+      var links = Array.prototype.slice.call(
+        document.querySelectorAll('#object-nav #group-primary-nav a[href]')
+      );
+      var urls = [];
+      var currentNorm = normalizeUrl(window.location.href);
+      links.forEach(function (a) {
+        try {
+          var u = new URL(a.href, window.location.origin);
+          if (u.origin === window.location.origin && isPrefetchableUrl(u.href)) {
+            var norm = normalizeUrl(u.href);
+            if (norm !== currentNorm && urls.indexOf(u.href) === -1) {
+              urls.push(u.href);
+            }
+          }
+        } catch (e) {}
+      });
+
+      // Prefetch sibling primary tabs sequentially in background so server is not overloaded
+      urls.reduce(function (chain, nextUrl) {
+        return chain.then(function () {
+          return prefetchTab(nextUrl);
+        });
+      }, Promise.resolve());
+    };
+
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(run, { timeout: 1500 });
+    } else {
+      setTimeout(run, 600);
+    }
+  }
+
+  function setOptimisticActiveLink(clickedLink) {
+    if (!clickedLink) {
+      return;
+    }
+    var parentList = clickedLink.closest('ul');
+    var parentLi = clickedLink.closest('li');
+    if (parentList && parentLi) {
+      parentList.querySelectorAll(':scope > li').forEach(function (li) {
+        li.classList.remove('current', 'selected');
+      });
+      parentLi.classList.add('current', 'selected');
     }
   }
 
@@ -204,37 +345,34 @@
     }
   }
 
-  function loadGroupTab(url, pushHistory) {
+  var currentNavSeq = 0;
+
+  function loadGroupTab(url, pushHistory, clickedLink) {
     var itemBody = document.getElementById('item-body');
     if (!itemBody) {
       window.location.href = url;
       return;
     }
 
+    var navSeq = ++currentNavSeq;
     teardownActiveMeet(itemBody);
 
-    if (activeController) {
-      activeController.abort();
+    if (clickedLink) {
+      setOptimisticActiveLink(clickedLink);
     }
-    activeController = new AbortController();
 
-    itemBody.classList.add('pt-tab-loading');
+    var normUrl = normalizeUrl(url);
+    var isCached = !!getCachedTabHtml(normUrl);
+    if (!isCached) {
+      itemBody.classList.add('pt-tab-loading');
+    }
 
-    fetch(url, {
-      method: 'GET',
-      credentials: 'same-origin',
-      signal: activeController.signal,
-      headers: {
-        'X-PT-Group-Tab': '1'
-      }
-    })
-      .then(function (response) {
-        if (!response.ok) {
-          throw new Error('HTTP ' + response.status);
-        }
-        return response.text();
-      })
+    fetchTabHtml(url, false)
       .then(function (html) {
+        if (navSeq !== currentNavSeq) {
+          return;
+        }
+
         var parser = new DOMParser();
         var doc = parser.parseFromString(html, 'text/html');
         var fetchedBody = doc.getElementById('item-body');
@@ -244,8 +382,17 @@
           return;
         }
 
-        return syncStylesheets(doc)
+        // Start loading any new stylesheets without blocking DOM swap for more than 150ms
+        var styleReady = Promise.race([
+          syncStylesheets(doc),
+          new Promise(function (resolve) { setTimeout(resolve, 150); })
+        ]);
+
+        return styleReady
           .then(function () {
+            if (navSeq !== currentNavSeq) {
+              return;
+            }
             // Replace #item-body content and classes
             itemBody.className = fetchedBody.className;
             itemBody.innerHTML = fetchedBody.innerHTML;
@@ -262,9 +409,15 @@
             return syncNewScripts(doc);
           })
           .then(function () {
+            if (navSeq !== currentNavSeq) {
+              return;
+            }
             return executeItemBodyScripts(itemBody);
           })
           .then(function () {
+            if (navSeq !== currentNavSeq) {
+              return;
+            }
             itemBody.classList.remove('pt-tab-loading');
 
             // Re-initialize BuddyPress What's New Post Form (so Cancel & Post Update work without full page reload)
@@ -342,10 +495,44 @@
         if (err && err.name === 'AbortError') {
           return;
         }
+        if (navSeq !== currentNavSeq) {
+          return;
+        }
         itemBody.classList.remove('pt-tab-loading');
         window.location.href = url;
       });
   }
+
+  // Prefetch tab HTML on hover / focus so clicking feels instant
+  function handleTabIntent(e) {
+    if (!e.target || !e.target.closest) {
+      return;
+    }
+    var link = e.target.closest('#object-nav #group-primary-nav a, #item-body #subnav.bp-subnavs a');
+    if (!link) {
+      return;
+    }
+    var href = link.getAttribute('href');
+    if (!href || href.charAt(0) === '#') {
+      return;
+    }
+    try {
+      var targetUrl = new URL(link.href, window.location.origin);
+      if (targetUrl.origin === window.location.origin) {
+        prefetchTab(targetUrl.href);
+      }
+    } catch (err) {}
+  }
+
+  document.addEventListener('pointerenter', handleTabIntent, true);
+  document.addEventListener('focusin', handleTabIntent, true);
+
+  // Invalidate cached tabs whenever a form inside #item-body is submitted
+  document.addEventListener('submit', function (e) {
+    if (e.target && e.target.closest && e.target.closest('#item-body')) {
+      clearTabCache();
+    }
+  }, true);
 
   document.addEventListener('click', function (e) {
     if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) {
@@ -383,12 +570,19 @@
     }
 
     e.preventDefault();
-    loadGroupTab(targetUrl.href, true);
+    loadGroupTab(targetUrl.href, true, link);
   });
 
   window.addEventListener('popstate', function () {
-    loadGroupTab(window.location.href, false);
+    loadGroupTab(window.location.href, false, null);
   });
+
+  // Start background idle prefetch of sibling tabs after initial page load
+  if (document.readyState === 'complete') {
+    scheduleIdlePrefetch();
+  } else {
+    window.addEventListener('load', scheduleIdlePrefetch);
+  }
 
   // Live Search, Sort & Pagination for Group Members Tab (System Membership List)
   var memberSearchTimer = null;
