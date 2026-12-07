@@ -4592,7 +4592,7 @@ add_action('wp_ajax_nopriv_pt_toggle_favorite_group', 'pt_toggle_favorite_group_
 function pt_toggle_favorite_group_ajax()
 {
     $group_id = isset($_POST['group_id']) ? intval($_POST['group_id']) : 0;
-    $fav      = !empty($_POST['fav']);
+    $fav      = isset($_POST['fav']) && in_array((string) $_POST['fav'], ['1', 'true'], true);
 
     if ($group_id <= 0) {
         wp_send_json_error(['message' => 'Invalid group ID'], 400);

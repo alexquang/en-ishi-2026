@@ -353,6 +353,72 @@ bp_nouveau_after_loop();
 ?>
 <script>
 (function () {
+	var isLoggedIn = <?php echo is_user_logged_in() ? 'true' : 'false'; ?>;
+
+	function syncGuestFavoritesFromStorage() {
+		if (isLoggedIn) return;
+		var saved = [];
+		try {
+			saved = JSON.parse(localStorage.getItem('pt_fav_groups') || '[]');
+			if (!Array.isArray(saved)) saved = [];
+		} catch (_) {
+			saved = [];
+		}
+		var savedSet = new Set(saved.map(String));
+		document.querySelectorAll('#groups-list .pt-fc2-card-item').forEach(function (item) {
+			var gid = String(item.dataset.bpItemId || '');
+			var isFav = savedSet.has(gid);
+			item.dataset.fav = isFav ? '1' : '0';
+			var favBtn = item.querySelector('.pt-fc2-fav-btn');
+			if (favBtn) {
+				favBtn.classList.toggle('is-active', isFav);
+				var icon = favBtn.querySelector('i');
+				if (icon) {
+					icon.className = isFav ? 'fa-solid fa-star' : 'fa-regular fa-star';
+				}
+			}
+		});
+	}
+
+	function applyGroupQuickFilter(mode) {
+		var list = document.getElementById('groups-list');
+		if (!list) return;
+		var visibleCount = 0;
+		list.querySelectorAll('.pt-fc2-card-item').forEach(function (item) {
+			var show = true;
+			if (mode === 'live') {
+				show = item.dataset.liveState === 'live';
+			} else if (mode === 'standby') {
+				show = item.dataset.liveState === 'standby';
+			} else if (mode === 'fav') {
+				show = item.dataset.fav === '1';
+			}
+			item.style.display = show ? '' : 'none';
+			if (show) visibleCount++;
+		});
+
+		var emptyNotice = document.getElementById('pt-fc2-filter-empty');
+		if (visibleCount === 0) {
+			if (!emptyNotice) {
+				emptyNotice = document.createElement('div');
+				emptyNotice.id = 'pt-fc2-filter-empty';
+				emptyNotice.className = 'bp-feedback info';
+				emptyNotice.style.marginTop = '14px';
+				list.insertAdjacentElement('afterend', emptyNotice);
+			}
+			emptyNotice.innerHTML = '<span class="bp-icon" aria-hidden="true"></span><p>' +
+				(mode === 'fav'
+					? <?php echo wp_json_encode(__('No favorite groups found.', 'buddyx-child')); ?>
+					: <?php echo wp_json_encode(__('No matching groups found.', 'buddyx-child')); ?>) +
+				'</p>';
+			emptyNotice.style.display = '';
+		} else if (emptyNotice) {
+			emptyNotice.style.display = 'none';
+		}
+	}
+
+	syncGuestFavoritesFromStorage();
+
 	if (window.__ptFc2GroupsLoopBound) return;
 	window.__ptFc2GroupsLoopBound = true;
 
@@ -363,9 +429,7 @@ bp_nouveau_after_loop();
 			document.querySelectorAll('.pt-fc2-filter-chip').forEach(function (chip) {
 				chip.classList.toggle('is-active', chip.dataset.filter === 'all');
 			});
-			document.querySelectorAll('#groups-list .pt-fc2-card-item').forEach(function (item) {
-				item.style.display = '';
-			});
+			applyGroupQuickFilter('all');
 			var searchInput = document.querySelector('#groups-dir-search input[type="search"], #groups_search');
 			if (searchInput && searchInput.value) {
 				searchInput.value = '';
@@ -381,23 +445,14 @@ bp_nouveau_after_loop();
 			document.querySelectorAll('.pt-fc2-filter-chip').forEach(function (c) {
 				c.classList.toggle('is-active', c === filterChip);
 			});
-			document.querySelectorAll('#groups-list .pt-fc2-card-item').forEach(function (item) {
-				if (mode === 'all') {
-					item.style.display = '';
-				} else if (mode === 'live') {
-					item.style.display = item.dataset.liveState === 'live' ? '' : 'none';
-				} else if (mode === 'standby') {
-					item.style.display = item.dataset.liveState === 'standby' ? '' : 'none';
-				} else if (mode === 'fav') {
-					item.style.display = item.dataset.fav === '1' ? '' : 'none';
-				}
-			});
+			applyGroupQuickFilter(mode);
 			return;
 		}
 
 		var favBtn = e.target.closest('.pt-fc2-fav-btn');
 		if (favBtn) {
 			e.preventDefault();
+			e.stopPropagation();
 			var groupId = favBtn.dataset.groupId;
 			var cardItem = favBtn.closest('.pt-fc2-card-item');
 			var icon = favBtn.querySelector('i');
@@ -411,9 +466,15 @@ bp_nouveau_after_loop();
 				cardItem.dataset.fav = nextActive ? '1' : '0';
 			}
 
+			var activeChip = document.querySelector('.pt-fc2-filter-chip.is-active');
+			if (activeChip && activeChip.dataset.filter === 'fav') {
+				applyGroupQuickFilter('fav');
+			}
+
 			try {
 				var key = 'pt_fav_groups';
 				var saved = JSON.parse(localStorage.getItem(key) || '[]');
+				if (!Array.isArray(saved)) saved = [];
 				var idx = saved.indexOf(String(groupId));
 				if (nextActive && idx === -1) saved.push(String(groupId));
 				if (!nextActive && idx !== -1) saved.splice(idx, 1);
