@@ -437,6 +437,87 @@
       return;
     }
 
+    var friendBtn = e.target.closest('.pt-system-members-wrap .pt-member-actions a.friendship-button');
+    if (friendBtn) {
+      var btnAction = friendBtn.getAttribute('data-bp-btn-action') || '';
+      var isSupported =
+        btnAction === 'not_friends' ||
+        btnAction === 'pending' ||
+        btnAction === 'is_friend' ||
+        friendBtn.classList.contains('not_friends') ||
+        friendBtn.classList.contains('pending_friend') ||
+        friendBtn.classList.contains('is_friend');
+
+      if (!isSupported || friendBtn.classList.contains('awaiting_response_friend')) {
+        return;
+      }
+
+      var friendWrap = friendBtn.closest('.pt-system-members-wrap');
+      var friendAjaxUrl = friendWrap ? friendWrap.getAttribute('data-ajax-url') : '';
+      var friendNonce = friendWrap ? friendWrap.getAttribute('data-friend-nonce') : '';
+      if (!friendAjaxUrl || !friendNonce) {
+        return;
+      }
+
+      var card = friendBtn.closest('[data-bp-item-id]');
+      var targetUserId = card ? card.getAttribute('data-bp-item-id') : '';
+      if (!targetUserId && friendBtn.id && friendBtn.id.indexOf('friend-') === 0) {
+        targetUserId = friendBtn.id.slice('friend-'.length);
+      }
+      if (!targetUserId) {
+        return;
+      }
+
+      e.preventDefault();
+      e.stopPropagation();
+
+      if (friendBtn.dataset.ptBusy === '1') {
+        return;
+      }
+      friendBtn.dataset.ptBusy = '1';
+      friendBtn.classList.add('pending', 'loading');
+      friendBtn.style.pointerEvents = 'none';
+      friendBtn.style.opacity = '0.65';
+
+      var friendBody = new FormData();
+      friendBody.append('action', 'pt_group_member_friend_action');
+      friendBody.append('nonce', friendNonce);
+      friendBody.append('user_id', targetUserId);
+
+      fetch(friendAjaxUrl, {
+        method: 'POST',
+        credentials: 'same-origin',
+        body: friendBody
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (json) {
+          if (json && json.success && json.data && json.data.button_html) {
+            var btnContainer = friendBtn.closest('.generic-button') ||
+              (friendBtn.parentElement && friendBtn.parentElement.classList.contains('friendship-button')
+                ? friendBtn.parentElement
+                : friendBtn);
+            var tmp = document.createElement('div');
+            tmp.innerHTML = json.data.button_html.trim();
+            var nextEl = tmp.firstElementChild;
+            if (nextEl && btnContainer.parentNode) {
+              btnContainer.parentNode.replaceChild(nextEl, btnContainer);
+              return;
+            }
+          }
+          friendBtn.dataset.ptBusy = '0';
+          friendBtn.classList.remove('pending', 'loading');
+          friendBtn.style.pointerEvents = '';
+          friendBtn.style.opacity = '';
+        })
+        .catch(function () {
+          friendBtn.dataset.ptBusy = '0';
+          friendBtn.classList.remove('pending', 'loading');
+          friendBtn.style.pointerEvents = '';
+          friendBtn.style.opacity = '';
+        });
+      return;
+    }
+
     var inviteBtn = e.target.closest('.pt-group-invite-btn');
     if (!inviteBtn) {
       return;

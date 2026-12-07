@@ -1744,6 +1744,57 @@ function pt_ajax_toggle_group_invite() {
     wp_send_json_success(['invited' => true]);
 }
 
+add_action('wp_ajax_pt_group_member_friend_action', 'pt_ajax_group_member_friend_action');
+function pt_ajax_group_member_friend_action() {
+    check_ajax_referer('pt_group_member_friend_nonce', 'nonce');
+
+    if (!is_user_logged_in()) {
+        wp_send_json_error(['message' => __('Please log in to manage friendships.', 'buddyx-child')], 401);
+    }
+
+    if (!function_exists('bp_is_active') || !bp_is_active('friends') || !class_exists('BP_Friends_Friendship')) {
+        wp_send_json_error(['message' => __('Friends feature is unavailable.', 'buddyx-child')], 500);
+    }
+
+    $current_uid = get_current_user_id();
+    $friend_id   = isset($_POST['user_id']) ? (int) $_POST['user_id'] : 0;
+
+    if ($friend_id <= 0 || $friend_id === $current_uid || !get_user_by('id', $friend_id)) {
+        wp_send_json_error(['message' => __('Invalid member.', 'buddyx-child')], 400);
+    }
+
+    $status = BP_Friends_Friendship::check_is_friend($current_uid, $friend_id);
+    $ok     = false;
+
+    if ($status === 'not_friends') {
+        $ok = function_exists('friends_add_friend') && friends_add_friend($current_uid, $friend_id);
+    } elseif ($status === 'pending') {
+        $ok = function_exists('friends_withdraw_friendship') && friends_withdraw_friendship($current_uid, $friend_id);
+    } elseif ($status === 'is_friend') {
+        $ok = function_exists('friends_remove_friend') && friends_remove_friend($current_uid, $friend_id);
+    } else {
+        wp_send_json_error(['message' => __('Unsupported friendship state.', 'buddyx-child')], 400);
+    }
+
+    if (!$ok) {
+        wp_send_json_error(['message' => __('Could not update friendship status.', 'buddyx-child')], 500);
+    }
+
+    wp_cache_delete($current_uid, 'bp_friends_requests');
+    wp_cache_delete($current_uid, 'bp_friends_friend_ids');
+    wp_cache_delete($friend_id, 'bp_friends_requests');
+    wp_cache_delete($friend_id, 'bp_friends_friend_ids');
+
+    $button_html = function_exists('bp_get_add_friend_button') ? (string) bp_get_add_friend_button($friend_id) : '';
+    $new_status  = BP_Friends_Friendship::check_is_friend($current_uid, $friend_id);
+
+    wp_send_json_success([
+        'button_html' => $button_html,
+        'status'      => $new_status,
+        'user_id'     => $friend_id,
+    ]);
+}
+
 /**
  * Helper ghi nhận mọi thao tác của user vào Group Activities.
  */

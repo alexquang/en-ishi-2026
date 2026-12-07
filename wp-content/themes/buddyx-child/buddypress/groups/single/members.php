@@ -6,6 +6,7 @@
  */
 
 $group_id     = function_exists('bp_get_current_group_id') ? (int) bp_get_current_group_id() : 0;
+$friend_nonce = wp_create_nonce('pt_group_member_friend_nonce');
 $initial_list = function_exists('pt_render_system_membership_list')
     ? pt_render_system_membership_list([
         'orderby'  => 'newest',
@@ -49,6 +50,7 @@ $initial_list = function_exists('pt_render_system_membership_list')
     class="group_members dir-list pt-system-members-wrap"
     data-mode="members"
     data-group-id="<?php echo esc_attr((string) $group_id); ?>"
+    data-friend-nonce="<?php echo esc_attr($friend_nonce); ?>"
     data-ajax-url="<?php echo esc_url(admin_url('admin-ajax.php')); ?>"
 >
     <?php echo $initial_list['html']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
