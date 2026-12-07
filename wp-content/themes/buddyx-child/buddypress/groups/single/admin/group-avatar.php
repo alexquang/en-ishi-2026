@@ -1,8 +1,14 @@
 <?php
 /**
- * BP Nouveau Group's avatar template (Child Theme Override with Uploaded Avatar History).
+ * BP Nouveau Group's avatar template (Child Theme Override with Polished Layout + AJAX Uploaded Photos History).
  */
 defined('ABSPATH') || exit;
+
+$current_group_id  = function_exists('bp_get_current_group_id') ? (int) bp_get_current_group_id() : 0;
+$current_group_obj = ($current_group_id > 0 && function_exists('groups_get_group')) ? groups_get_group($current_group_id) : null;
+$current_avatar    = ($current_group_id > 0 && function_exists('bp_core_fetch_avatar'))
+	? (string) bp_core_fetch_avatar(['item_id' => $current_group_id, 'object' => 'group', 'type' => 'full', 'html' => false])
+	: '';
 ?>
 
 <?php if (bp_is_group_create()) : ?>
@@ -25,6 +31,20 @@ defined('ABSPATH') || exit;
 	<?php else : ?>
 		<p class="bp-help-text"><?php esc_html_e('Edit or update your avatar image for this group.', 'buddypress'); ?></p>
 	<?php endif; ?>
+
+	<?php if ($current_avatar !== '') : ?>
+		<div class="pt-photo-current-bar">
+			<div class="pt-photo-current-thumb">
+				<img id="pt-photo-current-img" src="<?php echo esc_url($current_avatar); ?>" alt="<?php echo esc_attr($current_group_obj ? $current_group_obj->name : 'Group Photo'); ?>" />
+			</div>
+			<div class="pt-photo-current-info">
+				<span class="pt-photo-current-label"><?php echo esc_html($current_group_obj ? $current_group_obj->name : __('Group Photo', 'buddyx-child')); ?></span>
+				<span class="pt-photo-current-sub" id="pt-photo-current-sub">
+					<?php echo bp_get_group_has_avatar() ? esc_html__('Current group profile photo', 'buddyx-child') : esc_html__('Using default group photo', 'buddyx-child'); ?>
+				</span>
+			</div>
+		</div>
+	<?php endif; ?>
 <?php endif; ?>
 
 <?php if ('upload-image' === bp_get_avatar_admin_step()) : ?>
@@ -33,13 +53,15 @@ defined('ABSPATH') || exit;
 			<?php bp_new_group_avatar(); ?>
 		</div>
 		<div class="main-column">
+	<?php else : ?>
+		<div class="pt-photo-upload-card">
 	<?php endif; ?>
 
 			<p class="bp-help-text"><?php esc_html_e('Upload an image to use as a profile photo for this group. The image will be shown on the main group page, and in search results.', 'buddypress'); ?></p>
 
-			<p>
+			<p class="pt-photo-legacy-row">
 				<label for="file" class="bp-screen-reader-text"><?php esc_html_e('Select an image', 'buddypress'); ?></label>
-				<input type="file" name="file" id="file" />
+				<input type="file" name="file" id="file" accept="image/*" />
 				<input type="submit" name="upload" id="upload" value="<?php esc_attr_e('Upload Image', 'buddypress'); ?>" />
 				<input type="hidden" name="action" id="action" value="bp_avatar_upload" />
 			</p>
@@ -47,27 +69,32 @@ defined('ABSPATH') || exit;
 	<?php if (bp_is_group_create()) : ?>
 			<p class="bp-help-text"><?php esc_html_e('To skip the group profile photo upload process, hit the "Next Step" button.', 'buddypress'); ?></p>
 		</div>
-	<?php elseif (bp_get_group_has_avatar()) : ?>
-		<p><?php esc_html_e("If you'd like to remove the existing group profile photo but not upload a new one, please use the delete group profile photo button.", 'buddypress'); ?></p>
+	<?php else : ?>
+		<?php if (bp_get_group_has_avatar()) : ?>
+			<p><?php esc_html_e("If you'd like to remove the existing group profile photo but not upload a new one, please use the delete group profile photo button.", 'buddypress'); ?></p>
+			<?php
+			bp_button([
+				'id'         => 'delete_group_avatar',
+				'component'  => 'groups',
+				'wrapper_id' => 'delete-group-avatar-button',
+				'link_class' => 'edit',
+				'link_href'  => bp_get_group_avatar_delete_link(),
+				'link_title' => __('Delete Group Profile Photo', 'buddypress'),
+				'link_text'  => __('Delete Group Profile Photo', 'buddypress'),
+			]);
+			?>
+		<?php endif; ?>
+
 		<?php
-		bp_button([
-			'id'         => 'delete_group_avatar',
-			'component'  => 'groups',
-			'wrapper_id' => 'delete-group-avatar-button',
-			'link_class' => 'edit',
-			'link_href'  => bp_get_group_avatar_delete_link(),
-			'link_title' => __('Delete Group Profile Photo', 'buddypress'),
-			'link_text'  => __('Delete Group Profile Photo', 'buddypress'),
-		]);
+		bp_avatar_get_templates();
+		wp_nonce_field('bp_avatar_upload');
 		?>
+		</div>
 	<?php endif; ?>
 
-	<?php
-	bp_avatar_get_templates();
-	if (!bp_is_group_create()) {
-		wp_nonce_field('bp_avatar_upload');
-	}
-	?>
+	<?php if (bp_is_group_create()) : ?>
+		<?php bp_avatar_get_templates(); ?>
+	<?php endif; ?>
 <?php endif; ?>
 
 <?php if ('crop-image' === bp_get_avatar_admin_step()) : ?>
@@ -94,25 +121,27 @@ defined('ABSPATH') || exit;
 <?php endif; ?>
 
 <?php
-if (!bp_is_group_create() && function_exists('bp_get_current_group_id') && function_exists('pt_get_group_avatar_history')) :
-	$group_id = (int) bp_get_current_group_id();
-	$history  = $group_id > 0 ? pt_get_group_avatar_history($group_id) : [];
+if (!bp_is_group_create() && $current_group_id > 0 && function_exists('pt_get_group_avatar_history')) :
+	$group_id = $current_group_id;
+	$history  = pt_get_group_avatar_history($group_id);
 	$nonce    = wp_create_nonce('pt_group_avatar_history');
 	$ajax_url = admin_url('admin-ajax.php');
 ?>
 	<style>
 		.pt-gah-wrap {
-			margin-top: 22px;
-			padding: 16px;
+			margin-top: 6px;
+			padding: 18px;
 			border: 1px solid #e2e8f0;
-			border-radius: 12px;
+			border-radius: 14px;
 			background: #f8fafc;
 		}
 		.pt-gah-head {
 			display: flex;
 			align-items: center;
 			justify-content: space-between;
-			margin-bottom: 12px;
+			margin-bottom: 14px;
+			padding-bottom: 10px;
+			border-bottom: 1px solid #e2e8f0;
 		}
 		.pt-gah-head h3 {
 			margin: 0;
@@ -124,10 +153,14 @@ if (!bp_is_group_create() && function_exists('bp_get_current_group_id') && funct
 			font-size: 12px;
 			color: #64748b;
 			font-weight: 600;
+			background: #ffffff;
+			border: 1px solid #e2e8f0;
+			border-radius: 999px;
+			padding: 2px 10px;
 		}
 		.pt-gah-grid {
 			display: grid;
-			grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+			grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
 			gap: 14px;
 		}
 		.pt-gah-card {
@@ -205,6 +238,7 @@ if (!bp_is_group_create() && function_exists('bp_get_current_group_id') && funct
 			border-color: #fca5a5 !important;
 		}
 		.pt-gah-empty {
+			grid-column: 1 / -1;
 			font-size: 13px;
 			color: #64748b;
 			margin: 4px 0;
@@ -219,7 +253,7 @@ if (!bp_is_group_create() && function_exists('bp_get_current_group_id') && funct
 
 		<div class="pt-gah-grid" id="pt-gah-grid">
 			<?php if (empty($history)) : ?>
-				<p class="pt-gah-empty" id="pt-gah-empty"><?php esc_html_e('No group photos saved yet. Newly uploaded photos will appear here.', 'buddyx-child'); ?></p>
+				<div class="pt-gah-empty" id="pt-gah-empty"><?php esc_html_e('No group photos saved yet. Newly uploaded photos will appear here.', 'buddyx-child'); ?></div>
 			<?php else : ?>
 				<?php foreach ($history as $item) :
 					$hid   = (string) ($item['id'] ?? '');
@@ -256,6 +290,26 @@ if (!bp_is_group_create() && function_exists('bp_get_current_group_id') && funct
 		var groupId = wrap.getAttribute('data-group-id');
 		var ajaxUrl = <?php echo wp_json_encode($ajax_url); ?>;
 		var nonce = <?php echo wp_json_encode($nonce); ?>;
+		var refreshTimer = null;
+
+		function esc(s) {
+			var d = document.createElement('div');
+			d.textContent = s || '';
+			return d.innerHTML;
+		}
+
+		function updateCurrentAvatarImages(url) {
+			if (!url) return;
+			var busted = url + (url.indexOf('?') === -1 ? '?' : '&') + 't=' + Date.now();
+			var headerAvatar = document.querySelector('#item-header-avatar img.avatar');
+			if (headerAvatar) {
+				headerAvatar.src = busted;
+			}
+			var previewImg = document.getElementById('pt-photo-current-img');
+			if (previewImg) {
+				previewImg.src = busted;
+			}
+		}
 
 		function updateCount() {
 			if (!grid || !countEl) return;
@@ -263,8 +317,111 @@ if (!bp_is_group_create() && function_exists('bp_get_current_group_id') && funct
 			countEl.textContent = n === 1 ? '1 image' : (n + ' images');
 			var empty = document.getElementById('pt-gah-empty');
 			if (n === 0 && !empty) {
-				grid.innerHTML = '<p class="pt-gah-empty" id="pt-gah-empty">No group photos saved yet. Newly uploaded photos will appear here.</p>';
+				grid.innerHTML = '<div class="pt-gah-empty" id="pt-gah-empty">No group photos saved yet. Newly uploaded photos will appear here.</div>';
 			}
+		}
+
+		function renderHistoryList(items) {
+			if (!grid) return;
+			if (!Array.isArray(items) || items.length === 0) {
+				grid.innerHTML = '<div class="pt-gah-empty" id="pt-gah-empty">No group photos saved yet. Newly uploaded photos will appear here.</div>';
+				updateCount();
+				return;
+			}
+
+			var html = '';
+			items.forEach(function (item) {
+				if (!item || !item.id || !item.url) return;
+				html +=
+					'<div class="pt-gah-card" data-history-id="' + esc(item.id) + '">' +
+						'<div class="pt-gah-thumb">' +
+							'<img src="' + esc(item.url) + '" alt="' + esc(item.name || 'Group Photo') + '" loading="lazy" />' +
+						'</div>' +
+						'<div class="pt-gah-meta">' +
+							'<span class="pt-gah-date">' + esc(item.date || '') + '</span>' +
+							'<div class="pt-gah-actions">' +
+								'<button type="button" class="pt-gah-btn pt-gah-btn--use" data-gah-use="' + esc(item.id) + '">Set as Photo</button>' +
+								'<button type="button" class="pt-gah-btn pt-gah-btn--del" data-gah-del="' + esc(item.id) + '" title="Remove from list">Delete</button>' +
+							'</div>' +
+						'</div>' +
+					'</div>';
+			});
+			grid.innerHTML = html;
+			updateCount();
+		}
+
+		function refreshHistoryGrid() {
+			if (!document.body.contains(wrap)) return;
+			$.post(ajaxUrl, {
+				action: 'pt_get_group_avatar_history',
+				nonce: nonce,
+				group_id: groupId
+			}).done(function (res) {
+				if (!res || !res.success || !res.data) return;
+				if (Array.isArray(res.data.history)) {
+					renderHistoryList(res.data.history);
+				}
+				if (res.data.current_url) {
+					updateCurrentAvatarImages(res.data.current_url);
+				}
+			});
+		}
+
+		function scheduleHistoryRefresh() {
+			clearTimeout(refreshTimer);
+			refreshTimer = setTimeout(refreshHistoryGrid, 150);
+		}
+
+		function bindBpAvatarAttachment() {
+			if (!window.bp || !bp.Avatar || !bp.Avatar.Attachment || bp.Avatar.Attachment.__ptHistoryBound === wrap) {
+				return false;
+			}
+			bp.Avatar.Attachment.__ptHistoryBound = wrap;
+			bp.Avatar.Attachment.on('change', function (model) {
+				if (!model || !model.get) return;
+				var act = model.get('action');
+				if (act === 'uploaded') {
+					scheduleHistoryRefresh();
+					var subEl = document.getElementById('pt-photo-current-sub');
+					if (subEl) subEl.textContent = 'Current group profile photo';
+				} else if (act === 'deleted') {
+					if (model.get('url')) {
+						updateCurrentAvatarImages(model.get('url'));
+					}
+					var subDelEl = document.getElementById('pt-photo-current-sub');
+					if (subDelEl) subDelEl.textContent = 'Using default group photo';
+				}
+			});
+			return true;
+		}
+
+		if (!bindBpAvatarAttachment()) {
+			var waitTicks = 0;
+			var waitTimer = setInterval(function () {
+				waitTicks++;
+				if (bindBpAvatarAttachment() || waitTicks >= 30) {
+					clearInterval(waitTimer);
+				}
+			}, 150);
+		}
+
+		// Backup listener in case bp_avatar_set completes via jQuery AJAX before/without Attachment hook
+		if ($) {
+			$(document).off('ajaxSuccess.ptGroupAvatarHistory').on('ajaxSuccess.ptGroupAvatarHistory', function (event, xhr, settings) {
+				if (!document.body.contains(wrap)) {
+					$(document).off('ajaxSuccess.ptGroupAvatarHistory');
+					return;
+				}
+				var dataStr = '';
+				if (settings && typeof settings.data === 'string') {
+					dataStr = settings.data;
+				} else if (settings && settings.url) {
+					dataStr = String(settings.url);
+				}
+				if (dataStr.indexOf('bp_avatar_set') !== -1) {
+					scheduleHistoryRefresh();
+				}
+			});
 		}
 
 		wrap.addEventListener('click', function (e) {
@@ -282,9 +439,11 @@ if (!bp_is_group_create() && function_exists('bp_get_current_group_id') && funct
 					history_id: hid
 				}).done(function (res) {
 					if (res && res.success && res.data && res.data.url) {
-						var headerAvatar = document.querySelector('#item-header-avatar img.avatar');
-						if (headerAvatar) {
-							headerAvatar.src = res.data.url + '?t=' + Date.now();
+						updateCurrentAvatarImages(res.data.url);
+						var subEl = document.getElementById('pt-photo-current-sub');
+						if (subEl) subEl.textContent = 'Current group profile photo';
+						if (window.bp && bp.Avatar && bp.Avatar.navItems && bp.Avatar.navItems.get('delete')) {
+							bp.Avatar.navItems.get('delete').set({ hide: 0 });
 						}
 						useBtn.textContent = 'Applied!';
 						setTimeout(function () { useBtn.textContent = origText; useBtn.disabled = false; }, 1200);

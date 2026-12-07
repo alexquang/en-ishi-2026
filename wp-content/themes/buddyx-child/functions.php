@@ -6171,7 +6171,7 @@ function pt_save_group_avatar_history($group_id, $source_file, $name = '')
     return $item;
 }
 
-add_action('groups_avatar_uploaded', static function ($group_id) {
+add_action('groups_avatar_uploaded', static function ($group_id, $type = '', $r = [], $cropped_avatar = []) {
     if (!empty($GLOBALS['pt_applying_avatar_history'])) {
         return;
     }
@@ -6179,6 +6179,12 @@ add_action('groups_avatar_uploaded', static function ($group_id) {
     if ($group_id <= 0 || !function_exists('bp_core_avatar_upload_path')) {
         return;
     }
+
+    if (is_array($cropped_avatar) && !empty($cropped_avatar['full']) && is_file($cropped_avatar['full'])) {
+        pt_save_group_avatar_history($group_id, $cropped_avatar['full'], basename($cropped_avatar['full']));
+        return;
+    }
+
     $avatar_dir = wp_normalize_path(trailingslashit(bp_core_avatar_upload_path()) . 'group-avatars/' . $group_id);
     if (!is_dir($avatar_dir)) {
         return;
@@ -6196,7 +6202,48 @@ add_action('groups_avatar_uploaded', static function ($group_id) {
             pt_save_group_avatar_history($group_id, $latest, basename($latest));
         }
     }
-}, 20);
+}, 20, 4);
+
+add_action('wp_ajax_pt_get_group_avatar_history', 'pt_get_group_avatar_history_ajax');
+function pt_get_group_avatar_history_ajax()
+{
+    if (!is_user_logged_in()) {
+        wp_send_json_error(['message' => 'Login required'], 403);
+    }
+
+    check_ajax_referer('pt_group_avatar_history', 'nonce');
+
+    $group_id = isset($_REQUEST['group_id']) ? (int) $_REQUEST['group_id'] : 0;
+    if ($group_id <= 0) {
+        wp_send_json_error(['message' => 'Invalid parameters'], 400);
+    }
+
+    $can_edit = current_user_can('manage_options')
+        || (function_exists('groups_is_user_admin') && groups_is_user_admin(get_current_user_id(), $group_id));
+    if (!$can_edit) {
+        wp_send_json_error(['message' => 'Permission denied'], 403);
+    }
+
+    $raw_history = pt_get_group_avatar_history($group_id);
+    $history     = [];
+    foreach ($raw_history as $item) {
+        $history[] = [
+            'id'   => (string) ($item['id'] ?? ''),
+            'url'  => (string) ($item['url'] ?? ''),
+            'name' => (string) ($item['name'] ?? 'Group Photo'),
+            'date' => !empty($item['uploaded_at']) ? date_i18n('d/m/Y H:i', strtotime((string) $item['uploaded_at'])) : '',
+        ];
+    }
+
+    $current_url = function_exists('bp_core_fetch_avatar')
+        ? (string) bp_core_fetch_avatar(['item_id' => $group_id, 'object' => 'group', 'type' => 'full', 'html' => false])
+        : '';
+
+    wp_send_json_success([
+        'history'     => $history,
+        'current_url' => $current_url,
+    ]);
+}
 
 add_action('wp_ajax_pt_set_group_avatar_from_history', 'pt_set_group_avatar_from_history_ajax');
 function pt_set_group_avatar_from_history_ajax()

@@ -117,6 +117,16 @@
           } catch (e) {}
         }
       }
+      if (id && (id === 'bp-plupload-js-extra' || id === 'bp-avatar-js-extra' || id === 'bp-cover-image-js-extra')) {
+        if (s.textContent.trim()) {
+          var prevExtra = document.getElementById(id);
+          if (prevExtra && prevExtra.parentNode) {
+            prevExtra.parentNode.removeChild(prevExtra);
+          }
+          scriptsToLoad.push({ type: 'inline', text: s.textContent, id: id });
+        }
+        return;
+      }
       if (id && (id.indexOf('bp-') !== -1 || id.indexOf('plupload') !== -1 || id.indexOf('invite') !== -1 || id.indexOf('meet') !== -1)) {
         if (!document.getElementById(id) && s.textContent.trim()) {
           scriptsToLoad.push({ type: 'inline', text: s.textContent, id: id });
@@ -283,6 +293,33 @@
                   search_terms: '',
                   extras: {}
                 });
+              }
+            }
+
+            // Re-init BuddyPress Avatar / Cover Image uploader when switching tabs via AJAX
+            if (window.bp && typeof window.BP_Uploader !== 'undefined') {
+              var hasAvatarUi = itemBody.querySelector('.bp-avatar') && !itemBody.querySelector('.bp-avatar #bp-upload-ui');
+              var hasCoverUi = itemBody.querySelector('.bp-cover-image') && !itemBody.querySelector('.bp-cover-image #bp-upload-ui');
+              if (hasAvatarUi || hasCoverUi) {
+                if (window.bp.Uploader) {
+                  if (window.bp.Uploader.filesQueue) {
+                    window.bp.Uploader.filesQueue.off(null, null, window.bp.Avatar);
+                    window.bp.Uploader.filesQueue.off(null, null, window.bp.CoverImage);
+                    window.bp.Uploader.filesQueue.reset([], { silent: true });
+                  }
+                  if (window.bp.Uploader.filesUploaded) {
+                    window.bp.Uploader.filesUploaded.reset([], { silent: true });
+                  }
+                  if (window.bp.Uploader.filesError) {
+                    window.bp.Uploader.filesError.reset([], { silent: true });
+                  }
+                }
+                if (hasAvatarUi && window.bp.Avatar && typeof window.bp.Avatar.start === 'function') {
+                  window.bp.Avatar.start();
+                }
+                if (hasCoverUi && window.bp.CoverImage && typeof window.bp.CoverImage.start === 'function') {
+                  window.bp.CoverImage.start();
+                }
               }
             }
 
