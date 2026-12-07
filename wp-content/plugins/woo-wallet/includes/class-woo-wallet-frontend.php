@@ -336,19 +336,45 @@ if ( ! class_exists( 'Woo_Wallet_Frontend' ) ) {
 			/**
 			 * Process wallet recharge.
 			 */
-			if ( isset( $_POST['woo_wallet_balance_to_add'] ) && ! empty( $_POST['woo_wallet_balance_to_add'] ) ) { // phpcs:disable WordPress.Security.NonceVerification.Missing
-				$is_valid = $this->is_valid_wallet_recharge_amount( wp_unslash( $_POST['woo_wallet_balance_to_add'] ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			if ( isset( $_POST['woo_wallet_balance_to_add'] ) && '' !== trim( (string) $_POST['woo_wallet_balance_to_add'] ) ) { // phpcs:disable WordPress.Security.NonceVerification.Missing
+				if ( function_exists( 'wc_load_cart' ) && is_null( wc()->cart ) ) {
+					wc_load_cart();
+				}
+				$raw_amount = (float) sanitize_text_field( wp_unslash( $_POST['woo_wallet_balance_to_add'] ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+				$is_valid   = $this->is_valid_wallet_recharge_amount( $raw_amount );
 				if ( $is_valid['is_valid'] ) {
 					$product = get_wallet_rechargeable_product();
-					if ( $product ) {
+					if ( $product && wc()->cart ) {
 						if ( ! is_wallet_rechargeable_cart() ) {
 							woo_wallet_persistent_cart_update();
 						}
 						wc()->cart->empty_cart();
-						wc()->cart->add_to_cart( $product->get_id(), 1, 0, array(), array( 'recharge_amount' => apply_filters( 'woo_wallet_rechargeable_amount', round( sanitize_text_field( wp_unslash( $_POST['woo_wallet_balance_to_add'] ) ), 2 ) ) ) );
-						$redirect_url = apply_filters( 'woo_wallet_redirect_to_checkout_after_added_amount', true ) ? wc_get_checkout_url() : wc_get_cart_url();
-						wp_safe_redirect( $redirect_url );
-						exit();
+						$recharge_amount = (float) apply_filters( 'woo_wallet_rechargeable_amount', round( $raw_amount, 2 ) );
+						$cart_item_key   = wc()->cart->add_to_cart( $product->get_id(), 1, 0, array(), array( 'recharge_amount' => $recharge_amount ) );
+						if ( $cart_item_key ) {
+							wc()->cart->calculate_totals();
+							if ( wc()->session ) {
+								wc()->session->set_customer_session_cookie( true );
+								wc()->session->save_data();
+							}
+							$redirect_to_checkout = apply_filters( 'woo_wallet_redirect_to_checkout_after_added_amount', true );
+							if ( $redirect_to_checkout && wc_get_page_id( 'checkout' ) > 0 ) {
+								$redirect_url = wc_get_checkout_url();
+							} elseif ( wc_get_page_id( 'cart' ) > 0 ) {
+								$redirect_url = wc_get_cart_url();
+							} else {
+								$redirect_url = '';
+							}
+							if ( ! empty( $redirect_url ) ) {
+								wp_safe_redirect( $redirect_url );
+								exit();
+							}
+							wc_add_notice( __( 'WooCommerce Checkout page is not configured. Please contact support.', 'woo-wallet' ), 'error' );
+						} elseif ( 0 === wc_notice_count( 'error' ) ) {
+							wc_add_notice( __( 'Unable to add wallet top-up to cart. Please try again.', 'woo-wallet' ), 'error' );
+						}
+					} else {
+						wc_add_notice( __( 'Wallet top-up product is currently unavailable. Please contact support.', 'woo-wallet' ), 'error' );
 					}
 				} else {
 					wc_add_notice( $is_valid['message'], 'error' );
@@ -378,28 +404,32 @@ if ( ! class_exists( 'Woo_Wallet_Frontend' ) ) {
 		 */
 		public function is_valid_wallet_recharge_amount( $amount = 0 ) {
 			$response         = array( 'is_valid' => true );
-			$min_topup_amount = woo_wallet()->settings_api->get_option( 'min_topup_amount', '_wallet_settings_general', 0 );
-			$max_topup_amount = woo_wallet()->settings_api->get_option( 'max_topup_amount', '_wallet_settings_general', 0 );
+			$amount           = (float) $amount;
+			$min_topup_amount = (float) woo_wallet()->settings_api->get_option( 'min_topup_amount', '_wallet_settings_general', 0 );
+			$max_topup_amount = (float) woo_wallet()->settings_api->get_option( 'max_topup_amount', '_wallet_settings_general', 0 );
 			if ( isset( $_POST['woo_wallet_topup'] ) && wp_verify_nonce( wp_unslash( $_POST['woo_wallet_topup'] ), 'woo_wallet_topup' ) ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-				if ( $min_topup_amount && $amount < $min_topup_amount ) {
+				if ( $amount <= 0 ) {
+					$response = array(
+						'is_valid' => false,
+						'message'  => __( 'Please enter a valid top-up amount greater than zero.', 'woo-wallet' ),
+					);
+				} elseif ( $min_topup_amount && $max_topup_amount && ( $amount < $min_topup_amount || $amount > $max_topup_amount ) ) {
+					$response = array(
+						'is_valid' => false,
+						/* translators: 1. Minimum topup amount 2.Minimum topup amount */
+						'message'  => sprintf( __( 'Wallet top up amount should be between %1$s and %2$s', 'woo-wallet' ), wc_price( $min_topup_amount, woo_wallet_wc_price_args() ), wc_price( $max_topup_amount, woo_wallet_wc_price_args() ) ),
+					);
+				} elseif ( $min_topup_amount && $amount < $min_topup_amount ) {
 					$response = array(
 						'is_valid' => false,
 						/* translators: Minimum topup amount */
 						'message'  => sprintf( __( 'The minimum amount needed for wallet top up is %s', 'woo-wallet' ), wc_price( $min_topup_amount, woo_wallet_wc_price_args() ) ),
 					);
-				}
-				if ( $max_topup_amount && $amount > $max_topup_amount ) {
+				} elseif ( $max_topup_amount && $amount > $max_topup_amount ) {
 					$response = array(
 						'is_valid' => false,
 						/* translators: Maximum topup amount */
 						'message'  => sprintf( __( 'Wallet top up amount should be less than %s', 'woo-wallet' ), wc_price( $max_topup_amount, woo_wallet_wc_price_args() ) ),
-					);
-				}
-				if ( $min_topup_amount && $max_topup_amount && ( $amount < $min_topup_amount || $amount > $max_topup_amount ) ) {
-					$response = array(
-						'is_valid' => false,
-						/* translators: 1. Minimum topup amount 2.Minimum topup amount */
-						'message'  => sprintf( __( 'Wallet top up amount should be between %1$s and %2$s', 'woo-wallet' ), wc_price( $min_topup_amount, woo_wallet_wc_price_args() ), wc_price( $max_topup_amount, woo_wallet_wc_price_args() ) ),
 					);
 				}
 			} else {
@@ -528,7 +558,7 @@ if ( ! class_exists( 'Woo_Wallet_Frontend' ) ) {
 		 */
 		public function woo_wallet_set_recharge_product_price( $cart ) {
 			$product = get_wallet_rechargeable_product();
-			if ( ! $product && empty( $cart->cart_contents ) ) {
+			if ( ! $product || empty( $cart->cart_contents ) ) {
 				return;
 			}
 			foreach ( $cart->cart_contents as $key => $value ) {
@@ -566,8 +596,12 @@ if ( ! class_exists( 'Woo_Wallet_Frontend' ) ) {
 						$default_gateway[] = $gateway->id;
 					}
 				}
+				$allowed_gateways = woo_wallet()->settings_api->get_option( 'allowed_payment_gateways', '_wallet_settings_general', $default_gateway );
+				if ( ! is_array( $allowed_gateways ) || empty( $allowed_gateways ) ) {
+					$allowed_gateways = $default_gateway;
+				}
 				foreach ( $_available_gateways as $gateway_id => $gateway ) {
-					if ( ! in_array( $gateway_id, woo_wallet()->settings_api->get_option( 'allowed_payment_gateways', '_wallet_settings_general', $default_gateway ), true ) ) {
+					if ( 'wallet' === $gateway_id || ! in_array( $gateway_id, $allowed_gateways, true ) ) {
 						unset( $_available_gateways[ $gateway_id ] );
 					}
 				}

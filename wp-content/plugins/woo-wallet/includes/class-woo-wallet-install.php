@@ -189,8 +189,23 @@ class Woo_Wallet_Install {
 	 * Create rechargeable product if not exist
 	 */
 	public static function cteate_product_if_not_exist() {
-		if ( ! wc_get_product( get_option( '_woo_wallet_recharge_product' ) ) ) {
+		$product_id = get_option( '_woo_wallet_recharge_product' );
+		$product    = $product_id ? wc_get_product( $product_id ) : false;
+		if ( ! $product || 'trash' === $product->get_status() ) {
 			self::create_product();
+			return;
+		}
+		$needs_save = false;
+		if ( ! in_array( $product->get_status(), array( 'private', 'publish' ), true ) ) {
+			$product->set_status( 'private' );
+			$needs_save = true;
+		}
+		if ( ! $product->is_in_stock() ) {
+			$product->set_stock_status( 'instock' );
+			$needs_save = true;
+		}
+		if ( $needs_save ) {
+			$product->save();
 		}
 	}
 

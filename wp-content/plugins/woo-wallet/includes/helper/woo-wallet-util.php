@@ -58,9 +58,10 @@ if ( ! function_exists( 'is_wallet_rechargeable_cart' ) ) {
 	 */
 	function is_wallet_rechargeable_cart() {
 		$is_wallet_rechargeable_cart = false;
-		if ( did_action( 'wp_loaded' ) && ! is_null( wc()->cart ) && count( wc()->cart->get_cart() ) > 0 && get_wallet_rechargeable_product() ) {
+		$wallet_product              = did_action( 'wp_loaded' ) && ! is_null( wc()->cart ) && count( wc()->cart->get_cart() ) > 0 ? get_wallet_rechargeable_product() : false;
+		if ( $wallet_product ) {
 			foreach ( wc()->cart->get_cart() as $key => $cart_item ) {
-				if ( get_wallet_rechargeable_product()->get_id() === $cart_item['product_id'] ) {
+				if ( $wallet_product->get_id() === (int) $cart_item['product_id'] ) {
 					$is_wallet_rechargeable_cart = true;
 					break;
 				}
