@@ -592,21 +592,38 @@ if ( ! class_exists( 'Woo_Wallet_Frontend' ) ) {
 		 * @return boolean
 		 */
 		public function woocommerce_available_payment_gateways( $_available_gateways ) {
-			if ( is_wallet_rechargeable_cart() ) {
+			if ( is_wallet_rechargeable_cart() && is_array( $_available_gateways ) ) {
+				unset( $_available_gateways['wallet'] );
+
 				$default_gateway = array();
-				foreach ( WC()->payment_gateways()->payment_gateways as $gateway ) {
-					if ( 'yes' === $gateway->enabled && 'wallet' !== $gateway->id ) {
-						$default_gateway[] = $gateway->id;
+				if ( function_exists( 'WC' ) && WC()->payment_gateways() && is_array( WC()->payment_gateways()->payment_gateways ) ) {
+					foreach ( WC()->payment_gateways()->payment_gateways as $gateway ) {
+						if ( 'yes' === $gateway->enabled && 'wallet' !== $gateway->id ) {
+							$default_gateway[] = $gateway->id;
+						}
 					}
 				}
+
 				$allowed_gateways = woo_wallet()->settings_api->get_option( 'allowed_payment_gateways', '_wallet_settings_general', $default_gateway );
 				if ( ! is_array( $allowed_gateways ) || empty( $allowed_gateways ) ) {
 					$allowed_gateways = $default_gateway;
+				} else {
+					// Always include newly enabled online/deposit gateways unless explicitly filtered out.
+					$allowed_gateways = array_values( array_unique( array_merge( $allowed_gateways, array( 'stripe', 'wallet_direct_deposit' ) ) ) );
 				}
+
+				$allowed_gateways = (array) apply_filters( 'woo_wallet_allowed_topup_payment_gateways', $allowed_gateways, $_available_gateways );
+
+				$filtered_gateways = array();
 				foreach ( $_available_gateways as $gateway_id => $gateway ) {
-					if ( 'wallet' === $gateway_id || ! in_array( $gateway_id, $allowed_gateways, true ) ) {
-						unset( $_available_gateways[ $gateway_id ] );
+					if ( 'wallet' !== $gateway_id && in_array( $gateway_id, $allowed_gateways, true ) ) {
+						$filtered_gateways[ $gateway_id ] = $gateway;
 					}
+				}
+
+				// Never leave checkout with zero methods if valid non-wallet gateways are active in WooCommerce.
+				if ( ! empty( $filtered_gateways ) ) {
+					$_available_gateways = $filtered_gateways;
 				}
 			}
 			return $_available_gateways;

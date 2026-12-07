@@ -237,6 +237,152 @@ if (!function_exists('enishi_ensure_woocommerce_cart_checkout_pages')) {
     }
 }
 
+if (!function_exists('enishi_sync_woocommerce_wallet_payment_setup')) {
+    /**
+     * Align WooCommerce currency and Stripe payment gateway credentials with the website's
+     * active Paid Memberships Pro payment setup so TeraWallet deposits work out of the box.
+     */
+    function enishi_sync_woocommerce_wallet_payment_setup()
+    {
+        if (!class_exists('WooCommerce')) {
+            return;
+        }
+
+        // 1. Keep WooCommerce currency & decimals aligned with the site's primary PMPro currency (default USD).
+        $site_currency = strtoupper(trim((string) get_option('pmpro_currency', 'USD')));
+        if ($site_currency === '') {
+            $site_currency = 'USD';
+        }
+
+        $zero_decimal_currencies = [
+            'BIF', 'CLP', 'DJF', 'GNF', 'JPY', 'KMF', 'KRW', 'MGA',
+            'PYG', 'RWF', 'UGX', 'VND', 'VUV', 'XAF', 'XOF', 'XPF',
+        ];
+        $expected_decimals = in_array($site_currency, $zero_decimal_currencies, true) ? '0' : '2';
+
+        $current_wc_currency = strtoupper(trim((string) get_option('woocommerce_currency', '')));
+        if ($current_wc_currency !== $site_currency) {
+            update_option('woocommerce_currency', $site_currency);
+            update_option('woocommerce_price_num_decimals', $expected_decimals);
+        } elseif ((string) get_option('woocommerce_price_num_decimals', '2') !== $expected_decimals && $expected_decimals === '2') {
+            update_option('woocommerce_price_num_decimals', '2');
+        }
+
+        // 2. Sync Stripe API / Connect keys from Paid Memberships Pro into WooCommerce Stripe Gateway when needed.
+        $has_stripe_plugin = class_exists('WC_Stripe')
+            || defined('WC_STRIPE_VERSION')
+            || file_exists(WP_PLUGIN_DIR . '/woocommerce-gateway-stripe/woocommerce-gateway-stripe.php');
+
+        if (!$has_stripe_plugin) {
+            return;
+        }
+
+        $wc_stripe = get_option('woocommerce_stripe_settings', []);
+        if (!is_array($wc_stripe)) {
+            $wc_stripe = [];
+        }
+
+        $is_valid_test_pair = static function ($pub, $sec) {
+            return is_string($pub) && is_string($sec)
+                && (bool) preg_match('/^pk_test_/', trim($pub))
+                && (bool) preg_match('/^[rs]k_test_/', trim($sec));
+        };
+
+        $is_valid_live_pair = static function ($pub, $sec) {
+            return is_string($pub) && is_string($sec)
+                && (bool) preg_match('/^pk_live_/', trim($pub))
+                && (bool) preg_match('/^[rs]k_live_/', trim($sec));
+        };
+
+        $wc_testmode     = ('yes' === ($wc_stripe['testmode'] ?? 'yes'));
+        $wc_has_test     = $is_valid_test_pair($wc_stripe['test_publishable_key'] ?? '', $wc_stripe['test_secret_key'] ?? '');
+        $wc_has_live     = $is_valid_live_pair($wc_stripe['publishable_key'] ?? '', $wc_stripe['secret_key'] ?? '');
+        $wc_active_ready = ('yes' === ($wc_stripe['enabled'] ?? 'no')) && ($wc_testmode ? $wc_has_test : $wc_has_live);
+
+        if ($wc_active_ready) {
+            // Ensure UPE card method is not accidentally empty/blocked by PMC sync on restricted keys.
+            $needs_upe_fix = false;
+            if (empty($wc_stripe['upe_checkout_experience_accepted_payments']) || !is_array($wc_stripe['upe_checkout_experience_accepted_payments'])) {
+                $wc_stripe['upe_checkout_experience_accepted_payments'] = ['card'];
+                $needs_upe_fix = true;
+            }
+            if (!isset($wc_stripe['pmc_enabled'])) {
+                $wc_stripe['pmc_enabled'] = 'no';
+                $needs_upe_fix = true;
+            }
+            if ($needs_upe_fix) {
+                update_option('woocommerce_stripe_settings', $wc_stripe);
+            }
+            return;
+        }
+
+        // Gather candidate Stripe key pairs from Paid Memberships Pro (API keys + Stripe Connect live/sandbox).
+        $pmpro_candidates = [
+            [
+                trim((string) get_option('pmpro_stripe_publishablekey', '')),
+                trim((string) get_option('pmpro_stripe_secretkey', '')),
+            ],
+            [
+                trim((string) get_option('pmpro_live_stripe_connect_publishablekey', '')),
+                trim((string) get_option('pmpro_live_stripe_connect_secretkey', '')),
+            ],
+            [
+                trim((string) get_option('pmpro_sandbox_stripe_connect_publishablekey', '')),
+                trim((string) get_option('pmpro_sandbox_stripe_connect_secretkey', '')),
+            ],
+        ];
+
+        $found_test = $wc_has_test ? [trim((string) $wc_stripe['test_publishable_key']), trim((string) $wc_stripe['test_secret_key'])] : null;
+        $found_live = $wc_has_live ? [trim((string) $wc_stripe['publishable_key']), trim((string) $wc_stripe['secret_key'])] : null;
+
+        foreach ($pmpro_candidates as $pair) {
+            [$pub, $sec] = $pair;
+            if (!$found_test && $is_valid_test_pair($pub, $sec)) {
+                $found_test = [$pub, $sec];
+            }
+            if (!$found_live && $is_valid_live_pair($pub, $sec)) {
+                $found_live = [$pub, $sec];
+            }
+        }
+
+        if (!$found_test && !$found_live) {
+            return;
+        }
+
+        $pmpro_env = (string) get_option('pmpro_gateway_environment', 'sandbox');
+        $use_live  = ($found_live !== null && is_ssl() && ($pmpro_env === 'live' || $found_test === null));
+
+        $wc_stripe['enabled']     = 'yes';
+        $wc_stripe['testmode']    = $use_live ? 'no' : 'yes';
+        $wc_stripe['title']       = !empty($wc_stripe['title']) ? $wc_stripe['title'] : __('Credit / Debit Card', 'buddyx-child');
+        $wc_stripe['description'] = !empty($wc_stripe['description']) ? $wc_stripe['description'] : __('Pay securely using your credit or debit card.', 'buddyx-child');
+        $wc_stripe['capture']     = 'yes';
+        $wc_stripe['pmc_enabled'] = 'no';
+        $wc_stripe['express_checkout'] = 'no';
+        $wc_stripe['saved_cards']      = 'yes';
+        $wc_stripe['upe_checkout_experience_enabled']           = 'yes';
+        $wc_stripe['upe_checkout_experience_accepted_payments'] = ['card'];
+
+        if ($found_test !== null) {
+            $wc_stripe['test_publishable_key'] = $found_test[0];
+            $wc_stripe['test_secret_key']      = $found_test[1];
+        }
+        if ($found_live !== null) {
+            $wc_stripe['publishable_key'] = $found_live[0];
+            $wc_stripe['secret_key']      = $found_live[1];
+        }
+
+        update_option('woocommerce_stripe_settings', $wc_stripe);
+    }
+}
+
+add_action('init', static function () {
+    if (wp_doing_cron() || (defined('WP_CLI') && WP_CLI)) {
+        return;
+    }
+    enishi_sync_woocommerce_wallet_payment_setup();
+}, 4);
+
 add_action('init', static function () {
     if (wp_doing_cron() || (defined('WP_CLI') && WP_CLI)) {
         return;
@@ -356,25 +502,80 @@ add_filter('woocommerce_checkout_get_value', static function ($value, $input) {
 
         case 'billing_email':
             return (string) $user->user_email;
+
+        case 'billing_country':
+            $base_country = (function_exists('WC') && WC()->countries) ? (string) WC()->countries->get_base_country() : '';
+            return $base_country !== '' ? $base_country : 'US';
     }
 
     return $value;
 }, 10, 2);
 
 /**
- * Show a "Back to My Wallet" navigation link on Wallet Topup Checkout and Order Received screens.
+ * Treat TeraWallet top-up orders as purely digital so completed online payments settle & credit immediately.
+ */
+add_filter('woocommerce_order_item_needs_processing', static function ($needs_processing, $product) {
+    if ($product instanceof WC_Product && function_exists('get_wallet_rechargeable_product')) {
+        $wallet_product = get_wallet_rechargeable_product();
+        if ($wallet_product instanceof WC_Product && (int) $wallet_product->get_id() === (int) $product->get_id()) {
+            return false;
+        }
+    }
+    return $needs_processing;
+}, 10, 2);
+
+add_filter('woocommerce_payment_complete_order_status', static function ($status, $order_id, $order = null) {
+    if (!$order && $order_id && function_exists('wc_get_order')) {
+        $order = wc_get_order($order_id);
+    }
+    if ($order && function_exists('is_wallet_rechargeable_order') && is_wallet_rechargeable_order($order)) {
+        return 'completed';
+    }
+    return $status;
+}, 20, 3);
+
+add_filter('woocommerce_order_button_text', static function ($button_text) {
+    if (function_exists('is_wallet_rechargeable_cart') && is_wallet_rechargeable_cart()) {
+        return __('Complete Deposit', 'buddyx-child');
+    }
+    return $button_text;
+});
+
+/**
+ * Show a "Back to My Wallet" link and Wallet Deposit Summary card on Wallet Topup Checkout and Order Received screens.
  */
 add_action('woocommerce_before_checkout_form', static function () {
     if (!function_exists('is_wallet_rechargeable_cart') || !is_wallet_rechargeable_cart()) {
         return;
     }
-    $wallet_url = add_query_arg('wallet_action', 'add', enishi_get_terawallet_url());
+    $wallet_url      = add_query_arg('wallet_action', 'add', enishi_get_terawallet_url());
+    $user_id         = get_current_user_id();
+    $current_balance = ($user_id > 0 && function_exists('woo_wallet')) ? (float) woo_wallet()->wallet->get_wallet_balance($user_id, 'edit') : 0.0;
+    $deposit_amount  = (function_exists('WC') && WC()->cart) ? (float) WC()->cart->get_subtotal() : 0.0;
+    $after_balance   = $current_balance + max(0.0, $deposit_amount);
+    $price_args      = function_exists('woo_wallet_wc_price_args') ? woo_wallet_wc_price_args($user_id) : [];
     ?>
-    <div class="enishi-wallet-checkout-back" style="margin-bottom:18px;">
+    <div class="enishi-wallet-checkout-back" style="margin-bottom:14px;">
         <a href="<?php echo esc_url($wallet_url); ?>" style="display:inline-flex;align-items:center;gap:6px;font-size:13.5px;font-weight:600;color:#012068;text-decoration:none;">
             &larr; <?php esc_html_e('Back to My Wallet', 'buddyx-child'); ?>
         </a>
     </div>
+    <?php if ($deposit_amount > 0 && function_exists('wc_price')) : ?>
+        <div class="enishi-wallet-deposit-summary">
+            <div class="enishi-wallet-deposit-summary__item">
+                <span class="enishi-wallet-deposit-summary__label"><?php esc_html_e('Current Balance', 'buddyx-child'); ?></span>
+                <strong class="enishi-wallet-deposit-summary__val"><?php echo wp_kses_post(wc_price($current_balance, $price_args)); ?></strong>
+            </div>
+            <div class="enishi-wallet-deposit-summary__item is-highlight">
+                <span class="enishi-wallet-deposit-summary__label"><?php esc_html_e('Deposit Amount', 'buddyx-child'); ?></span>
+                <strong class="enishi-wallet-deposit-summary__val">+<?php echo wp_kses_post(wc_price($deposit_amount, $price_args)); ?></strong>
+            </div>
+            <div class="enishi-wallet-deposit-summary__item">
+                <span class="enishi-wallet-deposit-summary__label"><?php esc_html_e('Balance After Deposit', 'buddyx-child'); ?></span>
+                <strong class="enishi-wallet-deposit-summary__val"><?php echo wp_kses_post(wc_price($after_balance, $price_args)); ?></strong>
+            </div>
+        </div>
+    <?php endif; ?>
     <?php
 }, 5);
 
@@ -386,10 +587,24 @@ add_action('woocommerce_thankyou', static function ($order_id) {
     if (!$order || !is_wallet_rechargeable_order($order)) {
         return;
     }
-    $wallet_url = enishi_get_terawallet_url();
+    $wallet_url  = enishi_get_terawallet_url();
+    $is_credited = (bool) $order->get_meta('_wc_wallet_purchase_credited', true);
+    $user_id     = (int) $order->get_customer_id();
+    $balance_str = ($user_id > 0 && function_exists('woo_wallet')) ? woo_wallet()->wallet->get_wallet_balance($user_id) : '';
     ?>
-    <div class="enishi-wallet-thankyou-cta" style="margin:22px 0;">
-        <a href="<?php echo esc_url($wallet_url); ?>" style="display:inline-flex;align-items:center;gap:8px;padding:11px 22px;border-radius:10px;background:linear-gradient(135deg,#012068,#1a3a8f);color:#ffffff;font-family:Poppins,sans-serif;font-size:14px;font-weight:600;text-decoration:none;box-shadow:0 4px 12px rgba(1,32,104,0.22);">
+    <div class="enishi-wallet-thankyou-card">
+        <div class="enishi-wallet-thankyou-card__info">
+            <span class="enishi-wallet-thankyou-card__badge <?php echo $is_credited ? 'is-credited' : 'is-pending'; ?>">
+                <?php echo $is_credited ? esc_html__('Credited to Wallet', 'buddyx-child') : esc_html__('Awaiting Verification', 'buddyx-child'); ?>
+            </span>
+            <?php if ($balance_str !== '') : ?>
+                <div class="enishi-wallet-thankyou-card__balance">
+                    <?php esc_html_e('Updated Wallet Balance:', 'buddyx-child'); ?>
+                    <strong><?php echo wp_kses_post($balance_str); ?></strong>
+                </div>
+            <?php endif; ?>
+        </div>
+        <a href="<?php echo esc_url($wallet_url); ?>" class="enishi-wallet-thankyou-card__btn">
             &larr; <?php esc_html_e('Return to My Wallet', 'buddyx-child'); ?>
         </a>
     </div>
@@ -611,34 +826,139 @@ add_filter('woocommerce_add_success', static function ($message) {
 }, 20);
 
 /**
- * Display a floating confirmation toast to the sender right after Wallet Transfer redirect.
+ * Notify user (BuddyNext + BuddyPress + realtime toast) when a Wallet Deposit / Top-up purchase is credited.
+ */
+add_action('woo_wallet_credit_purchase_completed', static function ($transaction_id, $order) {
+    $transaction_id = (int) $transaction_id;
+    if ($transaction_id <= 0 || !($order instanceof WC_Order)) {
+        return;
+    }
+
+    $user_id = (int) $order->get_customer_id();
+    if ($user_id <= 0) {
+        return;
+    }
+
+    $txn         = function_exists('get_wallet_transaction') ? get_wallet_transaction($transaction_id) : null;
+    $amount      = ($txn && isset($txn->amount)) ? (float) $txn->amount : (float) $order->get_subtotal();
+    $currency    = ($txn && !empty($txn->currency)) ? (string) $txn->currency : (string) $order->get_currency();
+    $amount_text = $amount > 0 ? enishi_format_wallet_amount_plain($amount, $currency, $user_id) : '';
+    $wallet_url  = enishi_get_terawallet_url();
+
+    $new_balance_raw  = function_exists('woo_wallet') ? (float) woo_wallet()->wallet->get_wallet_balance($user_id, 'edit') : 0.0;
+    $new_balance_text = $new_balance_raw > 0 ? enishi_format_wallet_amount_plain($new_balance_raw, $currency, $user_id) : '';
+
+    if ($amount_text !== '' && $new_balance_text !== '') {
+        $notif_msg = sprintf(
+            /* translators: 1: credited deposit amount, 2: updated wallet balance */
+            __('Your wallet deposit of %1$s has been credited. Updated balance: %2$s.', 'buddyx-child'),
+            $amount_text,
+            $new_balance_text
+        );
+    } elseif ($amount_text !== '') {
+        $notif_msg = sprintf(__('Your wallet deposit of %s has been credited to your account.', 'buddyx-child'), $amount_text);
+    } else {
+        $notif_msg = __('Your wallet deposit has been credited to your account.', 'buddyx-child');
+    }
+
+    if (function_exists('buddynext_service')) {
+        try {
+            $notif_svc = buddynext_service('notifications');
+            if (is_object($notif_svc) && method_exists($notif_svc, 'create')) {
+                $notif_svc->create([
+                    'recipient_id' => $user_id,
+                    'actor_id'     => $user_id,
+                    'sender_id'    => $user_id,
+                    'type'         => 'wallet',
+                    'object_type'  => 'wallet_topup',
+                    'object_id'    => $transaction_id,
+                    'data'         => [
+                        'url'              => $wallet_url,
+                        'message'          => $notif_msg,
+                        'amount'           => $amount,
+                        'amount_text'      => $amount_text,
+                        'new_balance_text' => $new_balance_text,
+                        'currency'         => $currency,
+                    ],
+                    'url'          => $wallet_url,
+                    'title'        => __('Wallet Deposit Credited', 'buddyx-child'),
+                    'message'      => $notif_msg,
+                    'body'         => $notif_msg,
+                ]);
+            }
+        } catch (\Throwable $e) {
+        }
+    }
+
+    if (function_exists('bp_is_active') && bp_is_active('notifications') && function_exists('bp_notifications_add_notification')) {
+        bp_notifications_add_notification([
+            'user_id'           => $user_id,
+            'item_id'           => $transaction_id,
+            'secondary_item_id' => (int) $order->get_id(),
+            'component_name'    => 'wallet',
+            'component_action'  => 'wallet_topup_completed',
+            'date_notified'     => function_exists('bp_core_current_time') ? bp_core_current_time() : current_time('mysql'),
+            'is_new'            => 1,
+            'allow_duplicate'   => true,
+        ]);
+    }
+
+    if (function_exists('pt_flush_all_notif_caches')) {
+        pt_flush_all_notif_caches($user_id);
+    }
+
+    set_transient('pt_wallet_topup_toast_' . $user_id, [
+        'amount_text'      => $amount_text,
+        'new_balance_text' => $new_balance_text,
+        'tx_url'           => $wallet_url,
+    ], 120);
+}, 10, 2);
+
+/**
+ * Display a floating confirmation toast to the user right after Wallet Transfer or Wallet Deposit.
  */
 add_action('wp_footer', static function () {
     if (!is_user_logged_in()) {
         return;
     }
 
-    $user_id = get_current_user_id();
-    $key     = 'pt_wallet_transfer_toast_' . $user_id;
-    $payload = get_transient($key);
-    if (!is_array($payload)) {
+    $user_id      = get_current_user_id();
+    $topup_key    = 'pt_wallet_topup_toast_' . $user_id;
+    $transfer_key = 'pt_wallet_transfer_toast_' . $user_id;
+
+    $topup_payload    = get_transient($topup_key);
+    $transfer_payload = is_array($topup_payload) ? null : get_transient($transfer_key);
+
+    if (is_array($topup_payload)) {
+        delete_transient($topup_key);
+        $amount_text      = (string) ($topup_payload['amount_text'] ?? '');
+        $new_balance_text = (string) ($topup_payload['new_balance_text'] ?? '');
+        $tx_url           = !empty($topup_payload['tx_url']) ? (string) $topup_payload['tx_url'] : enishi_get_terawallet_url();
+        $toast_title      = __('Deposit Successful', 'buddyx-child');
+        if ($amount_text !== '' && $new_balance_text !== '') {
+            $msg = sprintf(__('Added %1$s to your wallet. Current balance: %2$s.', 'buddyx-child'), $amount_text, $new_balance_text);
+        } elseif ($amount_text !== '') {
+            $msg = sprintf(__('Successfully deposited %s into your wallet.', 'buddyx-child'), $amount_text);
+        } else {
+            $msg = __('Your wallet deposit was credited successfully!', 'buddyx-child');
+        }
+    } elseif (is_array($transfer_payload)) {
+        delete_transient($transfer_key);
+        $amount_text    = (string) ($transfer_payload['amount_text'] ?? '');
+        $recipient_name = (string) ($transfer_payload['recipient_name'] ?? '');
+        $tx_url         = !empty($transfer_payload['tx_url']) ? (string) $transfer_payload['tx_url'] : enishi_get_wallet_transactions_url();
+        $toast_title    = __('Transfer Successful', 'buddyx-child');
+        $msg            = ($amount_text !== '' && $recipient_name !== '')
+            ? sprintf(__('Successfully transferred %1$s to %2$s.', 'buddyx-child'), $amount_text, $recipient_name)
+            : __('Wallet transfer completed successfully!', 'buddyx-child');
+    } else {
         return;
     }
-
-    delete_transient($key);
-
-    $amount_text    = (string) ($payload['amount_text'] ?? '');
-    $recipient_name = (string) ($payload['recipient_name'] ?? '');
-    $tx_url         = !empty($payload['tx_url']) ? (string) $payload['tx_url'] : enishi_get_wallet_transactions_url();
-
-    $msg = ($amount_text !== '' && $recipient_name !== '')
-        ? sprintf(__('Successfully transferred %1$s to %2$s.', 'buddyx-child'), $amount_text, $recipient_name)
-        : __('Wallet transfer completed successfully!', 'buddyx-child');
     ?>
     <div id="pt-wallet-transfer-toast" role="status" aria-live="polite" style="position:fixed;bottom:24px;right:24px;z-index:999999;max-width:390px;background:#0f172a;color:#ffffff;padding:15px 18px;border-radius:14px;border:1px solid rgba(52,211,153,0.35);box-shadow:0 16px 36px rgba(15,23,42,0.32);display:flex;align-items:flex-start;gap:12px;font-family:Poppins,sans-serif;transition:opacity 0.3s ease,transform 0.3s ease;">
         <span style="width:32px;height:32px;border-radius:9px;background:rgba(16,185,129,0.18);color:#34d399;display:inline-flex;align-items:center;justify-content:center;font-size:17px;flex-shrink:0;" aria-hidden="true">&#10003;</span>
         <div style="flex:1;min-width:0;">
-            <strong style="display:block;font-size:13.5px;font-weight:700;color:#34d399;margin-bottom:3px;"><?php esc_html_e('Transfer Successful', 'buddyx-child'); ?></strong>
+            <strong style="display:block;font-size:13.5px;font-weight:700;color:#34d399;margin-bottom:3px;"><?php echo esc_html($toast_title); ?></strong>
             <div style="font-size:13px;line-height:1.45;color:#f1f5f9;word-break:break-word;"><?php echo esc_html($msg); ?></div>
             <div style="margin-top:8px;">
                 <a href="<?php echo esc_url($tx_url); ?>" style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:7px;background:rgba(255,255,255,0.1);color:#ffffff;font-size:12px;font-weight:600;text-decoration:none;">
@@ -669,7 +989,7 @@ add_action('wp_footer', static function () {
  */
 add_filter('buddynext_notification_force_on_site', static function ($force, $recipient_id, $type, $payload) {
     $obj_type = is_array($payload) && !empty($payload['object_type']) ? (string) $payload['object_type'] : '';
-    if ($type === 'wallet' || $obj_type === 'wallet_transfer') {
+    if ($type === 'wallet' || in_array($obj_type, ['wallet_transfer', 'wallet_topup'], true)) {
         return true;
     }
     return $force;
@@ -728,7 +1048,7 @@ add_filter('buddynext_part_notification_row_args', static function ($args) {
 
     $raw_url = !empty($raw_data['url']) ? (string) $raw_data['url'] : '';
     $raw_msg = !empty($raw_data['message']) ? (string) $raw_data['message'] : '';
-    $is_wallet = ($type === 'wallet' || $obj_type === 'wallet_transfer' || ($raw_url !== '' && strpos($raw_url, 'my-wallet') !== false) || ($raw_msg !== '' && stripos($raw_msg, 'Wallet Transfer') !== false));
+    $is_wallet = ($type === 'wallet' || in_array($obj_type, ['wallet_transfer', 'wallet_topup'], true) || ($raw_url !== '' && strpos($raw_url, 'my-wallet') !== false) || ($raw_msg !== '' && (stripos($raw_msg, 'Wallet Transfer') !== false || stripos($raw_msg, 'wallet deposit') !== false)));
 
     if (!$is_wallet) {
         return $args;
@@ -767,14 +1087,24 @@ add_filter('bp_notifications_get_registered_components', static function ($compo
 
 add_filter('bp_notifications_get_notifications_for_user', static function ($action, $item_id, $secondary_item_id, $total_items, $format = 'string', $component_action_name = '', $component_name = '', $id = 0) {
     $action_name = !empty($component_action_name) ? $component_action_name : $action;
-    if ($action_name !== 'wallet_transfer_received' && $component_name !== 'wallet') {
+    if (!in_array($action_name, ['wallet_transfer_received', 'wallet_topup_completed'], true) && $component_name !== 'wallet') {
         return $action;
     }
 
     $tx_url = enishi_get_wallet_transactions_url();
     $count  = !empty($total_items) ? (int) $total_items : 1;
 
-    if ($count > 1) {
+    if ($action_name === 'wallet_topup_completed') {
+        $txn      = ($item_id > 0 && function_exists('get_wallet_transaction')) ? get_wallet_transaction((int) $item_id) : null;
+        $amt_text = ($txn && isset($txn->amount) && (float) $txn->amount > 0)
+            ? enishi_format_wallet_amount_plain((float) $txn->amount, !empty($txn->currency) ? (string) $txn->currency : '', (int) ($txn->user_id ?? 0))
+            : '';
+        $text = $count > 1
+            ? sprintf(__('You completed %d wallet deposits.', 'buddyx-child'), $count)
+            : ($amt_text !== ''
+                ? sprintf(__('Your wallet deposit of %s has been credited.', 'buddyx-child'), $amt_text)
+                : __('Your wallet deposit has been credited.', 'buddyx-child'));
+    } elseif ($count > 1) {
         $text = sprintf(__('You received %d new wallet transfers.', 'buddyx-child'), $count);
     } else {
         $formatted = enishi_format_wallet_transfer_notif_text($item_id, $secondary_item_id);
@@ -792,11 +1122,25 @@ add_filter('bp_notifications_get_notifications_for_user', static function ($acti
 }, 10, 8);
 
 add_filter('bp_get_the_notification_description', static function ($description, $notification) {
-    if (!is_object($notification) || (($notification->component_name ?? '') !== 'wallet' && ($notification->component_action ?? '') !== 'wallet_transfer_received')) {
+    $comp_name   = is_object($notification) ? (string) ($notification->component_name ?? '') : '';
+    $comp_action = is_object($notification) ? (string) ($notification->component_action ?? '') : '';
+    if (!is_object($notification) || ($comp_name !== 'wallet' && !in_array($comp_action, ['wallet_transfer_received', 'wallet_topup_completed'], true))) {
         return $description;
     }
 
-    $tx_url    = enishi_get_wallet_transactions_url();
+    $tx_url = enishi_get_wallet_transactions_url();
+    if ($comp_action === 'wallet_topup_completed') {
+        $item_id  = (int) ($notification->item_id ?? 0);
+        $txn      = ($item_id > 0 && function_exists('get_wallet_transaction')) ? get_wallet_transaction($item_id) : null;
+        $amt_text = ($txn && isset($txn->amount) && (float) $txn->amount > 0)
+            ? enishi_format_wallet_amount_plain((float) $txn->amount, !empty($txn->currency) ? (string) $txn->currency : '', (int) ($notification->user_id ?? 0))
+            : '';
+        $text = $amt_text !== ''
+            ? sprintf(__('Your wallet deposit of %s has been credited.', 'buddyx-child'), $amt_text)
+            : __('Your wallet deposit has been credited.', 'buddyx-child');
+        return '<a href="' . esc_url($tx_url) . '">' . esc_html($text) . '</a>';
+    }
+
     $formatted = enishi_format_wallet_transfer_notif_text(
         (int) ($notification->item_id ?? 0),
         (int) ($notification->secondary_item_id ?? 0),

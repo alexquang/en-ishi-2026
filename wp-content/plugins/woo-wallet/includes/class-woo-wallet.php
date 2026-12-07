@@ -167,6 +167,7 @@ final class Woo_Wallet {
 	public function init() {
 		$this->load_plugin_textdomain();
 		include_once WOO_WALLET_ABSPATH . 'includes/class-woo-wallet-payment-method.php';
+		include_once WOO_WALLET_ABSPATH . 'includes/class-woo-wallet-deposit-gateway.php';
 		$this->add_marketplace_support();
 		$this->add_multicurrency_support();
 		// Currency providers are now registered (above), so a pending one-shot
@@ -326,6 +327,7 @@ final class Woo_Wallet {
 	 */
 	public function load_gateway( $load_gateways ) {
 		$load_gateways[] = 'Woo_Gateway_Wallet_payment';
+		$load_gateways[] = 'Woo_Gateway_Wallet_Direct_Deposit';
 		return $load_gateways;
 	}
 

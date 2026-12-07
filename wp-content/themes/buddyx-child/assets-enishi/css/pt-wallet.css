@@ -282,8 +282,209 @@ body.my-wallet-page article:has(.woo-wallet-my-wallet-container) .entry-header {
 }
 
 /* =====================================================
+   WALLET TOPUP PRESET PILLS & CHECKOUT DEPOSIT SUMMARY
+   ===================================================== */
+.woo-wallet-my-wallet-container .woo-wallet-topup-head {
+  margin-bottom: 18px;
+}
+
+.woo-wallet-my-wallet-container .woo-wallet-topup-head .woo-wallet-section-title {
+  margin: 0 0 4px;
+  font-size: 18px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.woo-wallet-my-wallet-container .woo-wallet-topup-subtitle {
+  margin: 0;
+  font-size: 13.5px;
+  color: #64748b;
+}
+
+.woo-wallet-my-wallet-container .woo-wallet-preset-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.woo-wallet-my-wallet-container .woo-wallet-preset-btn {
+  appearance: none;
+  border: 1px solid #cbd5e1 !important;
+  background: #f8fafc !important;
+  color: #0f172a !important;
+  border-radius: 10px;
+  padding: 8px 16px;
+  font-family: "Poppins", sans-serif;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition: all 0.16s ease;
+}
+
+.woo-wallet-my-wallet-container .woo-wallet-preset-btn:hover {
+  border-color: #012068 !important;
+  background: #eff6ff !important;
+  color: #012068 !important;
+  transform: translateY(-1px);
+}
+
+.woo-wallet-my-wallet-container .woo-wallet-preset-btn.is-active {
+  border-color: #012068 !important;
+  background: #012068 !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 12px rgba(1, 32, 104, 0.18) !important;
+}
+
+.woo-wallet-my-wallet-container .woo-wallet-topup-input-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 12px;
+}
+
+.woo-wallet-my-wallet-container .woo-wallet-currency-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 260px;
+  max-width: 380px;
+}
+
+.woo-wallet-my-wallet-container .woo-wallet-currency-prefix {
+  position: absolute;
+  left: 14px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #475569;
+  pointer-events: none;
+}
+
+.woo-wallet-my-wallet-container .woo-wallet-currency-field input.woo-wallet-balance-to-add {
+  max-width: 100%;
+  padding-left: 34px !important;
+  height: 44px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.woo-wallet-my-wallet-container .woo-wallet-topup-input-row input.woo-add-to-wallet {
+  height: 44px;
+  padding: 0 24px;
+}
+
+.woo-wallet-my-wallet-container .woo-wallet-topup-hint {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  color: #64748b;
+}
+
+/* =====================================================
    WOOCOMMERCE WALLET TOPUP CHECKOUT & CART LAYOUT
    ===================================================== */
+.enishi-wallet-deposit-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 14px;
+  margin-bottom: 24px;
+  padding: 16px 20px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+}
+
+.enishi-wallet-deposit-summary__item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.enishi-wallet-deposit-summary__label {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748b;
+}
+
+.enishi-wallet-deposit-summary__val {
+  font-size: 19px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.enishi-wallet-deposit-summary__item.is-highlight .enishi-wallet-deposit-summary__val {
+  color: #012068;
+}
+
+.enishi-wallet-thankyou-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 22px 0;
+  padding: 18px 22px;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 14px;
+}
+
+.enishi-wallet-thankyou-card__info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.enishi-wallet-thankyou-card__badge {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #dcfce7;
+  color: #166534;
+}
+
+.enishi-wallet-thankyou-card__badge.is-pending {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.enishi-wallet-thankyou-card__balance {
+  font-size: 15px;
+  color: #0f172a;
+}
+
+.enishi-wallet-thankyou-card__balance strong {
+  font-size: 18px;
+  font-weight: 800;
+  color: #012068;
+  margin-left: 4px;
+}
+
+.enishi-wallet-thankyou-card__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 22px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #012068, #1a3a8f);
+  color: #ffffff !important;
+  font-family: "Poppins", sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none !important;
+  box-shadow: 0 4px 12px rgba(1, 32, 104, 0.22);
+}
+
+.enishi-wallet-thankyou-card__btn:hover {
+  filter: brightness(1.08);
+}
+
 body.enishi-wc-checkout-page .site-sub-header {
   display: none !important;
 }

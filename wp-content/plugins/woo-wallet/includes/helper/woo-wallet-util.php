@@ -37,11 +37,19 @@ if ( ! function_exists( 'is_wallet_rechargeable_order' ) ) {
 	function is_wallet_rechargeable_order( $order ) {
 		$is_wallet_rechargeable_order = false;
 		if ( $order instanceof WC_Order ) {
-			foreach ( $order->get_items( 'line_item' ) as $item ) {
-				$product_id = $item['product_id'];
-				if ( get_wallet_rechargeable_product()->get_id() === $product_id ) {
-					$is_wallet_rechargeable_order = true;
-					break;
+			if ( $order->get_meta( '_wallet_rechargeable_order', true ) ) {
+				$is_wallet_rechargeable_order = true;
+			} else {
+				$wallet_product = get_wallet_rechargeable_product();
+				$wallet_prod_id = ( $wallet_product instanceof WC_Product ) ? (int) $wallet_product->get_id() : 0;
+				if ( $wallet_prod_id > 0 ) {
+					foreach ( $order->get_items( 'line_item' ) as $item ) {
+						$product_id = is_object( $item ) && method_exists( $item, 'get_product_id' ) ? (int) $item->get_product_id() : (int) ( $item['product_id'] ?? 0 );
+						if ( $wallet_prod_id === $product_id ) {
+							$is_wallet_rechargeable_order = true;
+							break;
+						}
+					}
 				}
 			}
 		}
@@ -58,12 +66,23 @@ if ( ! function_exists( 'is_wallet_rechargeable_cart' ) ) {
 	 */
 	function is_wallet_rechargeable_cart() {
 		$is_wallet_rechargeable_cart = false;
-		$wallet_product              = did_action( 'wp_loaded' ) && ! is_null( wc()->cart ) && count( wc()->cart->get_cart() ) > 0 ? get_wallet_rechargeable_product() : false;
-		if ( $wallet_product ) {
-			foreach ( wc()->cart->get_cart() as $key => $cart_item ) {
-				if ( $wallet_product->get_id() === (int) $cart_item['product_id'] ) {
+		if ( did_action( 'wp_loaded' ) && function_exists( 'wc' ) && ! is_null( wc()->cart ) && count( wc()->cart->get_cart() ) > 0 ) {
+			$wallet_product = get_wallet_rechargeable_product();
+			if ( $wallet_product instanceof WC_Product ) {
+				$wallet_prod_id = (int) $wallet_product->get_id();
+				foreach ( wc()->cart->get_cart() as $key => $cart_item ) {
+					if ( $wallet_prod_id === (int) ( $cart_item['product_id'] ?? 0 ) ) {
+						$is_wallet_rechargeable_cart = true;
+						break;
+					}
+				}
+			}
+		} elseif ( function_exists( 'is_wc_endpoint_url' ) && is_wc_endpoint_url( 'order-pay' ) ) {
+			$order_id = absint( get_query_var( 'order-pay' ) );
+			if ( $order_id > 0 && function_exists( 'wc_get_order' ) ) {
+				$order = wc_get_order( $order_id );
+				if ( $order instanceof WC_Order && is_wallet_rechargeable_order( $order ) ) {
 					$is_wallet_rechargeable_cart = true;
-					break;
 				}
 			}
 		}

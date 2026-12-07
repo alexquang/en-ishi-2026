@@ -6718,7 +6718,7 @@ add_filter('buddynext_part_notification_row_args', function ($args) {
 
     $raw_url   = !empty($raw_data['url']) ? (string) $raw_data['url'] : '';
     $raw_msg   = !empty($raw_data['message']) ? (string) $raw_data['message'] : '';
-    $is_wallet = ($type === 'wallet' || $obj_type === 'wallet_transfer' || ($raw_url !== '' && strpos($raw_url, 'my-wallet') !== false) || ($raw_msg !== '' && stripos($raw_msg, 'Wallet Transfer') !== false));
+    $is_wallet = ($type === 'wallet' || in_array($obj_type, ['wallet_transfer', 'wallet_topup'], true) || ($raw_url !== '' && strpos($raw_url, 'my-wallet') !== false) || ($raw_msg !== '' && (stripos($raw_msg, 'Wallet Transfer') !== false || stripos($raw_msg, 'wallet deposit') !== false)));
     if ($is_wallet) {
         if (!isset($args['payload']) || !is_array($args['payload'])) {
             $args['payload'] = [];
@@ -7259,7 +7259,7 @@ function pt_get_realtime_notifications_ajax()
                             }
                         } elseif ($item_url === '' && $item_type === 'friends' && function_exists('bp_members_get_user_url')) {
                             $item_url = add_query_arg('tab', 'friend', bp_members_get_user_url($current_user_id));
-                        } elseif ($item_type === 'wallet' || $obj_type === 'wallet_transfer' || ($item_url !== '' && strpos($item_url, 'my-wallet') !== false)) {
+                        } elseif ($item_type === 'wallet' || in_array($obj_type, ['wallet_transfer', 'wallet_topup'], true) || ($item_url !== '' && strpos($item_url, 'my-wallet') !== false)) {
                             $item_url = function_exists('enishi_get_terawallet_url') ? enishi_get_terawallet_url() : home_url('/my-wallet/');
                         }
                         if ($item_url === '') {
@@ -7284,13 +7284,15 @@ function pt_get_realtime_notifications_ajax()
                         </div>
                         <?php
                         if (count($latest_items) < 3) {
-                            $is_wallet_transfer = ($item_type === 'wallet' || $obj_type === 'wallet_transfer');
+                            $is_wallet_topup    = ($obj_type === 'wallet_topup');
+                            $is_wallet_transfer = !$is_wallet_topup && ($item_type === 'wallet' || $obj_type === 'wallet_transfer');
                             $latest_items[] = [
                                 'id'                 => $nid,
                                 'text'               => $desc,
                                 'link'               => $item_url,
                                 'is_private_meet'    => $is_private_meet,
                                 'is_wallet_transfer' => $is_wallet_transfer,
+                                'is_wallet_topup'    => $is_wallet_topup,
                                 'time'               => $time_str,
                             ];
                         }
@@ -7650,9 +7652,10 @@ add_action('wp_footer', function () {
             var targetLink = (item && item.link) ? item.link : myMessagesUrl;
             var itemId = (item && item.id) ? item.id : 0;
             var isPrivateMeet = !!(item && (item.is_private_meet || (targetLink && targetLink.indexOf('/members/') !== -1 && targetLink.indexOf('meet-group') !== -1)));
-            var isWalletTransfer = !!(item && (item.is_wallet_transfer || (targetLink && targetLink.indexOf('my-wallet') !== -1)));
-            var headerLabel = isPrivateMeet ? 'Private Meeting Invitation' : (isWalletTransfer ? 'Wallet Transfer Received' : 'New notification');
-            var iconChar = isPrivateMeet ? '📹' : (isWalletTransfer ? '💸' : '🔔');
+            var isWalletTopup = !!(item && (item.is_wallet_topup || (text && text.toLowerCase().indexOf('wallet deposit') !== -1)));
+            var isWalletTransfer = !isWalletTopup && !!(item && (item.is_wallet_transfer || (targetLink && targetLink.indexOf('my-wallet') !== -1)));
+            var headerLabel = isPrivateMeet ? 'Private Meeting Invitation' : (isWalletTopup ? 'Wallet Deposit Credited' : (isWalletTransfer ? 'Wallet Transfer Received' : 'New notification'));
+            var iconChar = isPrivateMeet ? '📹' : ((isWalletTopup || isWalletTransfer) ? '💸' : '🔔');
 
             toast.innerHTML = '';
             var iconSpan = document.createElement('span');
