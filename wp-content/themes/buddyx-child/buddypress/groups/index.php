@@ -703,6 +703,14 @@ bp_nouveau_before_groups_directory_content();
         justify-content: center;
         box-shadow: 0 2px 8px rgba(15, 23, 42, 0.1);
     }
+
+    body.groups.directory #secondary.widget-area .widget:empty,
+    body.groups.directory #secondary.widget-area .widget_block:not(:has(*)),
+    body.groups.directory #secondary.widget-area .widget:has(.bp-latest-activities-block),
+    body.groups.directory #secondary.widget-area .widget:has(.bp-latest-activities),
+    body.groups.directory #secondary.widget-area .widget_bp_latest_activities {
+        display: none !important;
+    }
 </style>
 
 <div class="pt-groups-wrapper">

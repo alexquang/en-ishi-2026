@@ -2235,13 +2235,15 @@ add_action('bp_after_group_activity_content', static function () {
 });
 
 /**
- * Ẩn hoàn toàn widget "Latest updates" (kể cả khung section) ở sidebar bên phải trên trang chi tiết Group.
+ * Ẩn hoàn toàn widget "Latest updates" (kể cả khung section) ở sidebar bên phải trên trang Groups (/groups/) và trang chi tiết Group.
  */
 add_filter('widget_display_callback', static function ($instance, $widget, $args) {
+    $is_groups_page = (function_exists('bp_is_group') && bp_is_group())
+        || (function_exists('bp_is_groups_directory') && bp_is_groups_directory());
+
     if (
         !is_admin()
-        && function_exists('bp_is_group')
-        && bp_is_group()
+        && $is_groups_page
         && is_array($instance)
         && !empty($instance['content'])
         && strpos((string) $instance['content'], 'bp/latest-activities') !== false
@@ -2252,10 +2254,12 @@ add_filter('widget_display_callback', static function ($instance, $widget, $args
 }, 10, 3);
 
 add_filter('render_block', static function ($block_content, $block) {
+    $is_groups_page = (function_exists('bp_is_group') && bp_is_group())
+        || (function_exists('bp_is_groups_directory') && bp_is_groups_directory());
+
     if (
         !is_admin()
-        && function_exists('bp_is_group')
-        && bp_is_group()
+        && $is_groups_page
         && !empty($block['blockName'])
         && $block['blockName'] === 'bp/latest-activities'
     ) {
