@@ -7260,12 +7260,14 @@ function pt_get_realtime_notifications_ajax()
                         </div>
                         <?php
                         if (count($latest_items) < 3) {
+                            $is_wallet_transfer = ($item_type === 'wallet' || $obj_type === 'wallet_transfer');
                             $latest_items[] = [
-                                'id'              => $nid,
-                                'text'            => $desc,
-                                'link'            => $item_url,
-                                'is_private_meet' => $is_private_meet,
-                                'time'            => $time_str,
+                                'id'                 => $nid,
+                                'text'               => $desc,
+                                'link'               => $item_url,
+                                'is_private_meet'    => $is_private_meet,
+                                'is_wallet_transfer' => $is_wallet_transfer,
+                                'time'               => $time_str,
                             ];
                         }
                     }
@@ -7624,8 +7626,9 @@ add_action('wp_footer', function () {
             var targetLink = (item && item.link) ? item.link : myMessagesUrl;
             var itemId = (item && item.id) ? item.id : 0;
             var isPrivateMeet = !!(item && (item.is_private_meet || (targetLink && targetLink.indexOf('/members/') !== -1 && targetLink.indexOf('meet-group') !== -1)));
-            var headerLabel = isPrivateMeet ? 'Private Meeting Invitation' : 'New notification';
-            var iconChar = isPrivateMeet ? '📹' : '🔔';
+            var isWalletTransfer = !!(item && (item.is_wallet_transfer || (targetLink && targetLink.indexOf('wallet_action=transactions') !== -1)));
+            var headerLabel = isPrivateMeet ? 'Private Meeting Invitation' : (isWalletTransfer ? 'Wallet Transfer Received' : 'New notification');
+            var iconChar = isPrivateMeet ? '📹' : (isWalletTransfer ? '💸' : '🔔');
 
             toast.innerHTML = '';
             var iconSpan = document.createElement('span');
@@ -7652,6 +7655,12 @@ add_action('wp_footer', function () {
                 joinLink.style.cssText = 'display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:6px 12px;border-radius:8px;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;font-size:12.5px;font-weight:700;text-decoration:none;';
                 joinLink.textContent = 'Join Private Meeting →';
                 bodyWrap.appendChild(joinLink);
+            } else if (isWalletTransfer && targetLink) {
+                var walletLink = document.createElement('a');
+                walletLink.href = targetLink;
+                walletLink.style.cssText = 'display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:6px 12px;border-radius:8px;background:linear-gradient(135deg,#059669,#047857);color:#fff;font-size:12.5px;font-weight:700;text-decoration:none;';
+                walletLink.textContent = 'View Transactions →';
+                bodyWrap.appendChild(walletLink);
             }
 
             var closeBtn = document.createElement('button');
