@@ -11,6 +11,7 @@
   var GT_STORAGE_KEY = "__GT_TRANSLATE_LANGS";
   var USER_LANG_KEY = "pt_gtranslate_selected_lang";
   var USER_MANUAL_KEY = "pt_gtranslate_user_manual";
+  var AUTO_COUNTRY_KEY = "pt_gtranslate_auto_country";
   var GT_LIB_SRC = "https://cdn.gtranslate.net/widgets/latest/lib.min.js";
 
   var cfg = typeof window.ptGTranslateData === "object" && window.ptGTranslateData
@@ -69,7 +70,7 @@
     mg: "Malagasy", ms: "Bahasa Melayu", ml: "\u0d2e\u0d32\u0d2f\u0d3e\u0d33\u0d02", mt: "Maltese",
     mi: "Te Reo M\u0101ori", mr: "\u092e\u0930\u093e\u0920\u0940", mn: "\u041c\u043e\u043d\u0433\u043e\u043b",
     my: "\u1017\u1019\u102c\u1005\u102c", ne: "\u0928\u0947\u092a\u093e\u0932\u0940", no: "Norsk bokm\u00e5l",
-    ps: "\u067e\u069a\u062a\u0648", fa: "\u0641\u0627\u0631\u0633\u06cc", pl: "Polski", pt: "Portugu\u00eas",
+    ps: "\u067e\u069a\u062a\u0648", fa: "\u0641\u0627\u0631\u0633\u06cc", pl: "Polski", pt: "Portuguese",
     pa: "\u0a2a\u0a70\u0a1c\u0a3e\u0a2c\u0a40", ro: "Rom\u00e2n\u0103", ru: "\u0420\u0443\u0441\u0441\u043a\u0438\u0439",
     sm: "Samoan", gd: "G\u00e0idhlig", sr: "\u0421\u0440\u043f\u0441\u043a\u0438 \u0458\u0435\u0437\u0438\u043a",
     st: "Sesotho", sn: "Shona", sd: "\u0633\u0646\u068c\u064a", si: "\u0dc3\u0dd2\u0d82\u0dc4\u0dbd",
@@ -82,10 +83,22 @@
   };
 
   var countryToLanguage = {
-    VN: "vi", KR: "ko", JP: "ja", CN: "zh-CN", TW: "zh-TW", HK: "zh-TW",
-    TH: "th", KH: "km", LA: "lo", ID: "id", MY: "ms", FR: "fr",
-    DE: "de", ES: "es", IT: "it", PT: "pt", BR: "pt", NL: "nl", RU: "ru",
-    US: "en", GB: "en", CA: "en", AU: "en", NZ: "en"
+    AF: "ps", AL: "sq", DZ: "ar", AD: "ca", AO: "pt", AM: "hy", AZ: "az",
+    AR: "es", AU: "en", AT: "de", BH: "ar", BD: "bn", BY: "be", BE: "nl",
+    BO: "es", BA: "bs", BR: "pt", BG: "bg", KH: "km", CM: "fr", CA: "en",
+    CL: "es", CN: "zh-CN", CO: "es", CR: "es", HR: "hr", CZ: "cs", DK: "da",
+    DO: "es", EC: "es", EG: "ar", EE: "et", FI: "fi", FR: "fr", GE: "ka",
+    DE: "de", GH: "en", GR: "el", GT: "es", HK: "zh-TW", HU: "hu", IS: "is",
+    IN: "hi", ID: "id", IQ: "ar", IE: "en", IL: "iw", IT: "it", JP: "ja",
+    JO: "ar", KE: "en", KR: "ko", KW: "ar", LA: "lo", LV: "lv", LB: "ar",
+    LT: "lt", LU: "fr", MY: "ms", MV: "en", MX: "es", MD: "ro", MN: "mn",
+    MA: "ar", MM: "my", NP: "ne", NL: "nl", NZ: "en", NI: "es", NG: "en",
+    NO: "no", OM: "ar", PK: "ur", PA: "es", PY: "es", PE: "es", PH: "tl",
+    PL: "pl", PT: "pt", QA: "ar", RO: "ro", RU: "ru", SA: "ar", RS: "sr",
+    SG: "en", SK: "sk", SI: "sl", ZA: "en", ES: "es", LK: "si", SE: "sv",
+    CH: "de", TW: "zh-TW", TZ: "sw", TH: "th", TN: "ar", TR: "tr", UA: "uk",
+    AE: "ar", GB: "en", US: "en", UY: "es", UZ: "uz", VE: "es", VN: "vi",
+    YE: "ar"
   };
 
   var langLabels = useNativeNames ? langNamesNative : langNamesEnglish;
@@ -141,11 +154,23 @@
     return "";
   }
 
+  function getManualLanguage() {
+    try {
+      if (localStorage.getItem(USER_MANUAL_KEY) === "1") {
+        var manualLang = localStorage.getItem(USER_LANG_KEY);
+        if (manualLang && langNamesEnglish[manualLang]) return manualLang;
+      }
+    } catch (e) {}
+    return "";
+  }
+
   function persistLanguageState(lang, isManual) {
     try {
       localStorage.setItem(USER_LANG_KEY, lang);
       if (isManual) {
         localStorage.setItem(USER_MANUAL_KEY, "1");
+      } else {
+        localStorage.removeItem(USER_MANUAL_KEY);
       }
       if (lang === defaultLang) {
         localStorage.removeItem(GT_STORAGE_KEY);
@@ -460,9 +485,9 @@
     clearLegacyGoogTransCookies();
     installLivestampGTranslateGuard();
 
-    var stored = getStoredLanguage();
-    if (stored) {
-      activeLanguage = stored;
+    var manualLang = getManualLanguage();
+    if (manualLang) {
+      activeLanguage = manualLang;
     }
 
     enhanceGTranslateWrappers();
@@ -477,16 +502,19 @@
       }
     }, 100);
 
-    if (stored) {
-      applyLanguage(stored, false);
+    if (manualLang) {
+      applyLanguage(manualLang, true);
       return;
     }
 
     detectVisitorCountry().then(function (countryCode) {
       // Re-check in case user manually clicked a language while detection was running
-      if (getStoredLanguage()) return;
+      if (getManualLanguage()) return;
       var cc = String(countryCode || "").toUpperCase().trim();
       var autoLang = countryToLanguage[cc] || defaultLang;
+      try {
+        localStorage.setItem(AUTO_COUNTRY_KEY, cc);
+      } catch (e) {}
       applyLanguage(autoLang, false);
     });
   }
