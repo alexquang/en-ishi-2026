@@ -156,7 +156,13 @@ $nav_class = 'main-navigation nav--toggle-sub nav--toggle-small';
 				</a>
 			</div>
 			<?php } ?>
-			<div class="gtranslate_wrapper"></div>
+			<?php
+			if ( shortcode_exists( 'gtranslate' ) ) {
+				echo do_shortcode( '[gtranslate]' );
+			} else {
+				echo '<div class="gtranslate_wrapper"></div>';
+			}
+			?>
     	</div>
 
 	</div>

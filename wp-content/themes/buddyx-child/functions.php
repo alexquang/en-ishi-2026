@@ -3034,84 +3034,172 @@ add_filter('body_class', function ($classes) {
     return $classes;
 });
 
-function pt_gtranslate_scripts() {
+/**
+ * Tự động kích hoạt & cấu hình chuẩn plugin GTranslate chính thức của WordPress (wp-content/plugins/gtranslate)
+ */
+function pt_ensure_gtranslate_plugin_ready() {
+    $gt_plugin_rel  = 'gtranslate/gtranslate.php';
+    $gt_plugin_file = WP_PLUGIN_DIR . '/' . $gt_plugin_rel;
 
-    /*
-     * =====================================================
-     * GTRANSLATE LOADING STATE
-     * Chạy trong HEAD để tránh page render trước
-     * =====================================================
-     */
-    add_action('wp_footer', function () {
-        ?>
-        <script id="pt-gtranslate-loading-script">
-            document.documentElement.classList.add(
-                'pt-gtranslate-loading'
-            );
-        </script>
-        <?php
-    }, 1);
+    $all_langs = [
+        'af','sq','am','ar','hy','az','eu','be','bn','bs','bg','ca','ceb','ny','zh-CN','zh-TW','co','hr','cs','da','nl',
+        'en','eo','et','tl','fi','fr','fy','gl','ka','de','el','gu','ht','ha','haw','iw','hi','hmn','hu','is','ig','id',
+        'ga','it','ja','jw','kn','kk','km','ko','ku','ky','lo','la','lv','lt','lb','mk','mg','ms','ml','mt','mi','mr',
+        'mn','my','ne','no','ps','fa','pl','pt','pa','ro','ru','sm','gd','sr','st','sn','sd','si','sk','sl','so','es',
+        'su','sw','sv','tg','ta','te','th','tr','uk','ur','uz','vi','cy','xh','yi','yo','zu'
+    ];
 
+    $gt_opt = get_option('GTranslate');
+    if (!is_array($gt_opt) || !get_option('pt_gtranslate_wp_plugin_setup_v1')) {
+        $base_opt = is_array($gt_opt) ? $gt_opt : [];
+        $base_opt['default_language']           = 'en';
+        $base_opt['widget_look']                = 'dropdown';
+        $base_opt['native_language_names']      = 1;
+        $base_opt['flag_style']                 = '2d';
+        $base_opt['flag_size']                  = 24;
+        $base_opt['alt_flags']                  = ['us'];
+        $base_opt['floating_language_selector'] = 'no';
+        $base_opt['wrapper_selector']           = '.gtranslate_wrapper';
+        $base_opt['enable_cdn']                 = 0;
+        $base_opt['detect_browser_language']    = 0;
+        $base_opt['incl_langs']                 = $all_langs;
+        $base_opt['fincl_langs']                = $all_langs;
+        $base_opt['language_codes']             = implode(',', $all_langs);
+        $base_opt['language_codes2']            = implode(',', $all_langs);
+        update_option('GTranslate', $base_opt);
+        update_option('pt_gtranslate_wp_plugin_setup_v1', 1);
+    }
 
-    /*
-     * =====================================================
-     * GTRANSLATE DROPDOWN
-     * =====================================================
-     */
-    wp_enqueue_script(
-        'gtranslate-dropdown',
-        get_stylesheet_directory_uri() .
-        '/assets-enishi/js/dropdown.js',
-        array(),
-        filemtime(get_stylesheet_directory() . '/assets-enishi/js/dropdown.js'),
-        true
-    );
+    if (file_exists($gt_plugin_file) && !class_exists('GTranslate')) {
+        if (!get_option('pt_gtranslate_wp_plugin_activated_v1')) {
+            $active_plugins = get_option('active_plugins', []);
+            if (is_array($active_plugins) && !in_array($gt_plugin_rel, $active_plugins, true)) {
+                $active_plugins[] = $gt_plugin_rel;
+                sort($active_plugins);
+                update_option('active_plugins', $active_plugins);
+            }
+            update_option('pt_gtranslate_wp_plugin_activated_v1', 1);
+        }
+        require_once $gt_plugin_file;
+    }
+}
+pt_ensure_gtranslate_plugin_ready();
 
-
-    /*
-     * =====================================================
-     * GTRANSLATE SETTINGS
-     * =====================================================
-     */
-    wp_add_inline_script(
-        'gtranslate-dropdown',
-        "
-        window.gtranslateSettings = {
-            default_language: 'en',
-            native_language_names: true,
-            flag_style: '2d',
-            wrapper_selector: '.gtranslate_wrapper'
+add_action('wp_head', function () {
+    $server_country = '';
+    if (!empty($_SERVER['HTTP_CF_IPCOUNTRY'])) {
+        $server_country = strtoupper(sanitize_text_field(wp_unslash($_SERVER['HTTP_CF_IPCOUNTRY'])));
+    }
+    $gt_opt       = get_option('GTranslate');
+    $default_lang = (is_array($gt_opt) && !empty($gt_opt['default_language'])) ? (string) $gt_opt['default_language'] : 'en';
+    ?>
+    <script id="pt-gtranslate-state-bootstrap">
+    (function () {
+        var defaultLang = <?php echo wp_json_encode($default_lang); ?>;
+        var serverCountry = <?php echo wp_json_encode($server_country); ?>;
+        var countryLangMap = {
+            VN: 'vi', KR: 'ko', JP: 'ja', CN: 'zh-CN', TW: 'zh-TW', HK: 'zh-TW',
+            TH: 'th', KH: 'km', LA: 'lo', ID: 'id', MY: 'ms', FR: 'fr',
+            DE: 'de', ES: 'es', IT: 'it', PT: 'pt', BR: 'pt', NL: 'nl', RU: 'ru',
+            US: 'en', GB: 'en', CA: 'en', AU: 'en', NZ: 'en'
         };
-        ",
-        'before'
-    );
 
+        // Xóa sạch cookie googtrans cũ trên mọi cấp domain (host & root domain) để không xung đột với GTranslate plugin
+        try {
+            if (document.cookie && document.cookie.indexOf('googtrans=') !== -1) {
+                var exp = 'expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+                document.cookie = 'googtrans=; ' + exp + ';';
+                var hostParts = (window.location.hostname || '').split('.');
+                for (var i = 0; i < hostParts.length - 1; i++) {
+                    var dom = hostParts.slice(i).join('.');
+                    document.cookie = 'googtrans=; ' + exp + '; domain=' + dom + ';';
+                    document.cookie = 'googtrans=; ' + exp + '; domain=.' + dom + ';';
+                }
+            }
+        } catch (e) {}
+
+        // Đồng bộ trạng thái ngôn ngữ vào __GT_TRANSLATE_LANGS của GTranslate plugin trước khi script defer chạy
+        try {
+            var gtRaw = localStorage.getItem('__GT_TRANSLATE_LANGS');
+            var gtObj = gtRaw ? JSON.parse(gtRaw) : null;
+            var isManual = localStorage.getItem('pt_gtranslate_user_manual') === '1';
+            var savedLang = localStorage.getItem('pt_gtranslate_selected_lang') || '';
+            var targetLang = '';
+
+            if (isManual && savedLang) {
+                targetLang = savedLang;
+            } else if (gtObj && typeof gtObj.tgtLang === 'string' && gtObj.tgtLang) {
+                targetLang = gtObj.tgtLang;
+            } else if (savedLang) {
+                targetLang = savedLang;
+            } else if (serverCountry && countryLangMap[serverCountry]) {
+                targetLang = countryLangMap[serverCountry];
+            }
+
+            if (targetLang) {
+                localStorage.setItem('pt_gtranslate_selected_lang', targetLang);
+                if (targetLang === defaultLang) {
+                    localStorage.removeItem('__GT_TRANSLATE_LANGS');
+                } else {
+                    localStorage.setItem('__GT_TRANSLATE_LANGS', JSON.stringify({
+                        srcLang: defaultLang,
+                        tgtLang: targetLang
+                    }));
+                }
+            }
+        } catch (e) {}
+    })();
+    </script>
+    <?php
+}, 1);
+
+function pt_gtranslate_scripts() {
     $server_country = '';
     if (!empty($_SERVER['HTTP_CF_IPCOUNTRY'])) {
         $server_country = strtoupper(sanitize_text_field(wp_unslash($_SERVER['HTTP_CF_IPCOUNTRY'])));
     }
 
-    wp_localize_script(
-        'gtranslate-dropdown',
-        'ptGTranslateData',
-        [
-            'serverCountry' => $server_country,
-            'ajaxUrl'       => admin_url('admin-ajax.php')
-        ]
-    );
+    $gt_opt       = get_option('GTranslate');
+    $default_lang = (is_array($gt_opt) && !empty($gt_opt['default_language'])) ? (string) $gt_opt['default_language'] : 'en';
+    $native_names = !is_array($gt_opt) || !empty($gt_opt['native_language_names']);
+    $flags_base   = file_exists(WP_PLUGIN_DIR . '/gtranslate/gtranslate.php')
+        ? trailingslashit(plugins_url('flags/svg', WP_PLUGIN_DIR . '/gtranslate/gtranslate.php'))
+        : 'https://cdn.gtranslate.net/flags/svg/';
 
-    /*
-     * =====================================================
-     * GPS LANGUAGE
-     * =====================================================
-     */
+    // Fallback: nếu trên trang chưa có shortcode [gtranslate] nào enqueue gt_widget_script_* thì vẫn nạp từ GTranslate plugin
+    if (!class_exists('GTranslate')) {
+        wp_enqueue_script(
+            'gtranslate-dropdown-fallback',
+            get_stylesheet_directory_uri() . '/assets-enishi/js/dropdown.js',
+            array(),
+            filemtime(get_stylesheet_directory() . '/assets-enishi/js/dropdown.js'),
+            true
+        );
+        wp_add_inline_script(
+            'gtranslate-dropdown-fallback',
+            'window.gtranslateSettings = window.gtranslateSettings || { default_language: ' . wp_json_encode($default_lang) . ', native_language_names: true, flag_style: "2d", wrapper_selector: ".gtranslate_wrapper" };',
+            'before'
+        );
+    }
+
     wp_enqueue_script(
         'gtranslate-gps',
-        get_stylesheet_directory_uri() .
-        '/assets-enishi/js/gtranslate-gps.js',
-        array('gtranslate-dropdown'),
+        get_stylesheet_directory_uri() . '/assets-enishi/js/gtranslate-gps.js',
+        array(),
         filemtime(get_stylesheet_directory() . '/assets-enishi/js/gtranslate-gps.js'),
         true
+    );
+
+    wp_localize_script(
+        'gtranslate-gps',
+        'ptGTranslateData',
+        [
+            'defaultLang'   => $default_lang,
+            'nativeNames'   => (bool) $native_names,
+            'flagsBaseUrl'  => $flags_base,
+            'serverCountry' => $server_country,
+            'ajaxUrl'       => admin_url('admin-ajax.php'),
+        ]
     );
 }
 
@@ -8079,10 +8167,6 @@ function pt_normalize_menu_path($path)
  * Add matching SVG icons to Top Header Menu (#primary-menu) top-level items.
  */
 add_filter('nav_menu_item_title', function ($title, $item, $args, $depth) {
-    if ((int) $depth !== 0) {
-        return $title;
-    }
-
     $menu_id  = isset($args->menu_id) ? (string) $args->menu_id : '';
     $location = isset($args->theme_location) ? (string) $args->theme_location : '';
     if ($menu_id !== 'primary-menu' && $location !== 'primary') {
@@ -8090,13 +8174,34 @@ add_filter('nav_menu_item_title', function ($title, $item, $args, $depth) {
     }
 
     // Avoid double-injecting if already present
-    if (strpos((string) $title, 'pt-nav-icon') !== false) {
+    if (strpos((string) $title, 'pt-nav-icon') !== false || strpos((string) $title, 'pt-nav-label') !== false) {
         return $title;
     }
 
-    $plain = strtolower(trim(wp_strip_all_tags((string) $title)));
-    $svg   = '';
+    $raw_plain = trim(wp_strip_all_tags((string) $title));
+    $plain     = strtolower($raw_plain);
 
+    // Chuẩn hóa tiêu đề viết IN HOA toàn bộ (vd: METAVERSE, BUSINESS MATCHING, CATEGORY, CHANNEL, COMMUNITY)
+    // sang Title Case trong DOM để engine GTranslate không nhận nhầm là từ viết tắt riêng và dịch chuẩn xác 100%
+    // (CSS text-transform: uppercase !important vẫn giữ nguyên hiển thị chữ in hoa trên giao diện).
+    $acronyms = ['ATM', 'FAQ', 'VIP', 'API', 'AI', 'VR', 'AR', '3D', '2D', 'TV', 'ID', 'POS', 'CEO', 'SEO', 'CRM', 'ERP'];
+    $display_title = (string) $title;
+    if (
+        $raw_plain !== '' &&
+        $display_title === $raw_plain &&
+        preg_match('/^[A-Z][A-Z0-9\s&\/-]{2,}$/', $raw_plain) &&
+        !in_array($raw_plain, $acronyms, true)
+    ) {
+        $display_title = ucwords(strtolower($raw_plain));
+    }
+
+    $label_html = '<span class="pt-nav-label" data-pt-orig-label="' . esc_attr($plain) . '">' . $display_title . '</span>';
+
+    if ((int) $depth !== 0) {
+        return $label_html;
+    }
+
+    $svg = '';
     if (strpos($plain, 'metaverse') !== false) {
         // 3D Cube / Metaverse icon
         $svg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>';
@@ -8115,10 +8220,10 @@ add_filter('nav_menu_item_title', function ($title, $item, $args, $depth) {
     }
 
     if ($svg === '') {
-        return $title;
+        return $label_html;
     }
 
-    return '<span class="pt-nav-icon" aria-hidden="true">' . $svg . '</span>' . $title;
+    return '<span class="pt-nav-icon notranslate" translate="no" aria-hidden="true">' . $svg . '</span>' . $label_html;
 }, 10, 4);
 
 /**
@@ -8333,7 +8438,8 @@ add_action('wp_footer', function () {
                 if (!topLi || topLi.tagName !== 'LI') return;
                 var topAnchor = topLi.querySelector(':scope > a');
                 if (topAnchor) {
-                    var label = (topAnchor.getAttribute('data-pt-orig-text') || topAnchor.textContent || '').trim().toLowerCase();
+                    var origEl = topAnchor.querySelector('[data-pt-orig-label]');
+                    var label = ((origEl && origEl.getAttribute('data-pt-orig-label')) || topAnchor.getAttribute('data-pt-orig-text') || topAnchor.textContent || '').trim().toLowerCase();
                     var rawHref = topAnchor.getAttribute('href') || '';
                     if (!communityRootLi && (label === 'community' || rawHref.indexOf('/activity') !== -1)) {
                         communityRootLi = topLi;
@@ -8510,7 +8616,8 @@ add_action('wp_footer', function () {
             if (a) {
                 var href = a.getAttribute('href');
                 if (href) return 'href:' + href;
-                return 'text:' + (a.textContent || '').trim().toLowerCase();
+                var origEl = a.querySelector('[data-pt-orig-label]');
+                return 'text:' + ((origEl && origEl.getAttribute('data-pt-orig-label')) || a.textContent || '').trim().toLowerCase();
             }
             return '';
         }
@@ -8536,8 +8643,12 @@ add_action('wp_footer', function () {
                 var lis = menu.querySelectorAll(':scope > li');
                 for (var i = 0; i < lis.length; i++) {
                     var a = lis[i].querySelector(':scope > a');
-                    if (a && (a.textContent || '').trim().toLowerCase() === text) {
-                        return lis[i];
+                    if (a) {
+                        var origEl = a.querySelector('[data-pt-orig-label]');
+                        var curTxt = ((origEl && origEl.getAttribute('data-pt-orig-label')) || a.textContent || '').trim().toLowerCase();
+                        if (curTxt === text) {
+                            return lis[i];
+                        }
                     }
                 }
             }

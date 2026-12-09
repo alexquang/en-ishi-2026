@@ -363,7 +363,8 @@ textarea,
   border-color: #94a3b8 !important;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
 }
-.pt-gt-flag {
+.pt-gt-flag,
+.gtranslate_wrapper img.pt-gt-flag {
   width: 20px !important;
   height: 14px !important;
   object-fit: cover;

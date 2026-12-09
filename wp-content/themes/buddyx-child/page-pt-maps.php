@@ -20,35 +20,35 @@ window.gmLivePageUrl = <?php echo wp_json_encode(home_url('/video/')); ?>;
         <div class="top-categories">
 
             <button type="button" class="cat-btn" data-type="restaurant">
-                🍜 Restaurants
+                <span class="cat-emoji notranslate" translate="no" aria-hidden="true">🍜</span> <span class="cat-label">Restaurants</span>
             </button>
 
             <button type="button" class="cat-btn" data-type="lodging">
-                🏨 Hotels
+                <span class="cat-emoji notranslate" translate="no" aria-hidden="true">🏨</span> <span class="cat-label">Hotels</span>
             </button>
 
             <button type="button" class="cat-btn" data-type="cafe">
-                ☕ Coffee
+                <span class="cat-emoji notranslate" translate="no" aria-hidden="true">☕</span> <span class="cat-label">Coffee</span>
             </button>
 
             <button type="button" class="cat-btn" data-type="shopping_mall">
-                🛍 Shopping
+                <span class="cat-emoji notranslate" translate="no" aria-hidden="true">🛍</span> <span class="cat-label">Shopping</span>
             </button>
 
             <button type="button" class="cat-btn" data-type="gas_station">
-                ⛽ Gas
+                <span class="cat-emoji notranslate" translate="no" aria-hidden="true">⛽</span> <span class="cat-label">Gas</span>
             </button>
 
             <button type="button" class="cat-btn" data-type="pharmacy">
-                💊 Pharmacy
+                <span class="cat-emoji notranslate" translate="no" aria-hidden="true">💊</span> <span class="cat-label">Pharmacy</span>
             </button>
 
             <button type="button" class="cat-btn" data-type="atm">
-                🏧 ATM
+                <span class="cat-emoji notranslate" translate="no" aria-hidden="true">🏧</span> <span class="cat-label">ATM</span>
             </button>
 
             <button type="button" class="cat-btn" data-type="parking">
-                🅿️ Parking
+                <span class="cat-emoji notranslate" translate="no" aria-hidden="true">🅿️</span> <span class="cat-label">Parking</span>
             </button>
 
         </div>
