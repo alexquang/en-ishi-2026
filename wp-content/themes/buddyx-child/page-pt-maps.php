@@ -328,18 +328,18 @@ window.gmLivePageUrl = <?php echo wp_json_encode(home_url('/video/')); ?>;
                 </div>
 
                 <!-- Lịch sử tin nhắn cũ với chủ quán (chỉ hiển thị khi Verified in System) -->
-                <div id="gmMessageHistoryWrap" class="gm-message-history-wrap" style="display: none;">
-                    <div class="gm-message-history-header">
-                        <span class="gm-message-history-title">
+                <div id="gmMessageHistoryWrap" class="gm-message-history-wrap notranslate" translate="no" style="display: none;">
+                    <div class="gm-message-history-header notranslate" translate="no">
+                        <span class="gm-message-history-title notranslate" translate="no">
                             <i class="fa-regular fa-comments"></i>
                             <span>Previous Messages</span>
                             <span class="gm-history-live-badge" title="Realtime sync active">
                                 <span class="gm-history-live-dot"></span> Live
                             </span>
                         </span>
-                        <span id="gmMessageHistoryCount" class="gm-message-history-count"></span>
+                        <span id="gmMessageHistoryCount" class="gm-message-history-count notranslate" translate="no"></span>
                     </div>
-                    <div id="gmMessageHistoryList" class="gm-message-history-list"></div>
+                    <div id="gmMessageHistoryList" class="gm-message-history-list notranslate" translate="no"></div>
                 </div>
 
                 <div id="gmMessageStatus" class="gm-message-status" style="display: none;"></div>

@@ -2535,6 +2535,12 @@ function renderPlaceMessageHistory(messages, options = {}) {
 
   if (!historyWrap || !historyList) return;
 
+  // Khóa dịch tự động (GTranslate / Browser Translate) cho khung Previous Messages: user nhập sao hiển thị nguyên gốc vậy
+  historyWrap.classList.add("notranslate");
+  historyWrap.setAttribute("translate", "no");
+  historyList.classList.add("notranslate");
+  historyList.setAttribute("translate", "no");
+
   // Chỉ hiển thị khi chủ quán Verified in System (messages là mảng)
   if (!Array.isArray(messages)) {
     historyWrap.style.display = "none";
@@ -2590,7 +2596,7 @@ function renderPlaceMessageHistory(messages, options = {}) {
 
   if (messages.length === 0) {
     historyList.innerHTML =
-      '<div class="gm-message-history-empty">No previous messages with this place owner yet.</div>';
+      '<div class="gm-message-history-empty notranslate" translate="no">No previous messages with this place owner yet.</div>';
     return;
   }
 
@@ -2612,24 +2618,24 @@ function renderPlaceMessageHistory(messages, options = {}) {
       const bodyText = strippedBody !== "" ? strippedBody : rawBody.trim();
 
       return `
-        <div class="gm-history-item ${isMine ? "is-mine" : "is-theirs"}${
+        <div class="gm-history-item notranslate ${isMine ? "is-mine" : "is-theirs"}${
           isNewIncoming ? " is-new-incoming" : ""
-        }">
+        }" translate="no">
           ${
             avatarSrc
               ? `<img class="gm-history-avatar" src="${escapeHtml(avatarSrc)}" alt="${escapeHtml(senderLabel)}">`
               : ""
           }
-          <div class="gm-history-bubble">
-            <div class="gm-history-meta">
-              <span class="gm-history-sender">${escapeHtml(senderLabel)}</span>
+          <div class="gm-history-bubble notranslate" translate="no">
+            <div class="gm-history-meta notranslate" translate="no">
+              <span class="gm-history-sender notranslate" translate="no">${escapeHtml(senderLabel)}</span>
               ${
                 timeLabel
-                  ? `<span class="gm-history-time">${escapeHtml(timeLabel)}</span>`
+                  ? `<span class="gm-history-time notranslate" translate="no">${escapeHtml(timeLabel)}</span>`
                   : ""
               }
             </div>
-            <div class="gm-history-text">${escapeHtml(bodyText)}</div>
+            <div class="gm-history-text notranslate" translate="no">${escapeHtml(bodyText)}</div>
           </div>
         </div>
       `;
