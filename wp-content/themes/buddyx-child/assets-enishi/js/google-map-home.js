@@ -2445,6 +2445,7 @@ if (typeof window.ptInstallSeamlessGoogleLoginHook === "function") {
 let placeMsgPollTimer = null;
 let placeMsgPollInFlight = false;
 let placeMsgSessionSeq = 0;
+let placeMsgMutationSeq = 0;
 let lastPlaceMsgSignature = "";
 let knownPlaceMsgIds = new Set();
 
@@ -2477,6 +2478,7 @@ function pollPlaceMessageHistory(expectedSeq) {
   if (!ownerId) return;
 
   placeMsgPollInFlight = true;
+  const pollMutationSeq = placeMsgMutationSeq;
 
   const formData = new FormData();
   formData.append("action", "pt_get_place_owner_messages");
@@ -2494,6 +2496,7 @@ function pollPlaceMessageHistory(expectedSeq) {
     .then((res) => {
       if (
         expectedSeq !== placeMsgSessionSeq ||
+        pollMutationSeq !== placeMsgMutationSeq ||
         !dialog.classList.contains("show") ||
         dialog.dataset.ownerFound !== "1"
       ) {
@@ -2599,12 +2602,14 @@ function renderPlaceMessageHistory(messages, options = {}) {
       const senderLabel = isMine ? "You" : msg.sender_name || "Place Owner";
       const avatarSrc = msg.avatar || "";
       const timeLabel = msg.time_label || msg.created_at || "";
-      const bodyText = String(msg.message || "")
+      const rawBody = String(msg.message ?? "");
+      const strippedBody = rawBody
         .replace(
-          /\n*-{2,}\s*(?:Tin nhắn cũ|Old message|Previous message|Original message)\s*-{2,}[\s\S]*$/i,
+          /\n+-{2,}\s*(?:Tin nhắn cũ|Old message|Previous message|Original message)\s*-{2,}[\s\S]*$/i,
           ""
         )
         .trim();
+      const bodyText = strippedBody !== "" ? strippedBody : rawBody.trim();
 
       return `
         <div class="gm-history-item ${isMine ? "is-mine" : "is-theirs"}${
@@ -3488,6 +3493,8 @@ document.addEventListener("DOMContentLoaded", function () {
           '<i class="fa-solid fa-spinner fa-spin"></i> <span>Sending...</span>';
       }
 
+      placeMsgMutationSeq++;
+
       const formData = new FormData();
       formData.append("action", "pt_send_place_message");
       formData.append("place_id", placeId);
@@ -3506,6 +3513,7 @@ document.addEventListener("DOMContentLoaded", function () {
         .then((r) => r.json())
         .then((res) => {
           if (res && res.success) {
+            placeMsgMutationSeq++;
             if (messageInput) messageInput.value = "";
             if (Array.isArray(res.data?.history)) {
               renderPlaceMessageHistory(res.data.history, {

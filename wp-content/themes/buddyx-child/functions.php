@@ -3401,23 +3401,28 @@ function pt_find_place_owner($place_id, $place_name = '', $phone = '', $website 
 /**
  * Làm sạch nội dung HTML của tin nhắn và tách tiêu đề địa điểm (nếu có) để hiển thị gọn gàng.
  */
-function pt_clean_place_message_body($raw_content)
+function pt_clean_place_message_body($raw_content, $is_html = true)
 {
     $text = (string) $raw_content;
-    $text = preg_replace('/<\s*br\s*\/?>/i', "\n", $text);
-    $text = preg_replace('/<\/\s*(p|div|li|h[1-6])\s*>/i', "\n", $text);
-    $text = wp_strip_all_tags($text, false);
-    $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    if ($is_html) {
+        $text = preg_replace('/<\s*br\s*\/?>/i', "\n", $text);
+        $text = preg_replace('/<\/\s*(p|div|li|h[1-6])\s*>/i', "\n", $text);
+        $text = preg_replace('/<\/?[a-zA-Z][a-zA-Z0-9:-]*(?:\s[^>]*)?>/', '', $text);
+        $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    }
     $text = str_replace(["\r\n", "\r"], "\n", $text);
 
     $place_label = '';
-    if (preg_match('/^\s*(?:📍\s*)?Place:\s*([^\n]+)\n*/iu', $text, $m)) {
+    if (preg_match('/^\s*(?:📍\s*Place:|Place:)\s*([^\n]+)\n+([\s\S]+)$/iu', $text, $m)) {
         $place_label = trim($m[1]);
-        $text        = substr($text, strlen($m[0]));
+        $text        = $m[2];
     }
 
-    // Loại bỏ phần trích dẫn "--- Tin nhắn cũ ---" trở về sau để chỉ hiển thị đúng nội dung chat
-    $text = preg_replace('/\n*-{2,}\s*(?:Tin nhắn cũ|Old message|Previous message|Original message)\s*-{2,}.*$/isu', '', $text);
+    // Loại bỏ phần trích dẫn "--- Tin nhắn cũ ---" trở về sau (chỉ cắt khi phía trước vẫn còn nội dung tin nhắn)
+    $without_quote = preg_replace('/\n+-{2,}\s*(?:Tin nhắn cũ|Old message|Previous message|Original message)\s*-{2,}[\s\S]*$/iu', '', $text);
+    if (is_string($without_quote) && trim($without_quote) !== '') {
+        $text = $without_quote;
+    }
 
     $text = preg_replace("/\n{3,}/", "\n\n", trim($text));
     $norm = function_exists('mb_strtolower')
@@ -3473,20 +3478,69 @@ function pt_get_place_owner_message_history($viewer_id, $owner_id, $place_name =
     };
 
     $collected = [];
-    $add_entry = static function ($entry) use (&$collected) {
-        if ($entry['norm'] === '') {
+    $seq_num   = 0;
+    $add_entry = static function ($entry) use (&$collected, &$seq_num) {
+        if (trim((string) ($entry['message'] ?? '')) === '') {
             return;
         }
-        foreach ($collected as $existing) {
-            if (
-                (int) $existing['sender_id'] === (int) $entry['sender_id'] &&
-                $existing['norm'] === $entry['norm'] &&
-                abs($existing['ts'] - $entry['ts']) <= 300
-            ) {
-                return;
+        $src    = (string) ($entry['source'] ?? 'other');
+        $bp_id  = (int) ($entry['bp_message_id'] ?? 0);
+        $mvs_id = (int) ($entry['mvs_message_id'] ?? 0);
+
+        // Chỉ gộp bản ghi mirror giữa các bảng KHÁC NHAU của cùng 1 lần bấm gửi (1-1 theo từng source).
+        // Tuyệt đối KHÔNG gộp 2 tin nhắn cùng source để user nhập trùng (vd: gửi "alo" nhiều lần) vẫn hiển thị đầy đủ.
+        $matched_idx = null;
+
+        if ($bp_id > 0 || $mvs_id > 0) {
+            foreach ($collected as $idx => $existing) {
+                if (isset($existing['sources'][$src])) {
+                    continue;
+                }
+                if (
+                    ($bp_id > 0 && !empty($existing['bp_message_id']) && (int) $existing['bp_message_id'] === $bp_id) ||
+                    ($mvs_id > 0 && !empty($existing['mvs_message_id']) && (int) $existing['mvs_message_id'] === $mvs_id)
+                ) {
+                    $matched_idx = $idx;
+                    break;
+                }
             }
         }
-        $collected[] = $entry;
+
+        if ($matched_idx === null) {
+            $best_diff = PHP_INT_MAX;
+            foreach ($collected as $idx => $existing) {
+                if (isset($existing['sources'][$src])) {
+                    continue;
+                }
+                if (
+                    (int) $existing['sender_id'] === (int) $entry['sender_id'] &&
+                    $existing['norm'] === $entry['norm'] &&
+                    $existing['ts'] > 0 &&
+                    $entry['ts'] > 0
+                ) {
+                    $diff = abs($existing['ts'] - $entry['ts']);
+                    if ($diff <= 10 && $diff < $best_diff) {
+                        $best_diff   = $diff;
+                        $matched_idx = $idx;
+                    }
+                }
+            }
+        }
+
+        if ($matched_idx !== null) {
+            $collected[$matched_idx]['sources'][$src] = true;
+            if ($bp_id > 0 && empty($collected[$matched_idx]['bp_message_id'])) {
+                $collected[$matched_idx]['bp_message_id'] = $bp_id;
+            }
+            if ($mvs_id > 0 && empty($collected[$matched_idx]['mvs_message_id'])) {
+                $collected[$matched_idx]['mvs_message_id'] = $mvs_id;
+            }
+            return;
+        }
+
+        $entry['sources'] = [$src => true];
+        $entry['seq']     = ++$seq_num;
+        $collected[]      = $entry;
     };
 
     $bp_prefix = function_exists('bp_core_get_table_prefix') ? bp_core_get_table_prefix() : $wpdb->prefix;
@@ -3523,7 +3577,7 @@ function pt_get_place_owner_message_history($viewer_id, $owner_id, $place_name =
                          WHERE r3.thread_id = m.thread_id
                            AND r3.user_id NOT IN (%d, %d)
                      )
-                     ORDER BY m.date_sent ASC, m.id ASC
+                     ORDER BY m.date_sent DESC, m.id DESC
                      LIMIT 100",
                     $viewer_id,
                     $owner_id,
@@ -3534,20 +3588,25 @@ function pt_get_place_owner_message_history($viewer_id, $owner_id, $place_name =
             );
 
             if (is_array($bp_rows)) {
+                $bp_rows = array_reverse($bp_rows);
                 foreach ($bp_rows as $row) {
-                    $parsed   = pt_clean_place_message_body((string) ($row['message'] ?? ''));
+                    $parsed   = pt_clean_place_message_body((string) ($row['message'] ?? ''), true);
                     $local_dt = get_date_from_gmt((string) ($row['date_sent'] ?? ''), 'Y-m-d H:i:s');
                     $ts       = strtotime($local_dt) ?: current_time('timestamp');
                     $subj     = html_entity_decode(wp_strip_all_tags((string) ($row['subject'] ?? '')), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                    $bp_mid   = (int) $row['id'];
 
                     $add_entry([
-                        'id'         => 'bp_' . (int) $row['id'],
-                        'sender_id'  => (int) $row['sender_id'],
-                        'subject'    => trim($subj),
-                        'message'    => $parsed['text'],
-                        'norm'       => $parsed['norm'],
-                        'created_at' => $local_dt,
-                        'ts'         => $ts,
+                        'id'             => 'bp_' . $bp_mid,
+                        'source'         => 'bp',
+                        'bp_message_id'  => $bp_mid,
+                        'mvs_message_id' => 0,
+                        'sender_id'      => (int) $row['sender_id'],
+                        'subject'        => trim($subj),
+                        'message'        => $parsed['text'],
+                        'norm'           => $parsed['norm'],
+                        'created_at'     => $local_dt,
+                        'ts'             => $ts,
                     ]);
                 }
             }
@@ -3558,42 +3617,48 @@ function pt_get_place_owner_message_history($viewer_id, $owner_id, $place_name =
         wp_cache_delete($viewer_id, 'user_meta');
         $owner_inbox = get_user_meta($owner_id, 'pt_place_inbox_messages', true);
         if (is_array($owner_inbox)) {
-            foreach ($owner_inbox as $item) {
+            foreach (array_reverse($owner_inbox) as $item) {
                 if ((int) ($item['sender_id'] ?? 0) !== $viewer_id) {
                     continue;
                 }
-                $parsed   = pt_clean_place_message_body((string) ($item['message'] ?? ''));
+                $parsed   = pt_clean_place_message_body((string) ($item['message'] ?? ''), false);
                 $local_dt = (string) ($item['created_at'] ?? '');
                 $ts       = $local_dt !== '' ? (strtotime($local_dt) ?: 0) : 0;
                 $add_entry([
-                    'id'         => (string) ($item['id'] ?? uniqid('meta_', true)),
-                    'sender_id'  => $viewer_id,
-                    'subject'    => trim((string) ($item['subject'] ?? '')),
-                    'message'    => $parsed['text'],
-                    'norm'       => $parsed['norm'],
-                    'created_at' => $local_dt,
-                    'ts'         => $ts,
+                    'id'             => (string) ($item['id'] ?? uniqid('meta_', true)),
+                    'source'         => 'meta',
+                    'bp_message_id'  => (int) ($item['bp_message_id'] ?? 0),
+                    'mvs_message_id' => (int) ($item['mvs_message_id'] ?? 0),
+                    'sender_id'      => $viewer_id,
+                    'subject'        => trim((string) ($item['subject'] ?? '')),
+                    'message'        => $parsed['text'],
+                    'norm'           => $parsed['norm'],
+                    'created_at'     => $local_dt,
+                    'ts'             => $ts,
                 ]);
             }
         }
 
         $viewer_inbox = get_user_meta($viewer_id, 'pt_place_inbox_messages', true);
         if (is_array($viewer_inbox)) {
-            foreach ($viewer_inbox as $item) {
+            foreach (array_reverse($viewer_inbox) as $item) {
                 if ((int) ($item['sender_id'] ?? 0) !== $owner_id) {
                     continue;
                 }
-                $parsed   = pt_clean_place_message_body((string) ($item['message'] ?? ''));
+                $parsed   = pt_clean_place_message_body((string) ($item['message'] ?? ''), false);
                 $local_dt = (string) ($item['created_at'] ?? '');
                 $ts       = $local_dt !== '' ? (strtotime($local_dt) ?: 0) : 0;
                 $add_entry([
-                    'id'         => (string) ($item['id'] ?? uniqid('meta_', true)),
-                    'sender_id'  => $owner_id,
-                    'subject'    => trim((string) ($item['subject'] ?? '')),
-                    'message'    => $parsed['text'],
-                    'norm'       => $parsed['norm'],
-                    'created_at' => $local_dt,
-                    'ts'         => $ts,
+                    'id'             => (string) ($item['id'] ?? uniqid('meta_', true)),
+                    'source'         => 'meta',
+                    'bp_message_id'  => (int) ($item['bp_message_id'] ?? 0),
+                    'mvs_message_id' => (int) ($item['mvs_message_id'] ?? 0),
+                    'sender_id'      => $owner_id,
+                    'subject'        => trim((string) ($item['subject'] ?? '')),
+                    'message'        => $parsed['text'],
+                    'norm'           => $parsed['norm'],
+                    'created_at'     => $local_dt,
+                    'ts'             => $ts,
                 ]);
             }
         }
@@ -3607,7 +3672,7 @@ function pt_get_place_owner_message_history($viewer_id, $owner_id, $place_name =
                      FROM {$chat_table}
                      WHERE (sender_id = %d AND recipient_id = %d)
                         OR (sender_id = %d AND recipient_id = %d)
-                     ORDER BY id ASC
+                     ORDER BY id DESC
                      LIMIT 100",
                     $viewer_id,
                     $owner_id,
@@ -3617,18 +3682,22 @@ function pt_get_place_owner_message_history($viewer_id, $owner_id, $place_name =
                 ARRAY_A
             );
             if (is_array($chat_rows)) {
+                $chat_rows = array_reverse($chat_rows);
                 foreach ($chat_rows as $crow) {
-                    $parsed   = pt_clean_place_message_body((string) ($crow['message'] ?? ''));
+                    $parsed   = pt_clean_place_message_body((string) ($crow['message'] ?? ''), false);
                     $local_dt = (string) ($crow['created_at'] ?? '');
                     $ts       = $local_dt !== '' ? (strtotime($local_dt) ?: 0) : 0;
                     $add_entry([
-                        'id'         => 'chat_' . (int) $crow['id'],
-                        'sender_id'  => (int) $crow['sender_id'],
-                        'subject'    => '',
-                        'message'    => $parsed['text'],
-                        'norm'       => $parsed['norm'],
-                        'created_at' => $local_dt,
-                        'ts'         => $ts,
+                        'id'             => 'chat_' . (int) $crow['id'],
+                        'source'         => 'chat',
+                        'bp_message_id'  => 0,
+                        'mvs_message_id' => 0,
+                        'sender_id'      => (int) $crow['sender_id'],
+                        'subject'        => '',
+                        'message'        => $parsed['text'],
+                        'norm'           => $parsed['norm'],
+                        'created_at'     => $local_dt,
+                        'ts'             => $ts,
                     ]);
                 }
             }
@@ -3654,7 +3723,7 @@ function pt_get_place_owner_message_history($viewer_id, $owner_id, $place_name =
                      INNER JOIN {$mvs_part_table} p2
                          ON p2.conversation_id = c.id AND p2.user_id = %d
                      WHERE m.is_deleted = 0 AND m.deleted_for_all = 0
-                     ORDER BY m.id ASC
+                     ORDER BY m.id DESC
                      LIMIT 100",
                     $viewer_id,
                     $owner_id
@@ -3662,18 +3731,24 @@ function pt_get_place_owner_message_history($viewer_id, $owner_id, $place_name =
                 ARRAY_A
             );
             if (is_array($mvs_rows)) {
+                $mvs_rows = array_reverse($mvs_rows);
                 foreach ($mvs_rows as $mrow) {
-                    $parsed   = pt_clean_place_message_body((string) ($mrow['content'] ?? ''));
-                    $local_dt = (string) ($mrow['created_at'] ?? '');
+                    $parsed   = pt_clean_place_message_body((string) ($mrow['content'] ?? ''), true);
+                    $raw_dt   = (string) ($mrow['created_at'] ?? '');
+                    $local_dt = $raw_dt !== '' ? get_date_from_gmt($raw_dt, 'Y-m-d H:i:s') : '';
                     $ts       = $local_dt !== '' ? (strtotime($local_dt) ?: 0) : 0;
+                    $mvs_mid  = (int) $mrow['id'];
                     $add_entry([
-                        'id'         => 'mvs_' . (int) $mrow['id'],
-                        'sender_id'  => (int) $mrow['sender_id'],
-                        'subject'    => '',
-                        'message'    => $parsed['text'],
-                        'norm'       => $parsed['norm'],
-                        'created_at' => $local_dt,
-                        'ts'         => $ts,
+                        'id'             => 'mvs_' . $mvs_mid,
+                        'source'         => 'mvs',
+                        'bp_message_id'  => 0,
+                        'mvs_message_id' => $mvs_mid,
+                        'sender_id'      => (int) $mrow['sender_id'],
+                        'subject'        => '',
+                        'message'        => $parsed['text'],
+                        'norm'           => $parsed['norm'],
+                        'created_at'     => $local_dt,
+                        'ts'             => $ts,
                     ]);
                 }
             }
@@ -3683,7 +3758,7 @@ function pt_get_place_owner_message_history($viewer_id, $owner_id, $place_name =
         wp_cache_delete($owner_id, 'user_meta');
         $self_inbox = get_user_meta($owner_id, 'pt_place_inbox_messages', true);
         if (is_array($self_inbox)) {
-            foreach ($self_inbox as $item) {
+            foreach (array_reverse($self_inbox) as $item) {
                 $item_place = trim((string) ($item['place_name'] ?? ''));
                 if ($place_name !== '' && $item_place !== '' && strcasecmp($item_place, $place_name) !== 0) {
                     continue;
@@ -3692,24 +3767,31 @@ function pt_get_place_owner_message_history($viewer_id, $owner_id, $place_name =
                 if ($sid <= 0) {
                     continue;
                 }
-                $parsed   = pt_clean_place_message_body((string) ($item['message'] ?? ''));
+                $parsed   = pt_clean_place_message_body((string) ($item['message'] ?? ''), false);
                 $local_dt = (string) ($item['created_at'] ?? '');
                 $ts       = $local_dt !== '' ? (strtotime($local_dt) ?: 0) : 0;
                 $add_entry([
-                    'id'         => (string) ($item['id'] ?? uniqid('meta_', true)),
-                    'sender_id'  => $sid,
-                    'subject'    => trim((string) ($item['subject'] ?? '')),
-                    'message'    => $parsed['text'],
-                    'norm'       => $parsed['norm'],
-                    'created_at' => $local_dt,
-                    'ts'         => $ts,
+                    'id'             => (string) ($item['id'] ?? uniqid('meta_', true)),
+                    'source'         => 'meta_self',
+                    'bp_message_id'  => (int) ($item['bp_message_id'] ?? 0),
+                    'mvs_message_id' => (int) ($item['mvs_message_id'] ?? 0),
+                    'sender_id'      => $sid,
+                    'subject'        => trim((string) ($item['subject'] ?? '')),
+                    'message'        => $parsed['text'],
+                    'norm'           => $parsed['norm'],
+                    'created_at'     => $local_dt,
+                    'ts'             => $ts,
                 ]);
             }
         }
     }
 
     usort($collected, static function ($a, $b) {
-        return ($a['ts'] <=> $b['ts']);
+        $cmp = ($a['ts'] <=> $b['ts']);
+        if ($cmp !== 0) {
+            return $cmp;
+        }
+        return (($a['seq'] ?? 0) <=> ($b['seq'] ?? 0));
     });
 
     if (count($collected) > 50) {
@@ -3798,9 +3880,13 @@ function pt_send_place_message_ajax()
     $phone      = isset($_POST['phone']) ? sanitize_text_field(wp_unslash($_POST['phone'])) : '';
     $website    = isset($_POST['website']) ? esc_url_raw(wp_unslash($_POST['website'])) : '';
     $subject    = isset($_POST['subject']) ? sanitize_text_field(wp_unslash($_POST['subject'])) : '';
-    $message    = isset($_POST['message']) ? sanitize_textarea_field(wp_unslash($_POST['message'])) : '';
+    $raw_msg    = isset($_POST['message']) ? (string) wp_unslash($_POST['message']) : '';
+    $raw_msg    = wp_check_invalid_utf8($raw_msg);
+    $raw_msg    = str_replace(["\r\n", "\r"], "\n", $raw_msg);
+    $raw_msg    = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', (string) $raw_msg);
+    $message    = trim((string) $raw_msg);
 
-    if (trim($message) === '') {
+    if ($message === '') {
         wp_send_json_error([
             'message' => 'Please enter your message content.'
         ], 400);
@@ -3843,6 +3929,8 @@ function pt_send_place_message_ajax()
     $sent_bp        = false;
     $sent_buddynext = false;
     $thread_id      = 0;
+    $bp_message_id  = 0;
+    $mvs_message_id = 0;
     $thread_url     = $owner_info['messages_url'] ?? home_url('/messages/');
     $error_msg      = '';
 
@@ -3868,6 +3956,23 @@ function pt_send_place_message_ajax()
         if (!is_wp_error($bp_result) && !empty($bp_result)) {
             $sent_bp   = true;
             $thread_id = intval($bp_result);
+            if (class_exists('BP_Messages_Message') && method_exists('BP_Messages_Message', 'get_last_sent_for_user')) {
+                $bp_message_id = (int) BP_Messages_Message::get_last_sent_for_user($thread_id);
+            }
+            if ($bp_message_id <= 0) {
+                global $wpdb;
+                $bp_prefix = function_exists('bp_core_get_table_prefix') ? bp_core_get_table_prefix() : $wpdb->prefix;
+                $bp_tbl    = (function_exists('buddypress') && !empty(buddypress()->messages->table_name_messages))
+                    ? buddypress()->messages->table_name_messages
+                    : ($bp_prefix . 'bp_messages_messages');
+                $bp_message_id = (int) $wpdb->get_var(
+                    $wpdb->prepare(
+                        "SELECT id FROM {$bp_tbl} WHERE thread_id = %d AND sender_id = %d ORDER BY id DESC LIMIT 1",
+                        $thread_id,
+                        $sender_id
+                    )
+                );
+            }
             if (function_exists('bp_loggedin_user_domain') && function_exists('bp_get_messages_slug')) {
                 $thread_url = trailingslashit(bp_loggedin_user_domain() . bp_get_messages_slug() . '/view/' . $thread_id);
             }
@@ -3884,12 +3989,15 @@ function pt_send_place_message_ajax()
                 $conv = $mvs_service->find_or_create_conversation($sender_id, $owner_id);
                 $conv_id = isset($conv['conversation_id']) ? intval($conv['conversation_id']) : 0;
                 if ($conv_id > 0) {
+                    // Cho phép gửi liên tiếp tin nhắn trùng nội dung (vd: "alo" 2 lần) mà không bị chặn anti-duplicate 5s
+                    delete_transient('mvs_dm_dup_' . $sender_id);
                     $mvs_res = $mvs_service->send_message($conv_id, $sender_id, [
                         'content'      => $formatted_content,
                         'message_type' => 'text',
                     ]);
                     if (!empty($mvs_res['success'])) {
                         $sent_buddynext = true;
+                        $mvs_message_id = !empty($mvs_res['message_id']) ? (int) $mvs_res['message_id'] : 0;
                         $thread_url     = home_url('/messages/?conv=' . $conv_id);
                     }
                 }
@@ -3912,14 +4020,16 @@ function pt_send_place_message_ajax()
     }
     $sender_user = get_userdata($sender_id);
     array_unshift($inbox, [
-        'id'          => uniqid('ptm_', true),
-        'sender_id'   => $sender_id,
-        'sender_name' => $sender_user ? $sender_user->display_name : 'User #' . $sender_id,
-        'place_name'  => $place_name,
-        'address'     => $address,
-        'subject'     => $subject,
-        'message'     => $message,
-        'created_at'  => current_time('mysql'),
+        'id'             => uniqid('ptm_', true),
+        'bp_message_id'  => $bp_message_id,
+        'mvs_message_id' => $mvs_message_id,
+        'sender_id'      => $sender_id,
+        'sender_name'    => $sender_user ? $sender_user->display_name : 'User #' . $sender_id,
+        'place_name'     => $place_name,
+        'address'        => $address,
+        'subject'        => $subject,
+        'message'        => $message,
+        'created_at'     => current_time('mysql'),
     ]);
     update_user_meta($owner_id, 'pt_place_inbox_messages', array_slice($inbox, 0, 100));
 
