@@ -1014,6 +1014,12 @@ function searchByType(type, btnElement) {
 /* =====================================================
    HIỂN THỊ DANH SÁCH KẾT QUẢ BÊN TRÁI
 ===================================================== */
+function reapplyCurrentLanguage() {
+  if (typeof window.ptApplyMenuTranslations === "function") {
+    window.ptApplyMenuTranslations();
+  }
+}
+
 function renderResults(results) {
   clearMarkers();
 
@@ -1034,6 +1040,7 @@ function renderResults(results) {
 
   if (!results.length) {
     panel.innerHTML = '<div class="gm-empty">No results found</div>';
+    reapplyCurrentLanguage();
     return;
   }
 
@@ -1118,6 +1125,7 @@ function renderResults(results) {
   }
 
   bindPlaces();
+  reapplyCurrentLanguage();
 }
 
 function highlightPlaceCard(placeId) {
