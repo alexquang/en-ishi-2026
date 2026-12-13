@@ -1355,15 +1355,107 @@
 
 /* Responsive */
 @media (max-width: 1100px) {
+    .ptlive-wrapper {
+        padding: 18px 16px 40px;
+        min-height: calc(100vh - 76px);
+        min-height: calc(100dvh - 76px);
+    }
+
+    .ptlive-container {
+        width: 100%;
+        min-width: 0;
+    }
+
+    .ptlive-topbar {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+        gap: 12px;
+        padding: 14px 16px;
+    }
+
+    .ptlive-brand {
+        grid-column: 1 / -1;
+        min-width: 0;
+    }
+
+    .ptlive-brand-title {
+        min-width: 0;
+    }
+
+    .ptlive-brand-title h1 {
+        font-size: clamp(18px, 2.4vw, 20px);
+        overflow-wrap: anywhere;
+    }
+
+    .ptlive-mode-tabs {
+        grid-column: 1;
+        justify-self: start;
+        min-width: 0;
+    }
+
+    .ptlive-mode-btn {
+        padding: 8px 12px;
+        white-space: nowrap;
+    }
+
+    .ptlive-top-stats {
+        grid-column: 2;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+        min-width: 0;
+    }
+
+    .ptlive-stat-pill {
+        justify-content: center;
+        min-width: 0;
+        padding: 7px 8px;
+        overflow-wrap: anywhere;
+        text-align: center;
+    }
+
     .ptlive-main-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 16px;
     }
+
+    .ptlive-stage-card {
+        min-width: 0;
+    }
+
     .ptlive-chat-card {
-        min-height: 420px;
-        max-height: 500px;
+        height: 480px;
+        min-height: 360px;
+        max-height: 480px;
     }
+
     .ptlive-setup-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .ptlive-video-hud-top {
+        gap: 8px;
+    }
+
+    .ptlive-hud-left {
+        flex-wrap: wrap;
+    }
+
+    .ptlive-standby-overlay {
+        padding: 20px;
+    }
+}
+
+@media (min-width: 900px) and (max-width: 1100px) {
+    .ptlive-main-grid {
+        grid-template-columns: minmax(0, 1fr) minmax(280px, 320px);
+        align-items: stretch;
+    }
+
+    .ptlive-chat-card {
+        height: clamp(420px, 52vw, 600px);
+        min-height: 420px;
+        max-height: 600px;
     }
 }
 
@@ -1371,10 +1463,293 @@
     .ptlive-wrapper {
         padding: 12px 10px 36px;
     }
+
+    .ptlive-topbar {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+        padding: 12px;
+    }
+
+    .ptlive-brand {
+        align-items: flex-start;
+        gap: 10px;
+    }
+
+    .ptlive-brand-badge {
+        flex: 0 0 auto;
+        padding: 5px 8px;
+        font-size: 10px;
+        letter-spacing: 0.5px;
+    }
+
+    .ptlive-brand-title h1 {
+        font-size: 17px;
+        line-height: 1.3;
+    }
+
+    .ptlive-brand-title p {
+        font-size: 11px;
+        line-height: 1.4;
+    }
+
+    .ptlive-mode-tabs {
+        width: 100%;
+    }
+
+    .ptlive-mode-btn {
+        flex: 1 1 0;
+        justify-content: center;
+        min-height: 40px;
+        padding: 8px 10px;
+        font-size: 12px;
+    }
+
+    .ptlive-top-stats {
+        width: 100%;
+    }
+
+    .ptlive-stat-pill {
+        font-size: 11px;
+    }
+
+    .ptlive-main-grid {
+        gap: 12px;
+    }
+
+    .ptlive-chat-card {
+        height: 440px;
+        min-height: 320px;
+        max-height: 440px;
+    }
+
+    .ptlive-chat-header {
+        gap: 8px;
+        padding: 12px;
+    }
+
+    .ptlive-chat-room-tag {
+        max-width: 48%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .ptlive-chat-messages {
+        padding: 12px;
+    }
+
+    .ptlive-chat-footer {
+        padding: 10px;
+    }
+
+    .ptlive-chat-input {
+        min-width: 0;
+        font-size: 16px;
+    }
+
+    .ptlive-video-hud-top {
+        top: 8px;
+        left: 8px;
+        right: 8px;
+        align-items: flex-start;
+    }
+
+    .ptlive-hud-left {
+        max-width: calc(100% - 44px);
+        gap: 5px;
+    }
+
+    .ptlive-status-badge,
+    .ptlive-hud-pill {
+        gap: 5px;
+        padding: 4px 7px;
+        font-size: 10px;
+    }
+
+    .ptlive-hud-right .ptlive-hud-pill {
+        width: 36px;
+        height: 36px;
+        justify-content: center;
+        padding: 0;
+    }
+
+    .ptlive-standby-overlay {
+        padding: 16px;
+    }
+
+    .ptlive-standby-icon {
+        width: 58px;
+        height: 58px;
+        margin-bottom: 10px;
+        font-size: 23px;
+    }
+
+    .ptlive-standby-overlay h3 {
+        font-size: 17px;
+    }
+
+    .ptlive-standby-overlay p {
+        margin-bottom: 14px;
+        font-size: 12px;
+    }
+
+    .ptlive-controls-bar {
+        align-items: stretch;
+        gap: 10px;
+        padding: 10px 12px;
+    }
+
+    .ptlive-controls-group {
+        width: 100%;
+        gap: 8px;
+    }
+
+    .ptlive-controls-group .ptlive-btn {
+        flex: 1 1 120px;
+        min-height: 40px;
+    }
+
+    .ptlive-reaction-bar {
+        width: 100%;
+        flex-wrap: wrap;
+    }
+
+    .ptlive-reaction-bar > span {
+        width: 100%;
+    }
+
+    .ptlive-react-btn {
+        width: 32px;
+        height: 32px;
+        font-size: 14px;
+    }
+
+    .ptlive-info-bar {
+        align-items: flex-start;
+        padding: 14px;
+    }
+
+    .ptlive-streamer-profile {
+        width: 100%;
+        align-items: flex-start;
+        gap: 10px;
+    }
+
+    .ptlive-streamer-avatar {
+        width: 42px;
+        height: 42px;
+    }
+
+    .ptlive-stream-title-display {
+        font-size: 15px;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .ptlive-info-actions {
+        width: 100%;
+    }
+
+    .ptlive-info-actions .ptlive-btn {
+        flex: 1 1 0;
+        min-height: 40px;
+    }
+
+    .ptlive-studio-setup {
+        padding: 14px;
+    }
+
     .ptlive-setup-grid {
         grid-template-columns: 1fr;
     }
-    .ptlive-topbar {
-        padding: 12px 14px;
+
+    .ptlive-gift-bar {
+        align-items: stretch;
+        padding: 10px;
+    }
+
+    .ptlive-gift-wallet {
+        width: 100%;
+        justify-content: space-between;
+        flex-wrap: wrap;
+    }
+
+    .ptlive-wallet-pill {
+        flex: 1 1 180px;
+        justify-content: center;
+        font-size: 11px;
+    }
+
+    .ptlive-btn-topup {
+        min-height: 38px;
+    }
+
+    .ptlive-gift-selector {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        width: 100%;
+        gap: 8px;
+    }
+
+    .ptlive-gift-option {
+        min-width: 0;
+        justify-content: flex-start;
+        padding: 7px 8px;
+    }
+
+    .ptlive-gift-name {
+        overflow-wrap: anywhere;
+    }
+
+    .ptlive-gift-selector .btn-gift-send {
+        width: 100%;
+        min-height: 40px;
+        justify-content: center;
+    }
+
+    .ptlive-directory-section {
+        margin-top: 16px;
+        padding: 14px;
+    }
+
+    .ptlive-section-head h2 {
+        font-size: 15px;
+        line-height: 1.35;
+    }
+
+    .ptlive-filter-pills {
+        width: 100%;
+        gap: 6px;
+    }
+
+    .ptlive-filter-pill {
+        padding: 6px 10px;
+        font-size: 11px;
+    }
+
+    .ptlive-streams-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+    }
+
+    .ptlive-modal {
+        align-items: flex-end;
+        padding: 10px;
+    }
+
+    .ptlive-modal-dialog {
+        max-height: calc(100vh - 20px);
+        max-height: calc(100dvh - 20px);
+        overflow-y: auto;
+        padding: 16px;
+    }
+
+    .ptlive-toast {
+        right: 12px;
+        bottom: 12px;
+        left: 12px;
+        text-align: center;
     }
 }
