@@ -1387,6 +1387,15 @@
         overflow-wrap: anywhere;
     }
 
+    .ptlive-brand-title p {
+        font-size: 11px;
+    }
+
+    .ptlive-brand-badge {
+        padding: 5px 9px;
+        font-size: 11px;
+    }
+
     .ptlive-mode-tabs {
         grid-column: 1;
         justify-self: start;
@@ -1394,7 +1403,9 @@
     }
 
     .ptlive-mode-btn {
-        padding: 8px 12px;
+        min-height: 38px;
+        padding: 7px 10px;
+        font-size: 12px;
         white-space: nowrap;
     }
 
@@ -1412,6 +1423,26 @@
         padding: 7px 8px;
         overflow-wrap: anywhere;
         text-align: center;
+        font-size: 11.5px;
+    }
+
+    .ptlive-btn {
+        min-height: 38px;
+        padding: 8px 12px;
+        font-size: 12px;
+    }
+
+    .ptlive-btn-topup,
+    .ptlive-filter-pill {
+        font-size: 11px;
+    }
+
+    .ptlive-chat-header h3 {
+        font-size: 13px;
+    }
+
+    .ptlive-chat-msg {
+        font-size: 12px;
     }
 
     .ptlive-main-grid {
@@ -1485,12 +1516,12 @@
     }
 
     .ptlive-brand-title h1 {
-        font-size: 17px;
+        font-size: 15px;
         line-height: 1.3;
     }
 
     .ptlive-brand-title p {
-        font-size: 11px;
+        font-size: 10px;
         line-height: 1.4;
     }
 
@@ -1501,9 +1532,9 @@
     .ptlive-mode-btn {
         flex: 1 1 0;
         justify-content: center;
-        min-height: 40px;
-        padding: 8px 10px;
-        font-size: 12px;
+        min-height: 38px;
+        padding: 7px 8px;
+        font-size: 11px;
     }
 
     .ptlive-top-stats {
@@ -1512,6 +1543,7 @@
 
     .ptlive-stat-pill {
         font-size: 11px;
+        padding: 6px 7px;
     }
 
     .ptlive-main-grid {
@@ -1526,7 +1558,11 @@
 
     .ptlive-chat-header {
         gap: 8px;
-        padding: 12px;
+        padding: 10px 12px;
+    }
+
+    .ptlive-chat-header h3 {
+        font-size: 12px;
     }
 
     .ptlive-chat-room-tag {
@@ -1537,7 +1573,16 @@
     }
 
     .ptlive-chat-messages {
-        padding: 12px;
+        padding: 10px;
+    }
+
+    .ptlive-chat-msg {
+        gap: 8px;
+        font-size: 11px;
+    }
+
+    .ptlive-chat-bubble {
+        padding: 6px 9px;
     }
 
     .ptlive-chat-footer {
@@ -1587,7 +1632,7 @@
     }
 
     .ptlive-standby-overlay h3 {
-        font-size: 17px;
+        font-size: 15px;
     }
 
     .ptlive-standby-overlay p {
@@ -1609,6 +1654,11 @@
     .ptlive-controls-group .ptlive-btn {
         flex: 1 1 120px;
         min-height: 40px;
+    }
+
+    .ptlive-btn {
+        padding: 7px 10px;
+        font-size: 11px;
     }
 
     .ptlive-reaction-bar {
@@ -1643,7 +1693,7 @@
     }
 
     .ptlive-stream-title-display {
-        font-size: 15px;
+        font-size: 14px;
         white-space: normal;
         overflow-wrap: anywhere;
     }
@@ -1684,6 +1734,8 @@
 
     .ptlive-btn-topup {
         min-height: 38px;
+        padding: 5px 9px;
+        font-size: 11px;
     }
 
     .ptlive-gift-selector {
@@ -1697,10 +1749,16 @@
         min-width: 0;
         justify-content: flex-start;
         padding: 7px 8px;
+        font-size: 11px;
     }
 
     .ptlive-gift-name {
+        font-size: 11px;
         overflow-wrap: anywhere;
+    }
+
+    .ptlive-gift-cost {
+        font-size: 10px;
     }
 
     .ptlive-gift-selector .btn-gift-send {
@@ -1715,7 +1773,7 @@
     }
 
     .ptlive-section-head h2 {
-        font-size: 15px;
+        font-size: 14px;
         line-height: 1.35;
     }
 
@@ -1725,7 +1783,7 @@
     }
 
     .ptlive-filter-pill {
-        padding: 6px 10px;
+        padding: 5px 8px;
         font-size: 11px;
     }
 
