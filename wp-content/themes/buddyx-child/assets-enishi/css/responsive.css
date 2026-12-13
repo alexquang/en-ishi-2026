@@ -87,11 +87,12 @@ video {
         bottom: 0;
         z-index: 9999;
         display: block !important;
-        width: min(360px, 100vw);
+        width: min(400px, 100vw);
         max-width: 100vw;
         overflow-x: hidden;
         overflow-y: auto;
         background-color: var(--color-header-bg);
+        box-shadow: -8px 0 24px rgba(0, 0, 0, 0.16);
         transform: translateX(100%);
         opacity: 0;
         visibility: hidden;
@@ -111,6 +112,48 @@ video {
 
     .site-header .main-navigation .buddyx-mobile-menu .mobile-menu-heading {
         display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        margin: 0;
+        padding: 12px 20px;
+        border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+    }
+
+    .site-header .main-navigation .buddyx-mobile-menu .menu-title {
+        margin: 0;
+        font-size: 18px;
+        line-height: 1.3;
+    }
+
+    .site-header .main-navigation .buddyx-mobile-menu .menu-close {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        min-height: 36px;
+        margin-left: auto;
+        padding: 0 24px 0 12px;
+        line-height: 1;
+        text-decoration: none;
+    }
+
+    .site-header .main-navigation .buddyx-mobile-menu .menu-close::before,
+    .site-header .main-navigation .buddyx-mobile-menu .menu-close::after {
+        position: absolute;
+        top: 50%;
+        right: 2px;
+        width: 15px;
+        height: 2px;
+        background: currentColor;
+        content: "";
+    }
+
+    .site-header .main-navigation .buddyx-mobile-menu .menu-close::before {
+        transform: translateY(-50%) rotate(45deg);
+    }
+
+    .site-header .main-navigation .buddyx-mobile-menu .menu-close::after {
+        transform: translateY(-50%) rotate(-45deg);
     }
 
     .site-header .main-navigation .buddyx-mobile-menu .menu {
@@ -118,8 +161,21 @@ video {
         padding: 0 20px 20px;
     }
 
+    .site-header .main-navigation .buddyx-mobile-menu ul#primary-menu {
+        display: flex !important;
+        flex-direction: column !important;
+        flex-wrap: nowrap !important;
+        align-items: stretch !important;
+        justify-content: flex-start !important;
+        width: 100% !important;
+        gap: 0 !important;
+        margin: 0 !important;
+        padding: 8px 0 20px !important;
+    }
+
     .site-header .main-navigation .buddyx-mobile-menu ul#primary-menu > li {
         display: block !important;
+        flex: 0 0 auto !important;
         width: 100%;
         margin: 0 !important;
     }
