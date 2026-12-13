@@ -87,12 +87,13 @@ add_action('wp_enqueue_scripts', function () {
 
 add_action('wp_enqueue_scripts', function () {
     if (is_page_template('page-live-ranking.php')) {
+        $ranking_css_path = get_stylesheet_directory() . '/assets-enishi/css/live-ranking.css';
 
         wp_enqueue_style(
             'pt-live-ranking',
             get_stylesheet_directory_uri() . '/assets-enishi/css/live-ranking.css',
             [],
-            '1.0.0'
+            filemtime($ranking_css_path)
         );
 
         wp_enqueue_script(
