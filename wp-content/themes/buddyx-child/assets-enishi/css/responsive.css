@@ -201,6 +201,22 @@ video {
         content: "";
     }
 
+    .site-header .main-navigation .buddyx-mobile-menu .dropdown-toggle {
+        top: 50%;
+        right: 6px;
+        width: 30px;
+        min-width: 30px;
+        height: 30px;
+        min-height: 30px;
+        padding: 0;
+        transform: translateY(-50%);
+    }
+
+    .site-header .main-navigation .buddyx-mobile-menu .dropdown-toggle::after {
+        font-size: 14px;
+        line-height: 1;
+    }
+
     .site-header .bp-icon-wrap a[data-provider="google"],
     .site-header a[href*="loginSocial=google"] {
         gap: 8px;
