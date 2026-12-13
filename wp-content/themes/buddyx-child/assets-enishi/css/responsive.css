@@ -160,6 +160,48 @@ video {
     }
 }
 
+@media (max-width: 1024px) {
+    .site-header-wrapper,
+    body.sticky-header .site-header-wrapper,
+    body.sticky-header .site-header-wrapper.has-sticky-header,
+    body.admin-bar.sticky-header .site-header-wrapper,
+    body.admin-bar.sticky-header .site-header-wrapper.has-sticky-header {
+        z-index: 10000;
+    }
+
+    .site-header-wrapper .main-navigation .buddyx-mobile-menu {
+        z-index: 10002;
+    }
+
+    .site-header .main-navigation .menu-toggle {
+        min-width: 44px;
+        min-height: 44px;
+    }
+
+    .site-header .main-navigation .menu-toggle .fa-bars {
+        position: relative;
+        display: inline-block;
+        width: 24px;
+        height: 18px;
+        border-top: 2px solid currentColor;
+        border-bottom: 2px solid currentColor;
+        font-size: 0 !important;
+        font-style: normal;
+        line-height: 0;
+        vertical-align: middle;
+    }
+
+    .site-header .main-navigation .menu-toggle .fa-bars::before {
+        position: absolute;
+        top: 6px;
+        left: 0;
+        width: 100%;
+        height: 2px;
+        background: currentColor;
+        content: "";
+    }
+}
+
 @media (max-width: 767px) {
     .container,
     .site-content .container,
