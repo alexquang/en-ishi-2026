@@ -237,6 +237,16 @@ function buddyx_child_enqueue_styles()
             'ajaxUrl' => admin_url('admin-ajax.php'),
         )
     );
+
+    $responsive_css_path = get_stylesheet_directory() . '/assets-enishi/css/responsive.css';
+    if (file_exists($responsive_css_path)) {
+        wp_enqueue_style(
+            'buddyx-child-responsive',
+            get_stylesheet_directory_uri() . '/assets-enishi/css/responsive.css',
+            array('buddyx-child-style'),
+            filemtime($responsive_css_path)
+        );
+    }
 }
 
 add_action('wp_enqueue_scripts', 'buddyx_child_enqueue_styles');
