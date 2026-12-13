@@ -200,9 +200,34 @@ video {
         background: currentColor;
         content: "";
     }
+
+    .site-header .bp-icon-wrap a[data-provider="google"],
+    .site-header a[href*="loginSocial=google"] {
+        gap: 8px;
+        min-height: 44px !important;
+    }
+
+    .site-header .bp-icon-wrap a[data-provider="google"]::before,
+    .site-header a[href*="loginSocial=google"]::before {
+        flex: 0 0 auto;
+        color: currentColor;
+        content: "\f1a0";
+        font-family: "Font Awesome 6 Brands" !important;
+        font-size: 18px;
+        font-weight: 400;
+        line-height: 1;
+    }
 }
 
 @media (max-width: 767px) {
+    .google-map-section .map-search-box {
+        width: min(340px, calc(100vw - 24px));
+    }
+
+    .google-map-section .map-search-box input {
+        min-width: 0;
+    }
+
     .container,
     .site-content .container,
     .container-fluid {
