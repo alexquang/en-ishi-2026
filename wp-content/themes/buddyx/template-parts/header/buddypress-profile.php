@@ -167,6 +167,7 @@ if ( is_user_logged_in() ) {
 		?>
 		<div class="bp-icon-wrap">
 			<a href="https://dev.pt-solution.vn/wp-login.php?loginSocial=google" data-plugin="nsl" data-action="connect" data-redirect="current" data-provider="google" data-popupwidth="600" data-popupheight="600">
+				<span class="google-login-icon" aria-hidden="true">&#xf1a0;</span>
 				Login with Google
 			</a>
 		</div>
