@@ -40,26 +40,48 @@ video {
     display: none;
 }
 
-@media (min-width: 768px) and (max-width: 1024px) {
-    .container,
-    .site-content .container {
-        width: 100%;
+@media (max-width: 1023px) {
+    .site,
+    .site-content,
+    .site-main,
+    .entry-content {
         max-width: 100%;
-        padding-right: 24px;
-        padding-left: 24px;
+        overflow-x: clip;
+    }
+
+    .site-header-wrapper,
+    body.sticky-header .site-header-wrapper,
+    body.sticky-header .site-header-wrapper.has-sticky-header,
+    body.admin-bar.sticky-header .site-header-wrapper,
+    body.admin-bar.sticky-header .site-header-wrapper.has-sticky-header {
+        z-index: 10000;
     }
 
     .site-header {
-        gap: 8px 16px;
+        flex-wrap: nowrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 12px;
+    }
+
+    .site-header .site-branding {
+        flex: 0 1 auto;
+        min-width: 0;
     }
 
     .site-header .site-branding img {
-        max-height: 52px;
+        width: auto;
+        height: auto;
+        object-fit: contain;
     }
 
     .site-header .main-navigation {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
         flex: 0 0 auto;
         min-width: 0;
+        gap: 8px;
         margin-left: auto;
     }
 
@@ -70,6 +92,15 @@ video {
 
     .site-header .main-navigation .buddypress-icons-wrapper.buddyx-mobile-icon {
         display: flex !important;
+        align-items: center;
+        flex-wrap: nowrap;
+        gap: 6px;
+    }
+
+    .site-header .bp-icon-wrap a,
+    .site-header .bp-icon-wrap button {
+        white-space: nowrap;
+        flex-shrink: 0;
     }
 
     .site-header .main-navigation .menu-toggle {
@@ -80,14 +111,38 @@ video {
         cursor: pointer;
     }
 
-    .site-header .main-navigation .buddyx-mobile-menu {
+    .site-header .main-navigation .menu-toggle .fa-bars {
+        position: relative;
+        display: inline-block;
+        width: 24px;
+        height: 18px;
+        border-top: 2px solid currentColor;
+        border-bottom: 2px solid currentColor;
+        font-size: 0 !important;
+        font-style: normal;
+        line-height: 0;
+        vertical-align: middle;
+    }
+
+    .site-header .main-navigation .menu-toggle .fa-bars::before {
+        position: absolute;
+        top: 6px;
+        left: 0;
+        width: 100%;
+        height: 2px;
+        background: currentColor;
+        content: "";
+    }
+
+    .site-header .main-navigation .buddyx-mobile-menu,
+    .site-header-wrapper .main-navigation .buddyx-mobile-menu {
         position: fixed;
         top: 0;
         right: 0;
         bottom: 0;
-        z-index: 9999;
+        z-index: 10002;
         display: block !important;
-        width: min(400px, 100vw);
+        width: min(360px, 100vw);
         max-width: 100vw;
         overflow-x: hidden;
         overflow-y: auto;
@@ -189,11 +244,20 @@ video {
 
     .site-header .main-navigation .buddyx-mobile-menu .dropdown-toggle {
         position: absolute;
-        top: 0;
-        right: 0;
+        top: 50%;
+        right: 6px;
         display: block;
-        width: 36px;
-        height: 36px;
+        width: 30px;
+        min-width: 30px;
+        height: 30px;
+        min-height: 30px;
+        padding: 0;
+        transform: translateY(-50%);
+    }
+
+    .site-header .main-navigation .buddyx-mobile-menu .dropdown-toggle::after {
+        font-size: 14px;
+        line-height: 1;
     }
 
     .site-header .main-navigation .buddyx-mobile-menu ul#primary-menu .sub-menu {
@@ -207,74 +271,6 @@ video {
 
     .site-header .main-navigation .buddyx-mobile-menu ul#primary-menu .sub-menu.toggle-show {
         display: block;
-    }
-
-    .pt-bn-balance-stats {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-}
-
-@media (min-width: 768px) and (max-width: 782px) {
-    body.admin-bar .site-header .main-navigation .buddyx-mobile-menu {
-        top: 46px;
-    }
-}
-
-@media (max-width: 1024px) {
-    .site-header-wrapper,
-    body.sticky-header .site-header-wrapper,
-    body.sticky-header .site-header-wrapper.has-sticky-header,
-    body.admin-bar.sticky-header .site-header-wrapper,
-    body.admin-bar.sticky-header .site-header-wrapper.has-sticky-header {
-        z-index: 10000;
-    }
-
-    .site-header-wrapper .main-navigation .buddyx-mobile-menu {
-        z-index: 10002;
-    }
-
-    .site-header .main-navigation .menu-toggle {
-        min-width: 44px;
-        min-height: 44px;
-    }
-
-    .site-header .main-navigation .menu-toggle .fa-bars {
-        position: relative;
-        display: inline-block;
-        width: 24px;
-        height: 18px;
-        border-top: 2px solid currentColor;
-        border-bottom: 2px solid currentColor;
-        font-size: 0 !important;
-        font-style: normal;
-        line-height: 0;
-        vertical-align: middle;
-    }
-
-    .site-header .main-navigation .menu-toggle .fa-bars::before {
-        position: absolute;
-        top: 6px;
-        left: 0;
-        width: 100%;
-        height: 2px;
-        background: currentColor;
-        content: "";
-    }
-
-    .site-header .main-navigation .buddyx-mobile-menu .dropdown-toggle {
-        top: 50%;
-        right: 6px;
-        width: 30px;
-        min-width: 30px;
-        height: 30px;
-        min-height: 30px;
-        padding: 0;
-        transform: translateY(-50%);
-    }
-
-    .site-header .main-navigation .buddyx-mobile-menu .dropdown-toggle::after {
-        font-size: 14px;
-        line-height: 1;
     }
 
     .site-header .bp-icon-wrap a[data-provider="google"],
@@ -305,6 +301,115 @@ video {
         font-weight: 400;
         line-height: 1;
     }
+
+    /* Keep post/card thumbnails proportional without distortion */
+    .post-thumbnail img.wp-post-image,
+    .buddyx-article-grid-thumbnail img,
+    .buddyx-article--grid .wp-post-image,
+    .wp-block-post-featured-image img {
+        width: 100%;
+        height: auto;
+        aspect-ratio: 16 / 10;
+        object-fit: cover;
+        display: block;
+    }
+
+    /* Tables scroll horizontally without breaking page width */
+    .entry-content table,
+    .buddypress-wrap table,
+    .woocommerce table {
+        display: block;
+        width: 100%;
+        max-width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .wp-block-table {
+        max-width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+    .container,
+    .site-content .container,
+    .container-fluid,
+    .site-sub-header > .container,
+    .site-sub-header .woocommerce-products-header {
+        width: 100%;
+        max-width: 100%;
+        padding-right: 24px;
+        padding-left: 24px;
+        box-sizing: border-box;
+    }
+
+    .site-header {
+        gap: 8px 16px;
+    }
+
+    .site-header .site-branding img {
+        max-height: 52px;
+    }
+
+    .site-header .main-navigation .buddyx-mobile-menu {
+        width: min(400px, 100vw);
+    }
+
+    /* Hero Banner & Section spacing + heading scale */
+    .site-sub-header {
+        padding: 28px 0;
+    }
+
+    .site-content {
+        padding-top: 24px;
+        padding-bottom: 24px;
+    }
+
+    .entry-title,
+    .page-title,
+    .site-main h1,
+    .entry-content h1 {
+        font-size: clamp(26px, 3.6vw, 34px);
+        line-height: 1.25;
+        overflow-wrap: anywhere;
+    }
+
+    .site-main h2,
+    .entry-content h2 {
+        font-size: clamp(22px, 3vw, 28px);
+        line-height: 1.3;
+    }
+
+    /* Post / Service / Card Grids: 2 columns on Tablet */
+    .buddyx-article--grid,
+    .buddyx-article--grid.two-column,
+    .buddyx-article--grid.three-column,
+    .buddyx-article--grid.four-column,
+    .wp-block-post-template.is-layout-grid,
+    .products.columns-3,
+    .products.columns-4,
+    .pt-cards-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 20px;
+    }
+
+    .buddyx-masonry-3 .buddyx-grid-sizer,
+    .buddyx-masonry-3 .buddyx-article-col {
+        width: 50%;
+    }
+
+    .pt-bn-balance-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 782px) {
+    body.admin-bar .site-header .main-navigation .buddyx-mobile-menu {
+        top: 46px;
+    }
 }
 
 @media (max-width: 767px) {
@@ -323,6 +428,7 @@ video {
         max-width: 100%;
         padding-right: 16px;
         padding-left: 16px;
+        box-sizing: border-box;
     }
 
     .site-header {
@@ -334,8 +440,8 @@ video {
     }
 
     .site-header .site-branding img {
-        max-width: min(100%, 190px);
-        max-height: 48px;
+        max-width: clamp(90px, 34vw, 160px);
+        max-height: 44px;
     }
 
     .main-navigation .primary-menu-container {
@@ -343,8 +449,14 @@ video {
         max-width: 100vw;
     }
 
+    /* Hero Banner & Section spacing + heading scale */
     .site-sub-header {
         padding: 20px 0;
+    }
+
+    .site-content {
+        padding-top: 16px;
+        padding-bottom: 16px;
     }
 
     .site-sub-header > .container,
@@ -353,12 +465,66 @@ video {
         gap: 12px;
         padding-right: 16px;
         padding-left: 16px;
+        box-sizing: border-box;
     }
 
     .site .site-sub-header .entry-title,
-    .site .site-sub-header .page-title {
-        font-size: clamp(20px, 6vw, 26px);
+    .site .site-sub-header .page-title,
+    .entry-title,
+    .page-title,
+    .site-main h1,
+    .entry-content h1 {
+        font-size: clamp(22px, 6vw, 28px);
+        line-height: 1.25;
         overflow-wrap: anywhere;
+    }
+
+    .site-main h2,
+    .entry-content h2 {
+        font-size: clamp(19px, 5vw, 24px);
+        line-height: 1.3;
+    }
+
+    /* Stack 2-column layouts vertically on Mobile */
+    .site-wrapper {
+        grid-template-columns: 1fr;
+    }
+
+    .wp-block-columns {
+        flex-direction: column;
+        gap: 16px;
+    }
+
+    .wp-block-column {
+        flex-basis: 100% !important;
+        width: 100%;
+    }
+
+    .elementor-row,
+    .pt-two-col {
+        flex-direction: column;
+    }
+
+    /* Post / Service / Card Grids: 1 column on Mobile */
+    .buddyx-article--grid,
+    .buddyx-article--grid.two-column,
+    .buddyx-article--grid.three-column,
+    .buddyx-article--grid.four-column,
+    .wp-block-post-template.is-layout-grid,
+    .products.columns-2,
+    .products.columns-3,
+    .products.columns-4,
+    .pt-cards-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 16px;
+    }
+
+    .buddyx-masonry-2 .buddyx-grid-sizer,
+    .buddyx-masonry-2 .buddyx-article-col,
+    .buddyx-masonry-3 .buddyx-grid-sizer,
+    .buddyx-masonry-3 .buddyx-article-col {
+        width: 100%;
     }
 
     .entry-content,
@@ -367,14 +533,37 @@ video {
         overflow-wrap: anywhere;
     }
 
-    .entry-content table,
-    .buddypress-wrap table,
-    .woocommerce table {
-        display: block;
+    .entry-content img,
+    .post-content img,
+    .wp-block-image img {
+        max-width: 100%;
+        height: auto;
+    }
+
+    /* Full-width form controls on Mobile (CF7, WPForms, standard content forms) */
+    .wpcf7-form input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+    .wpcf7-form select,
+    .wpcf7-form textarea,
+    .wpcf7-form input[type="submit"],
+    .wpcf7-form button[type="submit"],
+    .wpforms-form input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+    .wpforms-form select,
+    .wpforms-form textarea,
+    .wpforms-form input[type="submit"],
+    .wpforms-form button[type="submit"],
+    .entry-content form:not(.map-search-box) input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+    .entry-content form:not(.map-search-box) select,
+    .entry-content form:not(.map-search-box) textarea,
+    .entry-content form:not(.map-search-box) input[type="submit"],
+    .entry-content form:not(.map-search-box) button[type="submit"],
+    .comment-form input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+    .comment-form select,
+    .comment-form textarea,
+    .comment-form input[type="submit"],
+    .comment-form button[type="submit"] {
         width: 100%;
         max-width: 100%;
-        overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
+        box-sizing: border-box;
     }
 
     .pt-bn-balance-panel {
@@ -394,35 +583,8 @@ video {
         justify-content: center;
     }
 
-    .pt-bn-orders-table {
-        min-width: 560px;
-    }
-}
-
-@media (max-width: 480px) {
-    .container,
-    .site-content .container,
-    .container-fluid {
-        padding-right: 12px;
-        padding-left: 12px;
-    }
-
-    .site-header .site-branding img {
-        max-width: min(100%, 160px);
-    }
-
-    .entry-title,
-    .page-title {
-        font-size: clamp(21px, 7vw, 28px);
-        overflow-wrap: anywhere;
-    }
-
-    .pt-bn-balance-panel {
-        padding: 12px;
-    }
-
     .pt-bn-balance-stats {
-        gap: 8px;
+        gap: 10px;
     }
 
     .pt-bn-stat-card {
@@ -434,12 +596,12 @@ video {
         overflow-wrap: anywhere;
     }
 
-    .site-header .site-branding img {
-        max-width: clamp(82px, 30vw, 120px);
+    .pt-bn-orders-table {
+        min-width: 560px;
     }
 }
 
-@media (min-width: 768px) and (max-width: 1024px) {
+@media (min-width: 768px) and (max-width: 1023px) {
     .google-map-section {
         padding: 0;
     }
