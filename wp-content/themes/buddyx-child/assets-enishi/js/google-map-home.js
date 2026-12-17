@@ -2413,13 +2413,7 @@ window.addEventListener("pt:google_login_success", function (e) {
   } catch (err) {}
 
   hideLoginRequiredDialog();
-  const hadPendingAction = !!pendingLoginAction;
   resumePendingLoginAction();
-
-  // Only re-sync GPS when map is completely idle; never move the map when user logged in from a place/search
-  if (!hadPendingAction && isMapIdleForAutoCenter()) {
-    refreshUserGeolocation({ centerIfIdle: true });
-  }
 });
 
 if (typeof window.ptInstallSeamlessGoogleLoginHook === "function") {
