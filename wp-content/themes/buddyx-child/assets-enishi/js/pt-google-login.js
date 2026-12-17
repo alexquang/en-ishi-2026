@@ -6,7 +6,27 @@
 (function () {
   "use strict";
 
+  // If this window IS the Google login popup and it just landed on a logged-in page,
+  // notify the parent tab via BroadcastChannel and close this popup immediately.
+  if (
+    window.name === "nsl-social-connect" &&
+    document.documentElement &&
+    ((document.body && document.body.classList.contains("logged-in")) ||
+      window.gmUserLoggedIn === true)
+  ) {
+    try {
+      if (typeof BroadcastChannel === "function") {
+        var doneBc = new BroadcastChannel("nsl_login_broadcast_channel");
+        doneBc.postMessage({ action: "redirect", href: window.location.href });
+        doneBc.close();
+      }
+    } catch (e) {}
+    window.close();
+    return;
+  }
+
   var isHandlingLogin = false;
+  var awaitingPopupLogin = false;
 
   function getAjaxUrl() {
     if (
@@ -391,8 +411,9 @@
       left +
       ",top=" +
       top +
-      ",scrollbars=1,resizable=1";
+      ",scrollbars=1,resizable=1,noopener";
 
+    awaitingPopupLogin = true;
     var popup = window.open(url, title || "nsl-social-connect", features);
     if (popup && popup.focus) {
       popup.focus();
@@ -445,11 +466,24 @@
       globalNslBc.onmessage = function (event) {
         if (event.data && event.data.action === "redirect") {
           window._nslHasOpenedPopup = false;
+          awaitingPopupLogin = false;
           handleSeamlessGoogleLogin(event.data.href || "");
         }
       };
     } catch (err) {}
   }
+
+  // Fallback when user returns to this tab after finishing login in the noopener popup
+  window.addEventListener("focus", function () {
+    if (
+      awaitingPopupLogin &&
+      !isHandlingLogin &&
+      !document.body.classList.contains("logged-in")
+    ) {
+      awaitingPopupLogin = false;
+      handleSeamlessGoogleLogin("");
+    }
+  });
 
   document.addEventListener(
     "click",
@@ -482,7 +516,7 @@
         var width = nslLink.getAttribute("data-popupwidth") || 600;
         var height = nslLink.getAttribute("data-popupheight") || 600;
 
-        // Always open via our controlled popup helper so NSL never reloads the parent page
+        // Always open via our controlled noopener popup so NSL can NEVER reload the parent page
         lastNslPopup = openNslPopupFallback(
           popupUrl,
           "nsl-social-connect",
@@ -490,11 +524,7 @@
           height
         );
 
-        if (!lastNslPopup) {
-          showGlobalLoginToast(
-            "Popup blocked by browser. Please allow popups to sign in with Google."
-          );
-        } else {
+        if (lastNslPopup) {
           watchNslPopupClose(lastNslPopup);
         }
         return;
