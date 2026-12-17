@@ -142,7 +142,7 @@ if (!$initial_host) {
                             <button type="button" id="ptlive-btn-fullscreen" class="ptlive-hud-pill ptlive-hud-btn" style="cursor:pointer;" title="Fullscreen">
                                 <i class="fa-solid fa-expand"></i>
                             </button>
-                            <button type="button" id="ptlive-btn-close-live" class="ptlive-hud-pill ptlive-hud-close-btn" title="Tắt / Đóng Live Stream" aria-label="Tắt Live Stream">
+                            <button type="button" id="ptlive-btn-close-live" class="ptlive-hud-pill ptlive-hud-close-btn" style="display: none;" title="Tắt / Đóng Live Stream" aria-label="Tắt Live Stream">
                                 <i class="fa-solid fa-xmark"></i>
                             </button>
                         </div>
