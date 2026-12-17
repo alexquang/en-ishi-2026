@@ -3838,7 +3838,7 @@ function openPlaceLiveListDialog(place, streams) {
     item.addEventListener("click", function () {
       const room = this.dataset.room;
       if (room) {
-        window.location.href = buildJoinPlaceLiveUrl(room);
+        window.open(buildJoinPlaceLiveUrl(room), "_blank", "noopener");
       }
     });
   });
@@ -3850,7 +3850,7 @@ function openPlaceLiveListDialog(place, streams) {
         showLoginRequiredDialog({ type: "livestream" });
         return;
       }
-      window.location.href = buildStartPlaceLiveUrl(place);
+      window.open(buildStartPlaceLiveUrl(place), "_blank", "noopener");
     };
   }
 
@@ -3880,7 +3880,7 @@ async function handlePlaceLiveClick(place) {
   if (streams.length === 1) {
     if (!isLoggedIn) {
       // Viewer chưa login: join thẳng vào live duy nhất đó
-      window.location.href = buildJoinPlaceLiveUrl(streams[0].room);
+      window.open(buildJoinPlaceLiveUrl(streams[0].room), "_blank", "noopener");
     } else {
       // User đã login: cho chọn join live hiện có hoặc tự phát live mới tại quán
       openPlaceLiveListDialog(place, streams);
