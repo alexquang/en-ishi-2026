@@ -7,10 +7,40 @@
 
 get_header();
 ?>
+<style>
+.gm-popup-tabs {
+    display: flex !important;
+}
+.gm-popup-tabs > .gm-popup-tab.gm-live-btn,
+.gm-popup-tabs > .gm-live-btn {
+    order: -10 !important;
+}
+</style>
 <script>
 window.gmUserLoggedIn = <?php echo is_user_logged_in() ? 'true' : 'false'; ?>;
 var gmUserLoggedIn = window.gmUserLoggedIn;
 window.gmLivePageUrl = <?php echo wp_json_encode(home_url('/video/')); ?>;
+(function () {
+    function ensureLiveTabFirst(root) {
+        var tabsList = (root || document).querySelectorAll('.gm-popup-tabs');
+        for (var i = 0; i < tabsList.length; i++) {
+            var tabs = tabsList[i];
+            var liveBtn = tabs.querySelector(':scope > .gm-live-btn');
+            if (liveBtn && tabs.firstElementChild !== liveBtn) {
+                tabs.insertBefore(liveBtn, tabs.firstElementChild);
+            }
+        }
+    }
+    document.addEventListener('DOMContentLoaded', function () {
+        ensureLiveTabFirst(document);
+        var popup = document.getElementById('gm-place-popup') || document.body;
+        if (popup && typeof MutationObserver === 'function') {
+            new MutationObserver(function () {
+                ensureLiveTabFirst(popup);
+            }).observe(popup, { childList: true, subtree: true });
+        }
+    });
+})();
 </script>
 
 <div class="google-map-section">

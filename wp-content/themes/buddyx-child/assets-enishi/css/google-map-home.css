@@ -3954,6 +3954,7 @@ body #buddypress.buddypress-wrap form#whats-new-form #whats-new-options select,
    PLACE LIVE TAB & BLINKING INDICATOR
    ========================================= */
 .gm-popup-tab.gm-live-btn {
+  order: -10 !important;
   display: inline-flex;
   align-items: center;
   justify-content: center;

@@ -45,7 +45,7 @@ add_action('wp_enqueue_scripts', function () {
         [],
         filemtime(
             get_stylesheet_directory() . '/assets-enishi/css/google-map-home.css'
-        )
+        ) . '.2'
     );
 
     wp_enqueue_style(
@@ -61,7 +61,7 @@ add_action('wp_enqueue_scripts', function () {
         ['jquery'],
         filemtime(
             get_stylesheet_directory() . '/assets-enishi/js/google-map-home.js'
-        ),
+        ) . '.2',
         true
     );
     wp_enqueue_script(
