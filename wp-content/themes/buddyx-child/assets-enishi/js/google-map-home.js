@@ -95,7 +95,6 @@ function applyUserLocationUpdate(coords, opts, isIpFallback) {
         map.setCenter({ lat: userCoords.lat, lng: userCoords.lng });
       }
       map.setZoom(opts.zoom || (isIpFallback ? 13 : 15));
-      loadNearbyPlaces(userCoords.lat, userCoords.lng);
     }
   }
 }
@@ -867,15 +866,6 @@ function initMap(userLat, userLng) {
   if (restoreMapStateIfAny()) {
     return;
   }
-
-  // Tự động load địa điểm xung quanh khi bản đồ sẵn sàng
-  google.maps.event.addListenerOnce(map, "idle", function () {
-    if (!mapRestoredFromState) {
-      const targetLat = userCoords ? userCoords.lat : defaultLat;
-      const targetLng = userCoords ? userCoords.lng : defaultLng;
-      loadNearbyPlaces(targetLat, targetLng);
-    }
-  });
 
   // Nếu đã lấy được GPS trước khi initMap chạy xong
   if (userCoords && !mapRestoredFromState) {
@@ -2348,13 +2338,6 @@ function restoreMapStateIfAny() {
         `.cat-btn[data-type="${state.activeCategory}"]`
       );
       searchByType(state.activeCategory, catBtn);
-    } else if (map) {
-      const targetLat = typeof state.lat === "number" ? state.lat : (userCoords ? userCoords.lat : defaultLat);
-      const targetLng = typeof state.lng === "number" ? state.lng : (userCoords ? userCoords.lng : defaultLng);
-      google.maps.event.addListenerOnce(map, "idle", function () {
-        loadNearbyPlaces(targetLat, targetLng);
-      });
-      loadNearbyPlaces(targetLat, targetLng);
     }
 
     if (userCoords) {
@@ -2434,13 +2417,6 @@ window.addEventListener("pt:google_login_success", function (e) {
 
   // Re-sync fresh GPS after Google login so location dot and idle map stay accurate
   refreshUserGeolocation({ centerIfIdle: true });
-
-  if (map && (!Array.isArray(markers) || markers.length === 0)) {
-    const c = map.getCenter();
-    if (c) {
-      loadNearbyPlaces(c.lat(), c.lng());
-    }
-  }
 });
 
 if (typeof window.ptInstallSeamlessGoogleLoginHook === "function") {
