@@ -1,47 +1,41 @@
 /**
- * Global Seamless Google Login (Nextend Social Login)
- * Intercepts NSL popup redirect so the page is NOT reloaded;
- * instead, verifies login status and reloads only the header/navigation menu.
+ * Nextend Social Login (Google) — Popup + postMessage + AJAX UI Refresh.
+ * Preserves exact scroll position and updates header/nonces without reloading the page.
  */
 (function () {
   "use strict";
 
-  // If this window IS the Google login popup and it just landed on a logged-in page,
-  // notify the parent tab via BroadcastChannel and close this popup immediately.
-  if (
-    window.name === "nsl-social-connect" &&
-    document.documentElement &&
-    ((document.body && document.body.classList.contains("logged-in")) ||
-      window.gmUserLoggedIn === true)
-  ) {
-    try {
-      if (typeof BroadcastChannel === "function") {
-        var doneBc = new BroadcastChannel("nsl_login_broadcast_channel");
-        doneBc.postMessage({ action: "redirect", href: window.location.href });
-        doneBc.close();
-      }
-    } catch (e) {}
-    window.close();
-    return;
-  }
-
-  var isHandlingLogin = false;
-  var awaitingPopupLogin = false;
+  var POPUP_WIDTH = 500;
+  var POPUP_HEIGHT = 620;
+  var SCROLL_STORAGE_KEY = "nsl_google_login_scroll_restore";
+  var activePopup = null;
+  var isRefreshingUi = false;
 
   function getAjaxUrl() {
     if (
-      typeof ptGoogleLoginData !== "undefined" &&
-      ptGoogleLoginData.ajaxUrl
+      typeof window.ptGoogleLoginData !== "undefined" &&
+      window.ptGoogleLoginData.ajaxUrl
     ) {
-      return ptGoogleLoginData.ajaxUrl;
+      return window.ptGoogleLoginData.ajaxUrl;
     }
-    if (typeof ptMap !== "undefined" && ptMap.ajax_url) {
-      return ptMap.ajax_url;
+    if (typeof window.ptMap !== "undefined" && window.ptMap.ajax_url) {
+      return window.ptMap.ajax_url;
     }
     return "/wp-admin/admin-ajax.php";
   }
 
-  function showGlobalLoginToast(message) {
+  function setPopupFlowCookie(active) {
+    var secure = window.location.protocol === "https:" ? "; Secure" : "";
+    if (active) {
+      document.cookie =
+        "nsl_popup_flow=1; Max-Age=300; Path=/; SameSite=Lax" + secure;
+    } else {
+      document.cookie =
+        "nsl_popup_flow=; Max-Age=0; Path=/; SameSite=Lax" + secure;
+    }
+  }
+
+  function showLoginToast(message) {
     if (typeof window.showToast === "function") {
       window.showToast(message);
       return;
@@ -73,256 +67,423 @@
     }, 3000);
   }
 
-  function refreshHeaderMenu() {
-    var fetchUrl = window.location.href.split("#")[0];
+  function restoreScrollFromFallbackIfAny() {
+    var raw = null;
+    try {
+      raw = sessionStorage.getItem(SCROLL_STORAGE_KEY);
+    } catch (e) {}
+    if (!raw) return;
 
-    return fetch(fetchUrl, {
-      method: "GET",
-      credentials: "include",
-      cache: "no-store",
-    })
-      .then(function (r) {
-        if (!r.ok) throw new Error("Failed to fetch updated menu");
-        return r.text();
-      })
-      .then(function (html) {
-        var parser = new DOMParser();
-        var doc = parser.parseFromString(html, "text/html");
-
-        // Sync body logged-in state classes
-        if (doc.body) {
-          if (doc.body.classList.contains("logged-in")) {
-            document.body.classList.add("logged-in");
-            document.body.classList.remove("logged-out");
-          }
-        }
-
-        // 1. Update mobile icons + profile/login area
-        var newMobileIcons = doc.querySelector(
-          "#site-navigation .buddypress-icons-wrapper.buddyx-mobile-icon"
-        );
-        var curMobileIcons = document.querySelector(
-          "#site-navigation .buddypress-icons-wrapper.buddyx-mobile-icon"
-        );
-        if (newMobileIcons && curMobileIcons) {
-          curMobileIcons.innerHTML = newMobileIcons.innerHTML;
-        }
-
-        // 2. Update desktop icons + profile/login area
-        var newDesktopIcons = doc.querySelector(
-          "#site-navigation .buddypress-icons-wrapper:not(.buddyx-mobile-icon)"
-        );
-        var curDesktopIcons = document.querySelector(
-          "#site-navigation .buddypress-icons-wrapper:not(.buddyx-mobile-icon)"
-        );
-        if (newDesktopIcons && curDesktopIcons) {
-          curDesktopIcons.innerHTML = newDesktopIcons.innerHTML;
-        }
-
-        // 3. Update mobile menu container (user profile, primary menu, mobile user menu)
-        var newMobileMenu = doc.querySelector(
-          "#site-navigation .buddyx-mobile-menu"
-        );
-        var curMobileMenu = document.querySelector(
-          "#site-navigation .buddyx-mobile-menu"
-        );
-        if (newMobileMenu && curMobileMenu) {
-          curMobileMenu.innerHTML = newMobileMenu.innerHTML;
-        }
-
-        // 4. Update desktop menu items & member level while preserving .gtranslate_wrapper
-        var newDesktopMenu = doc.querySelector(
-          "#site-navigation .buddyx-desktop-menu"
-        );
-        var curDesktopMenu = document.querySelector(
-          "#site-navigation .buddyx-desktop-menu"
-        );
-        if (newDesktopMenu && curDesktopMenu) {
-          var newPrimaryNav = newDesktopMenu.querySelector("#primary-menu");
-          var curPrimaryNav = curDesktopMenu.querySelector("#primary-menu");
-          if (newPrimaryNav && curPrimaryNav) {
-            curPrimaryNav.innerHTML = newPrimaryNav.innerHTML;
-          }
-
-          var newMemberLevel = newDesktopMenu.querySelector(".pt-member-level");
-          var curLangWrap = curDesktopMenu.querySelector(".pt-header-language");
-          if (curLangWrap) {
-            var curMemberLevel = curLangWrap.querySelector(".pt-member-level");
-            if (newMemberLevel) {
-              if (curMemberLevel) {
-                curMemberLevel.outerHTML = newMemberLevel.outerHTML;
-              } else {
-                curLangWrap.insertAdjacentHTML(
-                  "afterbegin",
-                  newMemberLevel.outerHTML
-                );
-              }
-            } else if (curMemberLevel) {
-              curMemberLevel.remove();
-            }
-          }
-        }
-
-        // 5. Update BuddyNext rail if present
-        var newRail = doc.querySelector(".buddynext-rail");
-        var curRail = document.querySelector(".buddynext-rail");
-        if (newRail && curRail) {
-          curRail.innerHTML = newRail.innerHTML;
-        }
-
-        // Re-init superfish dropdowns if available
-        if (
-          typeof window.jQuery !== "undefined" &&
-          window.jQuery.fn &&
-          typeof window.jQuery.fn.superfish === "function"
-        ) {
-          try {
-            window
-              .jQuery(".buddyx-desktop-menu #primary-menu")
-              .superfish("destroy")
-              .superfish();
-          } catch (e) {
-            try {
-              window.jQuery(".buddyx-desktop-menu #primary-menu").superfish();
-            } catch (e2) {}
-          }
-        }
-
-        // Re-apply GTranslate UI dictionary translations to newly injected menu items
-        if (typeof window.ptApplyMenuTranslations === "function") {
-          window.ptApplyMenuTranslations();
-        }
-      })
-      .catch(function () {});
-  }
-
-  function handleSeamlessGoogleLogin(redirectUrl) {
-    if (isHandlingLogin) return;
-    isHandlingLogin = true;
-
-    var loginTextEl = document.getElementById("gmLoginRequiredText");
-    var originalText = loginTextEl ? loginTextEl.innerHTML : "";
-    if (loginTextEl) {
-      loginTextEl.innerHTML =
-        '<i class="fa-solid fa-spinner fa-spin"></i> Signing in with Google...';
+    var state = null;
+    try {
+      state = JSON.parse(raw);
+    } catch (e) {
+      try {
+        sessionStorage.removeItem(SCROLL_STORAGE_KEY);
+      } catch (err) {}
+      return;
     }
 
-    // Remove Nextend redirect overlay if created
-    var nslOverlay = document.getElementById("nsl-redirect-overlay");
-    if (nslOverlay) nslOverlay.remove();
-
-    var ajaxUrl = getAjaxUrl();
-
-    function fetchLoginStatus() {
-      return fetch(ajaxUrl + "?action=pt_check_login_status", {
-        method: "GET",
-        credentials: "include",
-        cache: "no-store",
-      }).then(function (r) {
-        return r.json();
-      });
+    if (!state || !state.ts || Date.now() - state.ts > 10 * 60 * 1000) {
+      try {
+        sessionStorage.removeItem(SCROLL_STORAGE_KEY);
+      } catch (e) {}
+      return;
     }
 
-    fetchLoginStatus()
-      .then(function (res) {
-        if (res && res.success && res.data && res.data.logged_in) {
-          return res;
-        }
-        // Retry once after a short delay in case auth cookies just settled
-        return new Promise(function (resolve) {
-          setTimeout(resolve, 350);
-        }).then(fetchLoginStatus);
-      })
-      .then(function (res) {
-        if (!res || !res.success || !res.data || !res.data.logged_in) {
-          if (loginTextEl && originalText) {
-            loginTextEl.innerHTML = originalText;
-          }
-          if (redirectUrl && redirectUrl.indexOf("nsl_admin_blocked=1") !== -1) {
-            showGlobalLoginToast(
-              "Administrator accounts cannot log in with Google. Please use /wp-login.php."
-            );
-            return;
-          }
-          // Only navigate if NSL explicitly requires an intermediate wp-login/register step
-          if (
-            redirectUrl &&
-            (redirectUrl.indexOf("wp-login.php") !== -1 ||
-              redirectUrl.indexOf("register") !== -1)
-          ) {
-            window.location.assign(redirectUrl);
-          }
-          return;
-        }
-
-        if (loginTextEl && originalText) {
-          loginTextEl.innerHTML = originalText;
-        }
-
-        // Sync global logged-in flags across all pages without reloading
-        document.body.classList.add("logged-in");
-        document.body.classList.remove("logged-out");
-        window.gmUserLoggedIn = true;
-        if (window.ptLiveConfig) {
-          window.ptLiveConfig.isLoggedIn = true;
-          if (res.data.user_id) {
-            window.ptLiveConfig.userId = res.data.user_id;
-          }
-          if (res.data.display_name) {
-            window.ptLiveConfig.userName = res.data.display_name;
-          }
-        }
-
-        return refreshHeaderMenu().then(function () {
-          showGlobalLoginToast("Logged in successfully!");
-
-          window.dispatchEvent(
-            new CustomEvent("pt:google_login_success", {
-              detail: res.data,
-            })
-          );
-        });
-      })
-      .catch(function () {
-        if (loginTextEl && originalText) {
-          loginTextEl.innerHTML = originalText;
-        }
-      })
-      .finally(function () {
-        isHandlingLogin = false;
-      });
-  }
-
-  function installSeamlessGoogleLoginHook() {
-    var customRedirect = function (url) {
-      handleSeamlessGoogleLogin(url);
-    };
+    var currentBase =
+      window.location.origin +
+      window.location.pathname +
+      window.location.search;
+    if (state.base && state.base !== currentBase) return;
 
     try {
-      Object.defineProperty(window, "nslRedirect", {
-        configurable: true,
-        enumerable: true,
-        get: function () {
-          return customRedirect;
-        },
-        set: function () {
-          // Keep customRedirect so Nextend Social Login does not reload the entire page
-        },
-      });
-    } catch (e) {
-      window.nslRedirect = customRedirect;
+      sessionStorage.removeItem(SCROLL_STORAGE_KEY);
+    } catch (e) {}
+
+    if (state.hash && window.location.hash !== state.hash) {
+      try {
+        window.history.replaceState(null, "", currentBase + state.hash);
+      } catch (e) {}
+    }
+
+    var targetY = Number(state.scrollY) || 0;
+    if (targetY > 0) {
+      var apply = function () {
+        window.scrollTo({ top: targetY, left: 0, behavior: "instant" });
+      };
+      apply();
+      requestAnimationFrame(apply);
+      window.addEventListener("load", apply, { once: true });
     }
   }
 
-  window.ptRefreshHeaderMenu = refreshHeaderMenu;
-  window.ptInstallSeamlessGoogleLoginHook = installSeamlessGoogleLoginHook;
+  function applyNavigationFragments(fragments) {
+    if (!fragments || !fragments.navigation) return;
 
-  installSeamlessGoogleLoginHook();
+    var parser = new DOMParser();
+    var doc = parser.parseFromString(fragments.navigation, "text/html");
+    var newNav = doc.querySelector("#site-navigation");
+    var curNav = document.querySelector("#site-navigation");
+    if (!newNav || !curNav) return;
 
+    // 1. Mobile account/icons block
+    var newMobileIcons = newNav.querySelector(
+      ".buddypress-icons-wrapper.buddyx-mobile-icon"
+    );
+    var curMobileIcons = curNav.querySelector(
+      ".buddypress-icons-wrapper.buddyx-mobile-icon"
+    );
+    if (newMobileIcons && curMobileIcons) {
+      curMobileIcons.innerHTML = newMobileIcons.innerHTML;
+    }
+
+    // 2. Desktop account/icons block
+    var newDesktopIcons = newNav.querySelector(
+      ".buddypress-icons-wrapper:not(.buddyx-mobile-icon)"
+    );
+    var curDesktopIcons = curNav.querySelector(
+      ".buddypress-icons-wrapper:not(.buddyx-mobile-icon)"
+    );
+    if (newDesktopIcons && curDesktopIcons) {
+      curDesktopIcons.innerHTML = newDesktopIcons.innerHTML;
+    }
+
+    // 3. Mobile drawer menu (user header + nav + mobile user profile menu)
+    var newMobileMenu = newNav.querySelector(".buddyx-mobile-menu");
+    var curMobileMenu = curNav.querySelector(".buddyx-mobile-menu");
+    if (newMobileMenu && curMobileMenu) {
+      curMobileMenu.innerHTML = newMobileMenu.innerHTML;
+    }
+
+    // 4. Desktop primary menu + PMPro member level pill (preserving .gtranslate_wrapper)
+    var newDesktopMenu = newNav.querySelector(".buddyx-desktop-menu");
+    var curDesktopMenu = curNav.querySelector(".buddyx-desktop-menu");
+    if (newDesktopMenu && curDesktopMenu) {
+      var newPrimary = newDesktopMenu.querySelector("#primary-menu");
+      var curPrimary = curDesktopMenu.querySelector("#primary-menu");
+      if (newPrimary && curPrimary) {
+        curPrimary.innerHTML = newPrimary.innerHTML;
+      }
+
+      var newMemberLevel = newDesktopMenu.querySelector(".pt-member-level");
+      var curLangWrap = curDesktopMenu.querySelector(".pt-header-language");
+      if (curLangWrap) {
+        var curMemberLevel = curLangWrap.querySelector(".pt-member-level");
+        if (newMemberLevel) {
+          if (curMemberLevel) {
+            curMemberLevel.outerHTML = newMemberLevel.outerHTML;
+          } else {
+            curLangWrap.insertAdjacentHTML(
+              "afterbegin",
+              newMemberLevel.outerHTML
+            );
+          }
+        } else if (curMemberLevel) {
+          curMemberLevel.remove();
+        }
+      }
+    }
+
+    // 5. BuddyNext left rail (`nav.bn-app__rail`) if present on page
+    if (fragments.rail) {
+      var curRail = document.querySelector("nav.bn-app__rail");
+      if (curRail) {
+        var railDoc = parser.parseFromString(fragments.rail, "text/html");
+        var newRail = railDoc.querySelector("nav.bn-app__rail");
+        if (newRail) {
+          curRail.innerHTML = newRail.innerHTML;
+        }
+      }
+    }
+
+    // Re-init Superfish dropdowns if active
+    if (
+      typeof window.jQuery !== "undefined" &&
+      window.jQuery.fn &&
+      typeof window.jQuery.fn.superfish === "function"
+    ) {
+      try {
+        window
+          .jQuery(".buddyx-desktop-menu #primary-menu")
+          .superfish("destroy")
+          .superfish();
+      } catch (e) {
+        try {
+          window.jQuery(".buddyx-desktop-menu #primary-menu").superfish();
+        } catch (e2) {}
+      }
+    }
+
+    // Re-apply GTranslate UI dictionary translations if registered
+    if (typeof window.ptApplyMenuTranslations === "function") {
+      window.ptApplyMenuTranslations();
+    }
+  }
+
+  function updateGlobalNoncesAndState(data) {
+    if (!data) return;
+
+    document.body.classList.add("logged-in");
+    document.body.classList.remove("logged-out");
+
+    // Standard WordPress REST API nonce
+    window.wpApiSettings = window.wpApiSettings || {};
+    if (data.rest_nonce) {
+      window.wpApiSettings.nonce = data.rest_nonce;
+    }
+
+    var nonces = data.nonces || {};
+
+    // Maps global state & AI search nonce
+    window.gmUserLoggedIn = true;
+    if (typeof window.ptMap !== "undefined") {
+      window.ptMap.isLoggedIn = true;
+      if (nonces.pt_ai_search_nonce) {
+        window.ptMap.ai_nonce = nonces.pt_ai_search_nonce;
+      }
+    }
+
+    // Livestream config & nonces
+    if (typeof window.ptLiveConfig !== "undefined") {
+      window.ptLiveConfig.isLoggedIn = true;
+      if (data.user_id) window.ptLiveConfig.userId = data.user_id;
+      if (data.display_name) window.ptLiveConfig.userName = data.display_name;
+      if (data.avatar) window.ptLiveConfig.userAvatar = data.avatar;
+      if (data.rest_nonce) window.ptLiveConfig.restNonce = data.rest_nonce;
+      if (nonces.pt_live_nonce) {
+        window.ptLiveConfig.nonce = nonces.pt_live_nonce;
+      }
+    }
+
+    // Profile chat nonce
+    if (
+      typeof window.ptChatConfig !== "undefined" &&
+      nonces.pt_profile_chat_nonce
+    ) {
+      window.ptChatConfig.nonce = nonces.pt_profile_chat_nonce;
+    }
+
+    // BuddyPress group tabs config
+    if (typeof window.ptGroupTabsConfig !== "undefined" && data.user_id) {
+      window.ptGroupTabsConfig.currentUserId = data.user_id;
+    }
+  }
+
+  function refreshUiAfterLogin() {
+    if (isRefreshingUi) return Promise.resolve();
+    isRefreshingUi = true;
+
+    var savedX = window.scrollX || window.pageXOffset || 0;
+    var savedY = window.scrollY || window.pageYOffset || 0;
+    var ajaxEndpoint = getAjaxUrl() + "?action=nsl_refresh_ui";
+
+    return fetch(ajaxEndpoint, {
+      method: "GET",
+      credentials: "same-origin",
+      cache: "no-store",
+    })
+      .then(function (res) {
+        if (!res.ok) throw new Error("Failed to refresh UI");
+        return res.json();
+      })
+      .then(function (json) {
+        if (!json || !json.success || !json.data) {
+          throw new Error("Invalid UI refresh response");
+        }
+
+        var data = json.data;
+        updateGlobalNoncesAndState(data);
+        applyNavigationFragments(data.fragments);
+
+        // Preserve exact scroll position after header DOM replacement
+        if (
+          (window.scrollY || window.pageYOffset || 0) !== savedY ||
+          (window.scrollX || window.pageXOffset || 0) !== savedX
+        ) {
+          window.scrollTo({ top: savedY, left: savedX, behavior: "instant" });
+        }
+
+        showLoginToast("Logged in successfully!");
+
+        // Dispatch required custom event
+        window.dispatchEvent(
+          new CustomEvent("app:userLoggedIn", { detail: data })
+        );
+
+        // Dispatch existing theme event so Maps / Live / Header modules stay synced
+        window.dispatchEvent(
+          new CustomEvent("pt:google_login_success", {
+            detail: {
+              logged_in: true,
+              user_id: data.user_id,
+              display_name: data.display_name,
+              avatar: data.avatar,
+              rest_nonce: data.rest_nonce,
+              ai_nonce:
+                data.nonces && data.nonces.pt_ai_search_nonce
+                  ? data.nonces.pt_ai_search_nonce
+                  : "",
+            },
+          })
+        );
+      })
+      .catch(function () {})
+      .finally(function () {
+        isRefreshingUi = false;
+      });
+  }
+
+  function openCenteredPopup(url, width, height) {
+    var dualLeft =
+      window.screenLeft !== undefined ? window.screenLeft : window.screenX || 0;
+    var dualTop =
+      window.screenTop !== undefined ? window.screenTop : window.screenY || 0;
+    var viewportW =
+      window.innerWidth ||
+      document.documentElement.clientWidth ||
+      window.screen.width;
+    var viewportH =
+      window.innerHeight ||
+      document.documentElement.clientHeight ||
+      window.screen.height;
+
+    var left = Math.max(0, Math.round(dualLeft + (viewportW - width) / 2));
+    var top = Math.max(0, Math.round(dualTop + (viewportH - height) / 2));
+
+    var features =
+      "width=" +
+      width +
+      ",height=" +
+      height +
+      ",left=" +
+      left +
+      ",top=" +
+      top +
+      ",scrollbars=yes,resizable=yes,status=no,toolbar=no,menubar=no";
+
+    return window.open(url, "nsl_google_oauth_popup", features);
+  }
+
+  function handlePopupMessagePayload(payload) {
+    if (!payload || typeof payload !== "object") return;
+
+    if (payload.type === "NSL_LOGIN_OK") {
+      setPopupFlowCookie(false);
+      refreshUiAfterLogin();
+    } else if (payload.type === "NSL_LOGIN_ADMIN_BLOCKED") {
+      setPopupFlowCookie(false);
+      showLoginToast(
+        "Administrator accounts cannot log in with Google. Please use /wp-login.php."
+      );
+    }
+  }
+
+  // Strict postMessage listener from `/?nsl_done=1` popup
+  window.addEventListener("message", function (event) {
+    if (event.origin !== window.location.origin) return;
+    if (!event.data || typeof event.data !== "object") return;
+    handlePopupMessagePayload(event.data);
+  });
+
+  // Same-origin BroadcastChannel fallback when COOP headers sever window.opener
+  if (typeof BroadcastChannel === "function") {
+    try {
+      var fallbackBc = new BroadcastChannel("nsl_popup_postmessage_fallback");
+      fallbackBc.onmessage = function (event) {
+        if (event && event.data) {
+          handlePopupMessagePayload(event.data);
+        }
+      };
+    } catch (e) {}
+  }
+
+  // Intercept clicks on Nextend Social Login Google buttons in capture phase
+  document.addEventListener(
+    "click",
+    function (e) {
+      var btn =
+        e.target && e.target.closest
+          ? e.target.closest('a[data-plugin="nsl"][data-provider="google"]')
+          : null;
+      if (!btn || !btn.href) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof e.stopImmediatePropagation === "function") {
+        e.stopImmediatePropagation();
+      }
+
+      if (activePopup && !activePopup.closed) {
+        try {
+          activePopup.focus();
+          return;
+        } catch (err) {}
+      }
+
+      var popupTargetUrl = "";
+      var fallbackTargetUrl = "";
+      try {
+        var cloned = new URL(btn.href, window.location.origin);
+        cloned.searchParams.delete("display");
+        cloned.searchParams.set(
+          "redirect",
+          window.location.origin + "/?nsl_done=1"
+        );
+        popupTargetUrl = cloned.toString();
+
+        var fallbackUrl = new URL(btn.href, window.location.origin);
+        fallbackUrl.searchParams.delete("display");
+        fallbackUrl.searchParams.set("redirect", window.location.href);
+        fallbackTargetUrl = fallbackUrl.toString();
+      } catch (err) {
+        return;
+      }
+
+      setPopupFlowCookie(true);
+      activePopup = openCenteredPopup(
+        popupTargetUrl,
+        POPUP_WIDTH,
+        POPUP_HEIGHT
+      );
+
+      // Graceful fallback when popup is blocked by the browser
+      if (
+        !activePopup ||
+        activePopup.closed ||
+        typeof activePopup.closed === "undefined"
+      ) {
+        setPopupFlowCookie(false);
+        try {
+          sessionStorage.setItem(
+            SCROLL_STORAGE_KEY,
+            JSON.stringify({
+              base:
+                window.location.origin +
+                window.location.pathname +
+                window.location.search,
+              hash: window.location.hash || "",
+              scrollY: Math.round(window.scrollY || window.pageYOffset || 0),
+              ts: Date.now(),
+            })
+          );
+        } catch (storageErr) {}
+        window.location.assign(fallbackTargetUrl);
+        return;
+      }
+
+      if (typeof activePopup.focus === "function") {
+        activePopup.focus();
+      }
+    },
+    true
+  );
+
+  // Clean `?nsl_admin_blocked=1` query notice if reached via non-popup fallback
   try {
     var curParams = new URLSearchParams(window.location.search || "");
     if (curParams.get("nsl_admin_blocked") === "1") {
-      showGlobalLoginToast(
+      showLoginToast(
         "Administrator accounts cannot log in with Google. Please use /wp-login.php."
       );
       curParams.delete("nsl_admin_blocked");
@@ -334,212 +495,6 @@
     }
   } catch (e) {}
 
-  var lastNslPopup = null;
-  var popupWatchTimer = null;
-
-  function watchNslPopupClose(popup) {
-    if (!popup) return;
-    if (popupWatchTimer) {
-      clearInterval(popupWatchTimer);
-      popupWatchTimer = null;
-    }
-    var checks = 0;
-    popupWatchTimer = setInterval(function () {
-      checks++;
-      if (checks > 600) {
-        clearInterval(popupWatchTimer);
-        popupWatchTimer = null;
-        return;
-      }
-      if (popup.closed) {
-        clearInterval(popupWatchTimer);
-        popupWatchTimer = null;
-        if (!isHandlingLogin && !document.body.classList.contains("logged-in")) {
-          handleSeamlessGoogleLogin("");
-        }
-      }
-    }, 400);
-  }
-
-  function openNslPopupFallback(url, title, w, h) {
-    window._nslHasOpenedPopup = true;
-
-    if (typeof BroadcastChannel === "function") {
-      try {
-        var bc = new BroadcastChannel("nsl_login_broadcast_channel");
-        bc.onmessage = function (event) {
-          if (
-            window._nslHasOpenedPopup &&
-            event.data &&
-            event.data.action === "redirect"
-          ) {
-            window._nslHasOpenedPopup = false;
-            var targetUrl = event.data.href;
-            bc.close();
-            if (typeof window.nslRedirect === "function") {
-              window.nslRedirect(targetUrl);
-            } else {
-              window.location.assign(targetUrl);
-            }
-          }
-        };
-      } catch (err) {}
-    }
-
-    var width = parseInt(w, 10) || 600;
-    var height = parseInt(h, 10) || 600;
-    var screenX =
-      window.screenX !== undefined ? window.screenX : window.screenLeft;
-    var screenY =
-      window.screenY !== undefined ? window.screenY : window.screenTop;
-    var outerWidth =
-      window.outerWidth !== undefined
-        ? window.outerWidth
-        : document.documentElement.clientWidth;
-    var outerHeight =
-      window.outerHeight !== undefined
-        ? window.outerHeight
-        : document.documentElement.clientHeight - 22;
-    var left = parseInt(screenX + (outerWidth - width) / 2, 10);
-    var top = parseInt(screenY + (outerHeight - height) / 2.5, 10);
-    var features =
-      "width=" +
-      width +
-      ",height=" +
-      height +
-      ",left=" +
-      left +
-      ",top=" +
-      top +
-      ",scrollbars=1,resizable=1,noopener";
-
-    awaitingPopupLogin = true;
-    var popup = window.open(url, title || "nsl-social-connect", features);
-    if (popup && popup.focus) {
-      popup.focus();
-    }
-    return popup;
-  }
-
-  function buildNslPopupUrl(linkEl) {
-    var href = linkEl.href;
-    if (!href) return "";
-
-    try {
-      var parsed = new URL(href, window.location.origin);
-      var redirectTo = linkEl.getAttribute("data-redirect");
-      if (!parsed.searchParams.has("redirect")) {
-        if (redirectTo === "current") {
-          parsed.searchParams.set("redirect", window.location.href);
-        } else if (redirectTo) {
-          parsed.searchParams.set("redirect", redirectTo);
-        }
-      }
-      if (!parsed.searchParams.has("display")) {
-        parsed.searchParams.set("display", "popup");
-      }
-      return parsed.toString();
-    } catch (err) {
-      var sep = href.indexOf("?") !== -1 ? "&" : "?";
-      var next = href;
-      if (href.indexOf("redirect=") === -1) {
-        var dataRedirect = linkEl.getAttribute("data-redirect");
-        if (dataRedirect === "current") {
-          next += sep + "redirect=" + encodeURIComponent(window.location.href);
-          sep = "&";
-        } else if (dataRedirect) {
-          next += sep + "redirect=" + encodeURIComponent(dataRedirect);
-          sep = "&";
-        }
-      }
-      if (next.indexOf("display=") === -1) {
-        next += sep + "display=popup";
-      }
-      return next;
-    }
-  }
-
-  // Global BroadcastChannel listener so NSL popup never forces a full page reload
-  if (typeof BroadcastChannel === "function") {
-    try {
-      var globalNslBc = new BroadcastChannel("nsl_login_broadcast_channel");
-      globalNslBc.onmessage = function (event) {
-        if (event.data && event.data.action === "redirect") {
-          window._nslHasOpenedPopup = false;
-          awaitingPopupLogin = false;
-          handleSeamlessGoogleLogin(event.data.href || "");
-        }
-      };
-    } catch (err) {}
-  }
-
-  // Fallback when user returns to this tab after finishing login in the noopener popup
-  window.addEventListener("focus", function () {
-    if (
-      awaitingPopupLogin &&
-      !isHandlingLogin &&
-      !document.body.classList.contains("logged-in")
-    ) {
-      awaitingPopupLogin = false;
-      handleSeamlessGoogleLogin("");
-    }
-  });
-
-  document.addEventListener(
-    "click",
-    function (e) {
-      var nslLink = e.target
-        ? e.target.closest(
-            'a[data-plugin="nsl"][data-action="connect"], a[data-plugin="nsl"][data-action="link"], a[href*="loginSocial=google"]'
-          )
-        : null;
-
-      if (nslLink) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (typeof e.stopImmediatePropagation === "function") {
-          e.stopImmediatePropagation();
-        }
-
-        installSeamlessGoogleLoginHook();
-
-        if (lastNslPopup && !lastNslPopup.closed) {
-          try {
-            lastNslPopup.focus();
-            return;
-          } catch (err) {}
-        }
-
-        var popupUrl = buildNslPopupUrl(nslLink);
-        if (!popupUrl) return;
-
-        var width = nslLink.getAttribute("data-popupwidth") || 600;
-        var height = nslLink.getAttribute("data-popupheight") || 600;
-
-        // Always open via our controlled noopener popup so NSL can NEVER reload the parent page
-        lastNslPopup = openNslPopupFallback(
-          popupUrl,
-          "nsl-social-connect",
-          width,
-          height
-        );
-
-        if (lastNslPopup) {
-          watchNslPopupClose(lastNslPopup);
-        }
-        return;
-      }
-
-      if (
-        e.target.closest("#gmNextendGoogleLogin a") ||
-        e.target.closest(".gm-login-btn")
-      ) {
-        installSeamlessGoogleLoginHook();
-      }
-    },
-    true
-  );
-
   function ensureGuestCreateGroupTab() {
     if (!document.body || document.body.classList.contains("logged-in")) {
       return;
@@ -547,10 +502,10 @@
     var navUl = document.querySelector(
       ".pt-groups-top-bar ul.groups-nav, .groups-type-navs ul.groups-nav"
     );
-    if (!navUl) {
-      return;
-    }
-    if (navUl.querySelector("#groups-create, .create-group-nav, .group-create")) {
+    if (!navUl) return;
+    if (
+      navUl.querySelector("#groups-create, .create-group-nav, .group-create")
+    ) {
       return;
     }
     var li = document.createElement("li");
@@ -564,9 +519,17 @@
     navUl.appendChild(li);
   }
 
+  // Expose helpers expected by existing child theme scripts
+  window.ptRefreshHeaderMenu = refreshUiAfterLogin;
+  window.ptInstallSeamlessGoogleLoginHook = function () {};
+
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", ensureGuestCreateGroupTab);
+    document.addEventListener("DOMContentLoaded", function () {
+      restoreScrollFromFallbackIfAny();
+      ensureGuestCreateGroupTab();
+    });
   } else {
+    restoreScrollFromFallbackIfAny();
     ensureGuestCreateGroupTab();
   }
 })();

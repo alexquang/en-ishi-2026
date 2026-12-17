@@ -1205,7 +1205,6 @@ abstract class NextendSocialProvider extends NextendSocialProviderDummy {
             <meta charset=utf-8>
             <title><?php echo $title; ?></title>
             <script type="text/javascript">
-                var _nslHandled = false;
                 try {
                     if (window.opener !== null && window.opener !== window) {
                         var sameOrigin = true;
@@ -1222,29 +1221,13 @@ abstract class NextendSocialProvider extends NextendSocialProviderDummy {
                             sameOrigin = false;
                         }
                         if (sameOrigin) {
-                            if (typeof window.opener.nslRedirect === 'function') {
-                                window.opener.nslRedirect(<?php echo wp_json_encode($url); ?>);
-                            } else {
-                                window.opener.location = <?php echo wp_json_encode($url); ?>;
-                            }
-                            _nslHandled = true;
+                            window.opener.location = <?php echo wp_json_encode($url); ?>;
                             window.close();
                         }
-                    } else if (window.opener === null && window.name === 'nsl-social-connect' && typeof BroadcastChannel === 'function') {
-                        var _nslBc = new BroadcastChannel('nsl_login_broadcast_channel');
-                        _nslBc.postMessage({
-                            action: 'redirect',
-                            href: <?php echo wp_json_encode($url); ?>
-                        });
-                        _nslBc.close();
-                        _nslHandled = true;
-                        window.close();
                     }
                 } catch (e) {
                 }
-                if (!_nslHandled) {
-                    window.location = <?php echo wp_json_encode($url); ?>;
-                }
+                window.location = <?php echo wp_json_encode($url); ?>;
             </script>
             <meta http-equiv="refresh" content="0;<?php echo esc_attr($url); ?>">
         </head>

@@ -9385,6 +9385,7 @@ require_once get_stylesheet_directory() . '/inc/profile-friend.php';
 require_once get_stylesheet_directory() . '/inc/seo-meta.php';
 require_once get_stylesheet_directory() . '/inc/terawallet-layout.php';
 require_once get_stylesheet_directory() . '/inc/first-login-owner-guide.php';
+require_once get_stylesheet_directory() . '/inc/nsl-popup-login.php';
 
 
 
