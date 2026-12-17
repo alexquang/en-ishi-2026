@@ -8614,9 +8614,26 @@ add_action('wp_head', function () {
  */
 add_action('wp_footer', function () {
     ?>
+    <style id="pt-header-submenu-sortable-style">
+        .site-header .buddyx-desktop-menu ul#primary-menu ul.sub-menu > li {
+            cursor: grab;
+        }
+        .site-header .buddyx-desktop-menu ul#primary-menu ul.sub-menu.pt-submenu-is-sorting {
+            display: block !important;
+            opacity: 1 !important;
+            visibility: visible !important;
+        }
+        .site-header .buddyx-desktop-menu ul#primary-menu ul.sub-menu > li.pt-item-dragging {
+            opacity: 0.55;
+            background: rgba(26, 115, 232, 0.08);
+            border-radius: 8px;
+            cursor: grabbing;
+        }
+    </style>
     <script id="pt-header-menu-sortable">
     (function () {
         var STORAGE_KEY = 'pt_header_menu_order';
+        var SUBMENU_STORAGE_KEY = 'pt_header_submenu_orders';
 
         function getItemKey(li) {
             if (!li) return '';
@@ -8666,6 +8683,94 @@ add_action('wp_footer', function () {
             return null;
         }
 
+        function getSubMenuKey(subMenu) {
+            if (!subMenu) return '';
+            var parentLi = subMenu.closest ? subMenu.closest('li') : null;
+            return parentLi ? getItemKey(parentLi) : '';
+        }
+
+        function getSavedSubMenuOrders() {
+            try {
+                var raw = localStorage.getItem(SUBMENU_STORAGE_KEY);
+                if (!raw) return {};
+                var parsed = JSON.parse(raw);
+                return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+            } catch (e) {
+                return {};
+            }
+        }
+
+        function saveSubMenuOrder(subMenu) {
+            var parentKey = getSubMenuKey(subMenu);
+            if (!parentKey) return;
+            var newOrder = [];
+            getTopItems(subMenu).forEach(function (item) {
+                var key = getItemKey(item);
+                if (key) newOrder.push(key);
+            });
+            var allOrders = getSavedSubMenuOrders();
+            allOrders[parentKey] = newOrder;
+            try {
+                localStorage.setItem(SUBMENU_STORAGE_KEY, JSON.stringify(allOrders));
+            } catch (e) {}
+        }
+
+        function applySavedSubMenuOrders(menu) {
+            if (!menu) return;
+            var allOrders = getSavedSubMenuOrders();
+            menu.querySelectorAll('ul.sub-menu').forEach(function (subMenu) {
+                recordDefaultOrder(subMenu);
+                var parentKey = getSubMenuKey(subMenu);
+                var order = parentKey ? allOrders[parentKey] : null;
+                if (!Array.isArray(order) || order.length === 0) return;
+                order.forEach(function (key) {
+                    var li = findItemByKey(subMenu, key);
+                    if (li && li.parentElement === subMenu) {
+                        subMenu.appendChild(li);
+                    }
+                });
+            });
+        }
+
+        function restoreDefaultSubMenuOrders(menu) {
+            if (!menu) return;
+            menu.querySelectorAll('ul.sub-menu').forEach(function (subMenu) {
+                var items = getTopItems(subMenu);
+                items.sort(function (a, b) {
+                    var ia = parseInt(a.getAttribute('data-pt-default-order') || '0', 10);
+                    var ib = parseInt(b.getAttribute('data-pt-default-order') || '0', 10);
+                    return ia - ib;
+                });
+                items.forEach(function (li) {
+                    subMenu.appendChild(li);
+                });
+            });
+        }
+
+        function placeDraggedSubMenuItem(subMenu, draggedLi, clientY) {
+            var items = getTopItems(subMenu).filter(function (li) {
+                return li !== draggedLi;
+            });
+            var before = null;
+            for (var i = 0; i < items.length; i++) {
+                var rect = items[i].getBoundingClientRect();
+                if (clientY < rect.top + rect.height / 2) {
+                    before = items[i];
+                    break;
+                }
+            }
+            if (before) {
+                if (draggedLi.nextElementSibling !== before) {
+                    subMenu.insertBefore(draggedLi, before);
+                }
+            } else {
+                var last = items[items.length - 1];
+                if (last && last.nextElementSibling !== draggedLi) {
+                    subMenu.insertBefore(draggedLi, last.nextSibling);
+                }
+            }
+        }
+
         function recordDefaultOrder(menu) {
             getTopItems(menu).forEach(function (li, idx) {
                 if (!li.hasAttribute('data-pt-default-order')) {
@@ -8689,6 +8794,7 @@ add_action('wp_footer', function () {
             items.forEach(function (li) {
                 menu.appendChild(li);
             });
+            restoreDefaultSubMenuOrders(menu);
 
             var dynStyle = document.getElementById('pt-header-menu-order-style');
             if (dynStyle) {
@@ -8731,6 +8837,7 @@ add_action('wp_footer', function () {
             } catch (e) {}
             if (!raw) {
                 restoreDefaultOrder(menu);
+                applySavedSubMenuOrders(menu);
                 return;
             }
 
@@ -8741,6 +8848,7 @@ add_action('wp_footer', function () {
 
             if (!Array.isArray(order) || order.length === 0) {
                 restoreDefaultOrder(menu);
+                applySavedSubMenuOrders(menu);
                 return;
             }
 
@@ -8751,6 +8859,7 @@ add_action('wp_footer', function () {
                 }
             });
 
+            applySavedSubMenuOrders(menu);
             updateOrderStyle(order);
 
             if (typeof window.ptSyncPrimaryMenuActive === 'function') {
@@ -8761,6 +8870,7 @@ add_action('wp_footer', function () {
         function clearSavedOrder(reload) {
             try {
                 localStorage.removeItem(STORAGE_KEY);
+                localStorage.removeItem(SUBMENU_STORAGE_KEY);
             } catch (e) {}
             var menu = document.querySelector('.site-header .buddyx-desktop-menu ul#primary-menu');
             if (menu) {
@@ -8861,6 +8971,7 @@ add_action('wp_footer', function () {
             var DRAG_THRESHOLD = 6;
             var pressedLi = null;
             var draggedLi = null;
+            var activeSubMenu = null;
             var startX = 0;
             var startY = 0;
             var pointerId = null;
@@ -8875,14 +8986,28 @@ add_action('wp_footer', function () {
                 if (window.innerWidth < 768) return;
                 if (e.pointerType === 'mouse' && e.button !== 0) return;
                 var target = e.target;
-                // Only top-level items; ignore presses inside an open sub-menu
-                if (target.closest && target.closest('ul.sub-menu')) return;
+                var subMenu = target.closest ? target.closest('ul.sub-menu') : null;
                 var li = target.closest ? target.closest('li') : null;
+
+                if (subMenu && menu.contains(subMenu)) {
+                    while (li && li.parentElement !== subMenu) {
+                        li = li.parentElement ? li.parentElement.closest('li') : null;
+                    }
+                    if (!li) return;
+                    pressedLi = li;
+                    activeSubMenu = subMenu;
+                    startX = e.clientX;
+                    startY = e.clientY;
+                    pointerId = e.pointerId;
+                    return;
+                }
+
                 while (li && li.parentElement !== menu) {
                     li = li.parentElement ? li.parentElement.closest('li') : null;
                 }
                 if (!li) return;
                 pressedLi = li;
+                activeSubMenu = null;
                 startX = e.clientX;
                 startY = e.clientY;
                 pointerId = e.pointerId;
@@ -8899,34 +9024,57 @@ add_action('wp_footer', function () {
                     // Start dragging
                     draggedLi = pressedLi;
                     draggedLi.classList.add('pt-item-dragging');
-                    menu.classList.add('pt-menu-is-sorting');
                     document.body.classList.add('pt-menu-dragging');
-                    closeSubMenus(menu);
-                    // Pause CSS `order` overrides so visual position == DOM position while dragging
-                    var dynStyle = document.getElementById('pt-header-menu-order-style');
-                    if (dynStyle) dynStyle.textContent = '';
-                    try {
-                        menu.setPointerCapture(e.pointerId);
-                    } catch (err) {}
+
+                    if (activeSubMenu) {
+                        activeSubMenu.classList.add('pt-submenu-is-sorting');
+                        try {
+                            activeSubMenu.setPointerCapture(e.pointerId);
+                        } catch (err) {}
+                    } else {
+                        menu.classList.add('pt-menu-is-sorting');
+                        closeSubMenus(menu);
+                        // Pause CSS `order` overrides so visual position == DOM position while dragging
+                        var dynStyle = document.getElementById('pt-header-menu-order-style');
+                        if (dynStyle) dynStyle.textContent = '';
+                        try {
+                            menu.setPointerCapture(e.pointerId);
+                        } catch (err) {}
+                    }
                 }
 
                 e.preventDefault();
-                placeDragged(menu, draggedLi, e.clientX);
+                if (activeSubMenu) {
+                    placeDraggedSubMenuItem(activeSubMenu, draggedLi, e.clientY);
+                } else {
+                    placeDragged(menu, draggedLi, e.clientX);
+                }
             });
 
             function finishDrag(e) {
                 if (!pressedLi) return;
                 var wasDragging = !!draggedLi;
+                var finishedSubMenu = activeSubMenu;
                 if (draggedLi) {
                     draggedLi.classList.remove('pt-item-dragging');
                 }
                 try {
-                    if (e && pointerId !== null) menu.releasePointerCapture(pointerId);
+                    if (e && pointerId !== null) {
+                        if (finishedSubMenu) {
+                            finishedSubMenu.releasePointerCapture(pointerId);
+                        } else {
+                            menu.releasePointerCapture(pointerId);
+                        }
+                    }
                 } catch (err) {}
+                if (finishedSubMenu) {
+                    finishedSubMenu.classList.remove('pt-submenu-is-sorting');
+                }
                 menu.classList.remove('pt-menu-is-sorting');
                 document.body.classList.remove('pt-menu-dragging');
                 pressedLi = null;
                 draggedLi = null;
+                activeSubMenu = null;
                 pointerId = null;
 
                 if (wasDragging) {
@@ -8935,7 +9083,11 @@ add_action('wp_footer', function () {
                     setTimeout(function () {
                         suppressClick = false;
                     }, 250);
-                    saveCurrentOrder(menu);
+                    if (finishedSubMenu) {
+                        saveSubMenuOrder(finishedSubMenu);
+                    } else {
+                        saveCurrentOrder(menu);
+                    }
                     if (typeof window.ptSyncPrimaryMenuActive === 'function') {
                         window.ptSyncPrimaryMenuActive();
                     }
@@ -9015,6 +9167,9 @@ add_action('wp_footer', function () {
         }
 
         document.addEventListener('buddynext:navigated', initSortableMenu);
+        window.addEventListener('pt:google_login_success', function () {
+            setTimeout(initSortableMenu, 200);
+        });
     })();
     </script>
     <?php
