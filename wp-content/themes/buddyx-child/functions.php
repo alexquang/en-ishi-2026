@@ -85,6 +85,66 @@ add_action('wp_enqueue_scripts', function () {
     );
 }, 20);
 
+/**
+ * Ensure "Live" tab always appears first (before "Overview") in Maps place popup,
+ * regardless of page template, BuddyNext SPA navigation, or cached static assets.
+ */
+add_action('wp_head', function () {
+    ?>
+    <style id="pt-gm-live-tab-first-style">
+        .gm-popup-tabs {
+            display: flex !important;
+        }
+        .gm-popup-tabs > .gm-popup-tab.gm-live-btn,
+        .gm-popup-tabs > .gm-live-btn,
+        .gm-popup-tabs > [data-tab="live"] {
+            order: -10 !important;
+        }
+    </style>
+    <?php
+}, 5);
+
+add_action('wp_footer', function () {
+    ?>
+    <script id="pt-gm-live-tab-first-script">
+    (function () {
+        function moveLiveTabBeforeOverview(root) {
+            var containers = (root && root.querySelectorAll) ? root.querySelectorAll('.gm-popup-tabs') : [];
+            for (var i = 0; i < containers.length; i++) {
+                var bar = containers[i];
+                var liveTab = bar.querySelector(':scope > .gm-live-btn, :scope > [data-tab="live"]');
+                var overviewTab = bar.querySelector(':scope > [data-popup-tab="overview"]');
+                if (liveTab) {
+                    if (overviewTab && liveTab.nextElementSibling !== overviewTab) {
+                        bar.insertBefore(liveTab, overviewTab);
+                    } else if (!overviewTab && bar.firstElementChild !== liveTab) {
+                        bar.insertBefore(liveTab, bar.firstElementChild);
+                    }
+                }
+            }
+        }
+        function initLiveTabObserver() {
+            if (!document.body) return;
+            moveLiveTabBeforeOverview(document);
+            if (typeof MutationObserver === 'function') {
+                new MutationObserver(function () {
+                    moveLiveTabBeforeOverview(document);
+                }).observe(document.body, { childList: true, subtree: true });
+            }
+        }
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initLiveTabObserver);
+        } else {
+            initLiveTabObserver();
+        }
+        document.addEventListener('buddynext:navigated', function () {
+            moveLiveTabBeforeOverview(document);
+        });
+    })();
+    </script>
+    <?php
+}, 20);
+
 add_action('wp_enqueue_scripts', function () {
     if (is_page_template('page-live-ranking.php')) {
         $ranking_css_path = get_stylesheet_directory() . '/assets-enishi/css/live-ranking.css';
