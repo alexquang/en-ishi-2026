@@ -224,8 +224,12 @@
             );
             return;
           }
-          // If NSL redirected to an intermediate step (e.g. registration form), fallback to navigation
-          if (redirectUrl) {
+          // Only navigate if NSL explicitly requires an intermediate wp-login/register step
+          if (
+            redirectUrl &&
+            (redirectUrl.indexOf("wp-login.php") !== -1 ||
+              redirectUrl.indexOf("register") !== -1)
+          ) {
             window.location.assign(redirectUrl);
           }
           return;
@@ -233,6 +237,20 @@
 
         if (loginTextEl && originalText) {
           loginTextEl.innerHTML = originalText;
+        }
+
+        // Sync global logged-in flags across all pages without reloading
+        document.body.classList.add("logged-in");
+        document.body.classList.remove("logged-out");
+        window.gmUserLoggedIn = true;
+        if (window.ptLiveConfig) {
+          window.ptLiveConfig.isLoggedIn = true;
+          if (res.data.user_id) {
+            window.ptLiveConfig.userId = res.data.user_id;
+          }
+          if (res.data.display_name) {
+            window.ptLiveConfig.userName = res.data.display_name;
+          }
         }
 
         return refreshHeaderMenu().then(function () {
@@ -420,12 +438,25 @@
     }
   }
 
+  // Global BroadcastChannel listener so NSL popup never forces a full page reload
+  if (typeof BroadcastChannel === "function") {
+    try {
+      var globalNslBc = new BroadcastChannel("nsl_login_broadcast_channel");
+      globalNslBc.onmessage = function (event) {
+        if (event.data && event.data.action === "redirect") {
+          window._nslHasOpenedPopup = false;
+          handleSeamlessGoogleLogin(event.data.href || "");
+        }
+      };
+    } catch (err) {}
+  }
+
   document.addEventListener(
     "click",
     function (e) {
       var nslLink = e.target
         ? e.target.closest(
-            'a[data-plugin="nsl"][data-action="connect"], a[data-plugin="nsl"][data-action="link"]'
+            'a[data-plugin="nsl"][data-action="connect"], a[data-plugin="nsl"][data-action="link"], a[href*="loginSocial=google"]'
           )
         : null;
 
@@ -451,24 +482,18 @@
         var width = nslLink.getAttribute("data-popupwidth") || 600;
         var height = nslLink.getAttribute("data-popupheight") || 600;
 
-        if (typeof window.NSLPopup === "function") {
-          lastNslPopup = window.NSLPopup(
-            popupUrl,
-            "nsl-social-connect",
-            width,
-            height
-          );
-        } else {
-          lastNslPopup = openNslPopupFallback(
-            popupUrl,
-            "nsl-social-connect",
-            width,
-            height
-          );
-        }
+        // Always open via our controlled popup helper so NSL never reloads the parent page
+        lastNslPopup = openNslPopupFallback(
+          popupUrl,
+          "nsl-social-connect",
+          width,
+          height
+        );
 
         if (!lastNslPopup) {
-          window.location.assign(nslLink.href);
+          showGlobalLoginToast(
+            "Popup blocked by browser. Please allow popups to sign in with Google."
+          );
         } else {
           watchNslPopupClose(lastNslPopup);
         }
