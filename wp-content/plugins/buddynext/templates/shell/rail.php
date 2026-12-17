@@ -82,7 +82,7 @@ $bn_rail_items = array(
 		'label' => __( 'Spaces', 'buddynext' ),
 		'url'   => PageRouter::spaces_url(),
 		'icon'  => 'hash',
-		'show'  => $bn_spaces_enabled,
+		'show'  => false,
 	),
 	array(
 		'key'   => 'notifications',

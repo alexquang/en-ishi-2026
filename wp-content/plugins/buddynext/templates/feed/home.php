@@ -187,10 +187,8 @@ do_action( 'buddynext_feed_home_before', $current_user_id );
 				'count' => (int) $bn_tab_counts['network'],
 			),
 		);
-		// Hide the Spaces tab when the feature is disabled (mirrors $allowed_filters).
-		if ( ! $bn_spaces_on ) {
-			unset( $filter_tabs['spaces'] );
-		}
+		// Hide the Spaces tab on /activity/ feed.
+		unset( $filter_tabs['spaces'] );
 		foreach ( $filter_tabs as $tab_slug => $tab_meta ) :
 			$is_active = $tab_slug === $bn_filter;
 			$tab_url   = add_query_arg( 'filter', $tab_slug, PageRouter::activity_url() );
