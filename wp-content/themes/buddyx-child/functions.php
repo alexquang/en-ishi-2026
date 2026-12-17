@@ -4370,7 +4370,26 @@ function pt_get_active_livestreams_list()
         update_option('pt_active_livestreams', $cleaned, false);
     }
 
-    return array_values($cleaned);
+    $viewer_id = get_current_user_id();
+    $result    = [];
+    foreach ($cleaned as $info) {
+        $is_paid        = !empty($info['is_paid']) && intval($info['entry_fee'] ?? 0) > 0;
+        $entry_fee      = $is_paid ? intval($info['entry_fee']) : 0;
+        $host_id        = intval($info['host_id'] ?? 0);
+        $unlocked_users = isset($info['unlocked_users']) && is_array($info['unlocked_users'])
+            ? array_map('intval', $info['unlocked_users'])
+            : [];
+        $has_access = !$is_paid
+            || ($viewer_id > 0 && ($viewer_id === $host_id || in_array($viewer_id, $unlocked_users, true)));
+
+        unset($info['unlocked_users']);
+        $info['is_paid']    = $is_paid;
+        $info['entry_fee']  = $entry_fee;
+        $info['has_access'] = $has_access;
+        $result[]           = $info;
+    }
+
+    return $result;
 }
 
 add_action('wp_ajax_pt_live_start_stream', 'pt_live_start_stream_ajax');
@@ -4387,6 +4406,8 @@ function pt_live_start_stream_ajax()
     $place_id      = sanitize_text_field(wp_unslash($_POST['place_id'] ?? ''));
     $place_name    = sanitize_text_field(wp_unslash($_POST['place_name'] ?? ''));
     $place_address = sanitize_text_field(wp_unslash($_POST['place_address'] ?? ''));
+    $is_paid       = !empty($_POST['is_paid']) && $_POST['is_paid'] !== '0';
+    $entry_fee     = $is_paid ? max(1, min(100000, intval($_POST['entry_fee'] ?? 10))) : 0;
     $hls_url       = esc_url_raw(wp_unslash($_POST['hls_url'] ?? ''));
     if ($hls_url === '' && defined('PT_LIVE_HLS_BASE_URL') && PT_LIVE_HLS_BASE_URL) {
         $hls_url = trailingslashit(PT_LIVE_HLS_BASE_URL) . rawurlencode($room) . '/index.m3u8';
@@ -4410,10 +4431,13 @@ function pt_live_start_stream_ajax()
         'host_name'     => $user->display_name ?: $user->user_login,
         'host_avatar'   => $avatar,
         'thumb'         => $avatar,
-        'viewers'       => 1,
-        'is_live'       => true,
-        'started_at'    => time(),
-        'updated_at'    => time(),
+        'viewers'        => 1,
+        'is_live'        => true,
+        'is_paid'        => $is_paid,
+        'entry_fee'      => $entry_fee,
+        'unlocked_users' => [(int) $user->ID],
+        'started_at'     => time(),
+        'updated_at'     => time(),
     ];
 
     update_option('pt_active_livestreams', $stored, false);
@@ -4421,6 +4445,115 @@ function pt_live_start_stream_ajax()
     wp_send_json_success([
         'stream'  => $stored[$room],
         'streams' => pt_get_active_livestreams_list(),
+    ]);
+}
+
+add_action('wp_ajax_pt_live_unlock_stream', 'pt_live_unlock_stream_ajax');
+add_action('wp_ajax_nopriv_pt_live_unlock_stream', 'pt_live_unlock_stream_ajax');
+function pt_live_unlock_stream_ajax()
+{
+    if (!is_user_logged_in()) {
+        wp_send_json_error(['code' => 'login_required', 'message' => 'Please log in to unlock this paid livestream.'], 403);
+    }
+
+    $nonce = isset($_POST['nonce']) ? sanitize_text_field(wp_unslash($_POST['nonce'])) : '';
+    if (!wp_verify_nonce($nonce, 'pt_live_nonce')) {
+        wp_send_json_error(['message' => 'Invalid security token.'], 403);
+    }
+
+    $room = sanitize_text_field(wp_unslash($_POST['room'] ?? ''));
+    if ($room === '') {
+        wp_send_json_error(['message' => 'Missing room name.'], 400);
+    }
+
+    $stored = get_option('pt_active_livestreams', []);
+    if (!is_array($stored) || empty($stored[$room])) {
+        wp_send_json_error(['message' => 'Livestream is no longer active.'], 404);
+    }
+
+    $stream         = $stored[$room];
+    $viewer_id      = get_current_user_id();
+    $host_id        = intval($stream['host_id'] ?? 0);
+    $is_paid        = !empty($stream['is_paid']) && intval($stream['entry_fee'] ?? 0) > 0;
+    $entry_fee      = $is_paid ? intval($stream['entry_fee']) : 0;
+    $unlocked_users = isset($stream['unlocked_users']) && is_array($stream['unlocked_users'])
+        ? array_map('intval', $stream['unlocked_users'])
+        : [];
+
+    if (!$is_paid || $viewer_id === $host_id || in_array($viewer_id, $unlocked_users, true)) {
+        $bal = function_exists('pt_get_user_flower_balance') ? pt_get_user_flower_balance($viewer_id) : 0;
+        wp_send_json_success([
+            'unlocked' => true,
+            'balance'  => $bal,
+            'streams'  => pt_get_active_livestreams_list(),
+        ]);
+    }
+
+    // Deduct Flowers from viewer wallet and credit host wallet
+    if (!function_exists('pt_stream_wallets_table_name') || !function_exists('pt_ensure_stream_wallet_row')) {
+        wp_send_json_error(['message' => 'Wallet service unavailable.'], 500);
+    }
+
+    global $wpdb;
+    $wallets_table = pt_stream_wallets_table_name();
+    pt_ensure_stream_wallet_row($viewer_id);
+    if ($host_id > 0) {
+        pt_ensure_stream_wallet_row($host_id);
+    }
+
+    $current_balance = function_exists('pt_get_user_flower_balance') ? intval(pt_get_user_flower_balance($viewer_id)) : 0;
+    if ($current_balance < $entry_fee) {
+        wp_send_json_error([
+            'code'     => 'insufficient_balance',
+            'required' => $entry_fee,
+            'balance'  => $current_balance,
+            'message'  => sprintf('Không đủ Hoa (%d/%d 🌸). Vui lòng nạp thêm Hoa để mở khóa.', $current_balance, $entry_fee),
+        ], 400);
+    }
+
+    $deducted = $wpdb->query($wpdb->prepare(
+        "UPDATE {$wallets_table} SET flower_balance = flower_balance - %d, updated_at = NOW() WHERE user_id = %d AND flower_balance >= %d",
+        $entry_fee,
+        $viewer_id,
+        $entry_fee
+    ));
+
+    if (!$deducted) {
+        wp_send_json_error([
+            'code'     => 'insufficient_balance',
+            'required' => $entry_fee,
+            'balance'  => $current_balance,
+            'message'  => 'Không đủ Hoa trong ví. Vui lòng nạp thêm Hoa.',
+        ], 400);
+    }
+
+    if ($host_id > 0) {
+        $share_rate   = function_exists('pt_get_stream_revenue_share_rate') ? floatval(pt_get_stream_revenue_share_rate()) : 0.7;
+        $host_earning = max(1, (int) round($entry_fee * $share_rate));
+        $wpdb->query($wpdb->prepare(
+            "UPDATE {$wallets_table} SET flower_earned = flower_earned + %d, updated_at = NOW() WHERE user_id = %d",
+            $host_earning,
+            $host_id
+        ));
+    }
+
+    if (function_exists('pt_sync_wallet_usermeta_cache')) {
+        pt_sync_wallet_usermeta_cache($viewer_id);
+        if ($host_id > 0) {
+            pt_sync_wallet_usermeta_cache($host_id);
+        }
+    }
+
+    $unlocked_users[] = $viewer_id;
+    $stored[$room]['unlocked_users'] = array_values(array_unique($unlocked_users));
+    update_option('pt_active_livestreams', $stored, false);
+
+    $new_balance = function_exists('pt_get_user_flower_balance') ? intval(pt_get_user_flower_balance($viewer_id)) : max(0, $current_balance - $entry_fee);
+
+    wp_send_json_success([
+        'unlocked' => true,
+        'balance'  => $new_balance,
+        'streams'  => pt_get_active_livestreams_list(),
     ]);
 }
 

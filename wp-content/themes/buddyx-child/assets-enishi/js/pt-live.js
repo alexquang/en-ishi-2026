@@ -76,6 +76,15 @@
         els.cameraSelect = document.getElementById('ptlive-select-camera');
         els.micSelect = document.getElementById('ptlive-select-mic');
         els.hlsUrlInput = document.getElementById('ptlive-input-hls-url');
+        els.isPaidCheckbox = document.getElementById('ptlive-input-is-paid');
+        els.paidFeeWrap = document.getElementById('ptlive-paid-fee-wrap');
+        els.paidFeeInput = document.getElementById('ptlive-input-fee');
+
+        // Paid Stream Paywall
+        els.paywallOverlay = document.getElementById('ptlive-paywall-overlay');
+        els.paywallFee = document.getElementById('ptlive-paywall-fee');
+        els.unlockStreamBtn = document.getElementById('ptlive-btn-unlock-stream');
+        els.paywallTopupBtn = document.getElementById('ptlive-paywall-topup-btn');
 
         // Streamer Info Bar
         els.streamerAvatar = document.getElementById('ptlive-streamer-avatar');
@@ -362,7 +371,7 @@
         return '';
     }
 
-    function startChunkRecorder() {
+    function startChunkRecorder(pushRelayChunks = true) {
         stopChunkRecorder();
         if (!state.localStream || typeof MediaRecorder === 'undefined') return;
 
@@ -377,8 +386,9 @@
             state.recordedChunks = [];
 
             recorder.ondataavailable = async (ev) => {
-                if (!state.isLive || !ev.data || ev.data.size === 0) return;
+                if (!ev.data || ev.data.size === 0) return;
                 state.recordedChunks.push(ev.data);
+                if (!pushRelayChunks || !state.isLive) return;
                 const seq = state.chunkSeq++;
                 const form = new FormData();
                 form.append('action', 'pt_live_push_chunk');
@@ -614,6 +624,10 @@
         }
 
         // Register active stream in WordPress backend so viewers see it in Channel -> Video & Place Live
+        const isPaid = !!(els.isPaidCheckbox && els.isPaidCheckbox.checked);
+        const entryFee = isPaid
+            ? Math.max(1, Math.min(100000, parseInt((els.paidFeeInput && els.paidFeeInput.value) || '10', 10) || 10))
+            : 0;
         try {
             const body = new URLSearchParams({
                 action: 'pt_live_start_stream',
@@ -625,6 +639,8 @@
                 place_id: cfg.placeId || '',
                 place_name: cfg.placeName || '',
                 place_address: cfg.placeAddress || '',
+                is_paid: isPaid ? '1' : '0',
+                entry_fee: String(entryFee),
             });
             const resp = await fetch(ajaxUrl, {
                 method: 'POST',
@@ -647,8 +663,9 @@
         if (els.standbyOverlay) els.standbyOverlay.classList.add('is-hidden');
 
         if (!hlsUrl) {
+            // Always record locally so host can choose to save or discard video when ending live
+            startChunkRecorder(!connectedToLiveKit);
             if (!connectedToLiveKit) {
-                startChunkRecorder();
                 startPeerHost(state.roomName);
             }
             // Always push lightweight frame snapshots so viewers behind strict NAT/firewalls still see video
@@ -774,7 +791,7 @@
 
         const matchedMeta = streamMeta || state.streams.find((s) => s && s.room === roomName) || null;
         if (matchedMeta && matchedMeta.is_live) {
-            updateStatusUI(true, '🔴 LIVE');
+            updateStatusUI(true, matchedMeta.is_paid ? '🔒 PAID LIVE' : '🔴 LIVE');
             const elapsed = matchedMeta.started_at
                 ? Math.max(0, Math.floor(Date.now() / 1000) - Number(matchedMeta.started_at))
                 : 0;
@@ -782,6 +799,30 @@
         } else {
             updateStatusUI(false);
             stopUptimeClock();
+        }
+
+        // Enforce Paid / Private Live paywall before connecting video streams
+        const isLockedPaidStream = !!(
+            matchedMeta &&
+            matchedMeta.is_live &&
+            matchedMeta.is_paid &&
+            !matchedMeta.has_access &&
+            Number(matchedMeta.host_id || 0) !== Number(cfg.userId || 0)
+        );
+        if (els.paywallOverlay) {
+            if (isLockedPaidStream) {
+                if (els.paywallFee) {
+                    els.paywallFee.textContent = String(matchedMeta.entry_fee || 10);
+                }
+                if (els.videoMount) els.videoMount.innerHTML = '';
+                if (els.standbyOverlay) els.standbyOverlay.classList.add('is-hidden');
+                els.paywallOverlay.style.display = 'flex';
+                state.lockedStreamMeta = matchedMeta;
+                return;
+            } else {
+                els.paywallOverlay.style.display = 'none';
+                state.lockedStreamMeta = null;
+            }
         }
 
         const hlsUrl = matchedMeta && matchedMeta.hls_url ? matchedMeta.hls_url : '';
@@ -1881,11 +1922,34 @@
     window.addEventListener('pagehide', sendStopBeacon);
     window.addEventListener('beforeunload', function (e) {
         sendStopBeacon();
-        if (state.isLive && state.mode === 'broadcast') {
+        if (state.isLive && state.mode === 'host') {
             e.preventDefault();
             e.returnValue = '';
         }
     });
+
+    async function saveRecordedVideoIfAny() {
+        stopChunkRecorder();
+        // Give MediaRecorder a brief moment to flush final ondataavailable chunk
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        if (state.recordedChunks && state.recordedChunks.length > 0) {
+            const blob = new Blob(state.recordedChunks, { type: 'video/webm' });
+            const form = new FormData();
+            form.append('action', 'pt_live_save_recording');
+            form.append('nonce', cfg.nonce || '');
+            form.append('room', state.roomName || '');
+            form.append('title', (els.streamTitleInput && els.streamTitleInput.value.trim()) || 'Livestream Recording');
+            form.append('video', blob, 'livestream.webm');
+            await fetch(ajaxUrl, {
+                method: 'POST',
+                body: form,
+                credentials: 'same-origin',
+            });
+            state.recordedChunks = [];
+            return true;
+        }
+        return false;
+    }
 
     function showSaveRecordingPrompt(targetUrl) {
         let modal = document.getElementById('ptLiveSaveModal');
@@ -1895,58 +1959,73 @@
             modal.style.cssText =
                 'position:fixed;inset:0;z-index:999999;background:rgba(15,23,42,0.65);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;';
             modal.innerHTML =
-                '<div style="width:100%;max-width:420px;background:#111827;color:#f8fafc;border:1px solid #334155;border-radius:16px;padding:24px;box-shadow:0 20px 50px rgba(0,0,0,0.45);text-align:center;">' +
-                  '<h3 style="margin:0 0 8px;font-size:18px;color:#fff;">Lưu video livestream?</h3>' +
-                  '<p style="margin:0 0 20px;font-size:13.5px;color:#94a3b8;line-height:1.5;">Bạn đang phát trực tiếp. Bạn có muốn lưu lại video trước khi rời trang không?</p>' +
+                '<div style="width:100%;max-width:440px;background:#111827;color:#f8fafc;border:1px solid #334155;border-radius:16px;padding:24px;box-shadow:0 20px 50px rgba(0,0,0,0.45);text-align:center;">' +
+                  '<h3 id="ptLiveSaveModalTitle" style="margin:0 0 8px;font-size:18px;color:#fff;">Kết thúc Live — Lưu video?</h3>' +
+                  '<p id="ptLiveSaveModalDesc" style="margin:0 0 20px;font-size:13.5px;color:#94a3b8;line-height:1.5;"></p>' +
                   '<div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;">' +
-                    '<button type="button" id="ptLiveSaveYesBtn" style="padding:10px 16px;border-radius:10px;border:0;background:#2563eb;color:#fff;font-size:13px;font-weight:700;cursor:pointer;">Lưu video & Tiếp tục</button>' +
+                    '<button type="button" id="ptLiveSaveYesBtn" style="padding:10px 16px;border-radius:10px;border:0;background:#2563eb;color:#fff;font-size:13px;font-weight:700;cursor:pointer;">Lưu video</button>' +
                     '<button type="button" id="ptLiveSaveNoBtn" style="padding:10px 16px;border-radius:10px;border:1px solid #475569;background:#1e293b;color:#e2e8f0;font-size:13px;font-weight:600;cursor:pointer;">Không lưu</button>' +
                     '<button type="button" id="ptLiveSaveCancelBtn" style="padding:10px 16px;border-radius:10px;border:0;background:transparent;color:#94a3b8;font-size:13px;font-weight:600;cursor:pointer;">Ở lại</button>' +
                   '</div>' +
                 '</div>';
             document.body.appendChild(modal);
         }
-        modal.style.display = 'flex';
 
+        const descEl = document.getElementById('ptLiveSaveModalDesc');
         const yesBtn = document.getElementById('ptLiveSaveYesBtn');
         const noBtn = document.getElementById('ptLiveSaveNoBtn');
         const cancelBtn = document.getElementById('ptLiveSaveCancelBtn');
+
+        if (descEl) {
+            descEl.textContent = targetUrl
+                ? 'Bạn đang phát trực tiếp. Bạn có muốn lưu lại video trước khi chuyển sang trang khác không?'
+                : 'Bạn có muốn lưu lại video của phiên livestream này trước khi kết thúc không?';
+        }
+        yesBtn.disabled = false;
+        noBtn.disabled = false;
+        yesBtn.textContent = targetUrl ? 'Lưu video & Rời trang' : 'Lưu video & Kết thúc';
+        noBtn.textContent = targetUrl ? 'Không lưu & Rời trang' : 'Không lưu';
+        modal.style.display = 'flex';
 
         cancelBtn.onclick = function () {
             modal.style.display = 'none';
         };
 
-        noBtn.onclick = function () {
+        noBtn.onclick = async function () {
             modal.style.display = 'none';
-            sendStopBeacon();
-            state.isLive = false;
-            window.location.assign(targetUrl);
+            state.recordedChunks = [];
+            if (targetUrl) {
+                sendStopBeacon();
+                state.isLive = false;
+                window.location.assign(targetUrl);
+            } else {
+                await stopBroadcast();
+            }
         };
 
         yesBtn.onclick = async function () {
             yesBtn.disabled = true;
+            noBtn.disabled = true;
             yesBtn.textContent = 'Đang lưu video...';
             try {
-                if (state.recordedChunks && state.recordedChunks.length > 0) {
-                    const blob = new Blob(state.recordedChunks, { type: 'video/webm' });
-                    const form = new FormData();
-                    form.append('action', 'pt_live_save_recording');
-                    form.append('video', blob, 'livestream.webm');
-                    await fetch(ajaxUrl, {
-                        method: 'POST',
-                        body: form,
-                        credentials: 'same-origin',
-                    });
+                const saved = await saveRecordedVideoIfAny();
+                if (saved) {
+                    showToast('Đã lưu video livestream thành công!');
                 }
             } catch (err) {}
-            sendStopBeacon();
-            state.isLive = false;
-            window.location.assign(targetUrl);
+            modal.style.display = 'none';
+            if (targetUrl) {
+                sendStopBeacon();
+                state.isLive = false;
+                window.location.assign(targetUrl);
+            } else {
+                await stopBroadcast();
+            }
         };
     }
 
     document.addEventListener('click', function (e) {
-        if (!state.isLive || state.mode !== 'broadcast') return;
+        if (!state.isLive || state.mode !== 'host') return;
         const link = e.target.closest('a[href]');
         if (!link) return;
         const href = link.getAttribute('href') || '';
@@ -1991,7 +2070,75 @@
             els.startLiveBtn.addEventListener('click', startBroadcast);
         }
         if (els.stopLiveBtn) {
-            els.stopLiveBtn.addEventListener('click', stopBroadcast);
+            els.stopLiveBtn.addEventListener('click', () => {
+                if (state.isLive && state.mode === 'host') {
+                    showSaveRecordingPrompt(null);
+                } else {
+                    stopBroadcast();
+                }
+            });
+        }
+        if (els.isPaidCheckbox && els.paidFeeWrap) {
+            els.isPaidCheckbox.addEventListener('change', () => {
+                els.paidFeeWrap.style.display = els.isPaidCheckbox.checked ? 'flex' : 'none';
+            });
+        }
+        if (els.paywallTopupBtn) {
+            els.paywallTopupBtn.addEventListener('click', () => {
+                if (typeof openTopupModal === 'function') {
+                    openTopupModal();
+                } else if (els.openTopupBtn) {
+                    els.openTopupBtn.click();
+                }
+            });
+        }
+        if (els.unlockStreamBtn) {
+            els.unlockStreamBtn.addEventListener('click', async () => {
+                if (!cfg.isLoggedIn) {
+                    showToast('Vui lòng đăng nhập để mở khóa phiên Live trả phí.');
+                    return;
+                }
+                const locked = state.lockedStreamMeta;
+                if (!locked || !locked.room) return;
+                els.unlockStreamBtn.disabled = true;
+                try {
+                    const body = new URLSearchParams({
+                        action: 'pt_live_unlock_stream',
+                        nonce: cfg.nonce || '',
+                        room: locked.room,
+                    });
+                    const resp = await fetch(ajaxUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                        body: body.toString(),
+                        credentials: 'same-origin',
+                    });
+                    const json = await resp.json();
+                    if (json && json.success && json.data && json.data.unlocked) {
+                        if (typeof json.data.balance === 'number' && els.flowerBalance) {
+                            els.flowerBalance.textContent = json.data.balance.toLocaleString();
+                        }
+                        if (Array.isArray(json.data.streams)) {
+                            state.streams = json.data.streams;
+                            renderStreamsDirectory();
+                        }
+                        locked.has_access = true;
+                        if (els.paywallOverlay) els.paywallOverlay.style.display = 'none';
+                        showToast('Đã mở khóa phiên Live thành công!');
+                        joinRoomAsViewer(locked.room, locked);
+                    } else {
+                        const errData = (json && json.data) || {};
+                        showToast(errData.message || 'Không thể mở khóa phiên Live.');
+                        if (errData.code === 'insufficient_balance' && els.openTopupBtn) {
+                            els.openTopupBtn.click();
+                        }
+                    }
+                } catch (err) {
+                    showToast('Lỗi kết nối. Vui lòng thử lại.');
+                } finally {
+                    els.unlockStreamBtn.disabled = false;
+                }
+            });
         }
         if (els.toggleCamBtn) {
             els.toggleCamBtn.addEventListener('click', toggleCamera);

@@ -164,6 +164,31 @@ if (!$initial_host) {
                         </div>
                     </div>
 
+                    <!-- Paid / Private Stream Paywall Overlay -->
+                    <div id="ptlive-paywall-overlay" class="ptlive-paywall-overlay" style="display: none;">
+                        <div class="ptlive-paywall-card">
+                            <div class="ptlive-paywall-badge">
+                                <i class="fa-solid fa-lock"></i> PAID / PRIVATE LIVE
+                            </div>
+                            <h3 id="ptlive-paywall-title">Private Livestream — Payment Required</h3>
+                            <p id="ptlive-paywall-desc">
+                                The host has enabled paid access for this private livestream. Unlock once to watch the entire session.
+                            </p>
+                            <div class="ptlive-paywall-price">
+                                <span>Entry Fee:</span>
+                                <strong><span id="ptlive-paywall-fee">10</span> 🌸 Hoa</strong>
+                            </div>
+                            <div class="ptlive-paywall-actions">
+                                <button type="button" id="ptlive-btn-unlock-stream" class="ptlive-btn btn-primary">
+                                    <i class="fa-solid fa-unlock-keyhole"></i> Unlock &amp; Watch Now
+                                </button>
+                                <button type="button" id="ptlive-paywall-topup-btn" class="ptlive-btn">
+                                    <i class="fa-solid fa-plus"></i> Nạp Hoa
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
                     <!-- Floating Reactions -->
                     <div id="ptlive-reactions-layer" class="ptlive-reactions-layer"></div>
 
@@ -316,6 +341,20 @@ if (!$initial_host) {
                         <div class="ptlive-field" style="grid-column: 1 / -1;">
                             <label for="ptlive-input-hls-url">HLS Stream URL (.m3u8) <small style="opacity:0.7;">(Optional — leave blank to broadcast from Camera/Mic)</small></label>
                             <input type="url" id="ptlive-input-hls-url" placeholder="https://your-stream-server/live/stream.m3u8" value="" />
+                        </div>
+                        <div class="ptlive-field ptlive-paid-field" style="grid-column: 1 / -1;">
+                            <label class="ptlive-paid-toggle-label" for="ptlive-input-is-paid">
+                                <input type="checkbox" id="ptlive-input-is-paid" value="1" />
+                                <span>
+                                    <i class="fa-solid fa-lock" style="color:#f59e0b;"></i>
+                                    <strong>Paid / Private Live</strong>
+                                    <small style="opacity:0.75; display:block; font-weight:400;">Require viewers to pay an entry fee (🌸 Hoa) to watch this private stream.</small>
+                                </span>
+                            </label>
+                            <div id="ptlive-paid-fee-wrap" class="ptlive-paid-fee-wrap" style="display: none;">
+                                <label for="ptlive-input-fee">Entry Fee (🌸 Hoa)</label>
+                                <input type="number" id="ptlive-input-fee" min="1" max="100000" step="1" value="10" />
+                            </div>
                         </div>
                     </div>
                 </div>

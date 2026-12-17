@@ -1813,3 +1813,126 @@
         text-align: center;
     }
 }
+
+/* Paid / Private Live Stream Controls & Paywall */
+.ptlive-paid-field {
+    background: rgba(245, 158, 11, 0.08);
+    border: 1px solid rgba(245, 158, 11, 0.28);
+    border-radius: 12px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.ptlive-paid-toggle-label {
+    display: flex !important;
+    align-items: flex-start;
+    gap: 10px;
+    cursor: pointer;
+    margin: 0 !important;
+}
+
+.ptlive-paid-toggle-label input[type="checkbox"] {
+    width: 18px !important;
+    height: 18px !important;
+    margin-top: 2px;
+    accent-color: #f59e0b;
+    flex-shrink: 0;
+}
+
+.ptlive-paid-fee-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-width: 240px;
+    padding-left: 28px;
+}
+
+.ptlive-paywall-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 25;
+    background: rgba(15, 23, 42, 0.88);
+    backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    text-align: center;
+}
+
+.ptlive-paywall-card {
+    max-width: 420px;
+    width: 100%;
+    background: rgba(30, 41, 59, 0.92);
+    border: 1px solid rgba(245, 158, 11, 0.45);
+    border-radius: 16px;
+    padding: 24px 20px;
+    color: #f8fafc;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+}
+
+.ptlive-paywall-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: rgba(245, 158, 11, 0.18);
+    color: #fbbf24;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    margin-bottom: 10px;
+}
+
+.ptlive-paywall-card h3 {
+    margin: 0 0 8px;
+    font-size: 18px;
+    color: #ffffff;
+}
+
+.ptlive-paywall-card p {
+    margin: 0 0 16px;
+    font-size: 13.5px;
+    color: #cbd5e1;
+    line-height: 1.5;
+}
+
+.ptlive-paywall-price {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
+    border-radius: 10px;
+    background: rgba(15, 23, 42, 0.65);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    margin-bottom: 18px;
+    font-size: 14px;
+}
+
+.ptlive-paywall-price strong {
+    color: #fbbf24;
+    font-size: 16px;
+}
+
+.ptlive-paywall-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+}
+
+.ptlive-paid-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(245, 158, 11, 0.18);
+    color: #fbbf24;
+    font-size: 11px;
+    font-weight: 700;
+    margin-left: 6px;
+}
