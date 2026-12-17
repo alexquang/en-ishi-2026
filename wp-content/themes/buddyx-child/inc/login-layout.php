@@ -71,6 +71,26 @@ add_action('login_enqueue_scripts', static function () {
             (string) filemtime($css_path)
         );
     }
+
+    $gl_js_rel  = '/assets-enishi/js/pt-google-login.js';
+    $gl_js_path = get_stylesheet_directory() . $gl_js_rel;
+    if (file_exists($gl_js_path)) {
+        wp_enqueue_script(
+            'pt-google-login',
+            get_stylesheet_directory_uri() . $gl_js_rel,
+            [],
+            (string) filemtime($gl_js_path),
+            true
+        );
+        wp_localize_script(
+            'pt-google-login',
+            'ptGoogleLoginData',
+            [
+                'ajaxUrl' => admin_url('admin-ajax.php'),
+                'homeUrl' => home_url('/'),
+            ]
+        );
+    }
 }, 20);
 
 /**

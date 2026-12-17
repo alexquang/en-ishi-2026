@@ -354,6 +354,9 @@ bp_nouveau_after_loop();
 <script>
 (function () {
 	var isLoggedIn = <?php echo is_user_logged_in() ? 'true' : 'false'; ?>;
+	window.addEventListener('pt:google_login_success', function () {
+		isLoggedIn = true;
+	});
 
 	function syncGuestFavoritesFromStorage() {
 		if (isLoggedIn) return;

@@ -880,6 +880,7 @@ bp_nouveau_before_groups_directory_content();
         if (pendingCreateGroup) {
             pendingCreateGroup = false;
             window.location.assign(createGroupUrl);
+            return;
         }
     });
 

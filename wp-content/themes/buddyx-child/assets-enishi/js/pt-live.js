@@ -2298,6 +2298,27 @@
         }, 2000);
     }
 
+    // Seamless partial refresh when user logs in with Google without full-page reload
+    window.addEventListener('pt:google_login_success', (e) => {
+        const d = (e && e.detail) || {};
+        cfg.isLoggedIn = true;
+        if (d.user_id) cfg.userId = d.user_id;
+        if (d.display_name) cfg.userName = d.display_name;
+        if (d.avatar) cfg.userAvatar = d.avatar;
+        if (d.user_room) cfg.userRoom = d.user_room;
+        if (d.rest_nonce) cfg.restNonce = d.rest_nonce;
+        if (d.nonces && d.nonces.pt_live_nonce) {
+            cfg.nonce = d.nonces.pt_live_nonce;
+        }
+        if (typeof d.flower_balance === 'number') {
+            cfg.flowerBalance = d.flower_balance;
+            updateFlowerBalanceDisplay(d.flower_balance);
+        }
+        if (typeof syncHostSelfGiftUi === 'function') {
+            syncHostSelfGiftUi();
+        }
+    });
+
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', init);
     } else {

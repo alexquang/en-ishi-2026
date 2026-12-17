@@ -697,6 +697,13 @@ body.page-template-page-pt-metaverse .site-main {
 
     renderAll();
     setInterval(refreshRooms, 5000);
+
+    window.addEventListener('pt:google_login_success', function (e) {
+        var d = (e && e.detail) || {};
+        if (d.user_id) currentUid = Number(d.user_id);
+        if (typeof d.is_admin === 'boolean') isAdmin = d.is_admin;
+        refreshRooms();
+    });
 })();
 </script>
 
