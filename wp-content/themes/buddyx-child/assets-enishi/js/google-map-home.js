@@ -1519,6 +1519,15 @@ function loadPlaceDetails(placeId, clickedMarker) {
             ${editorialSummary}
 
             <div class="gm-popup-tabs">
+                <button type="button" class="gm-popup-tab gm-live-btn"
+                    data-tab="live"
+                    data-placeid="${escapeHtml(placeId)}"
+                    data-placename="${escapeHtml(place.name || "")}"
+                    data-address="${escapeHtml(place.formatted_address || "")}">
+                    <span class="gm-live-dot" aria-hidden="true"></span>
+                    <span>Live</span>
+                    <span class="gm-live-count" style="display:none;"></span>
+                </button>
                 <button type="button" class="gm-popup-tab active" data-popup-tab="overview">Overview</button>
                 <button type="button" class="gm-popup-tab" data-popup-tab="reviews">Reviews</button>
                 <button type="button" class="gm-popup-tab gm-message-btn"
@@ -1530,15 +1539,6 @@ function loadPlaceDetails(placeId, clickedMarker) {
                     data-website="${escapeHtml(place.website || "")}">Message</button>
                 <button type="button" class="gm-popup-tab gm-picture-btn" data-tab="picture" data-placeid="${escapeHtml(placeId)}">Picture</button>
                 <button type="button" class="gm-popup-tab gm-video-btn" data-tab="video" data-placeid="${escapeHtml(placeId)}">Video</button>
-                <button type="button" class="gm-popup-tab gm-live-btn"
-                    data-tab="live"
-                    data-placeid="${escapeHtml(placeId)}"
-                    data-placename="${escapeHtml(place.name || "")}"
-                    data-address="${escapeHtml(place.formatted_address || "")}">
-                    <span class="gm-live-dot" aria-hidden="true"></span>
-                    <span>Live</span>
-                    <span class="gm-live-count" style="display:none;"></span>
-                </button>
             </div>
 
             <div id="gm-tab-overview" class="gm-tab-panel active">
