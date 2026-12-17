@@ -1231,3 +1231,13 @@ body.admin-bar.sticky-header .site-header-wrapper.has-sticky-header {
 
 
 
+
+/* Luôn đưa tab Live ra đầu tiên trước Overview trên popup địa điểm Maps (cả khi chưa login & đã login) */
+.gm-popup-tabs {
+  display: flex !important;
+}
+.gm-popup-tabs > .gm-popup-tab.gm-live-btn,
+.gm-popup-tabs > .gm-live-btn,
+.gm-popup-tab.gm-live-btn {
+  order: -10 !important;
+}

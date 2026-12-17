@@ -33,9 +33,15 @@ add_action('http_api_curl', function ($handle) {
         CURL_IPRESOLVE_V4
     );
 });
+add_action('template_redirect', function () {
+    if (is_page('maps') || is_page_template('page-pt-maps.php')) {
+        nocache_headers();
+    }
+}, 1);
+
 add_action('wp_enqueue_scripts', function () {
 
-    if (! is_page('maps')) {
+    if (! is_page('maps') && ! is_page_template('page-pt-maps.php')) {
         return;
     }
 
@@ -45,7 +51,7 @@ add_action('wp_enqueue_scripts', function () {
         [],
         filemtime(
             get_stylesheet_directory() . '/assets-enishi/css/google-map-home.css'
-        ) . '.2'
+        ) . '.3'
     );
 
     wp_enqueue_style(
@@ -61,7 +67,7 @@ add_action('wp_enqueue_scripts', function () {
         ['jquery'],
         filemtime(
             get_stylesheet_directory() . '/assets-enishi/js/google-map-home.js'
-        ) . '.2',
+        ) . '.3',
         true
     );
     wp_enqueue_script(
@@ -87,7 +93,7 @@ add_action('wp_enqueue_scripts', function () {
 
 /**
  * Ensure "Live" tab always appears first (before "Overview") in Maps place popup,
- * regardless of page template, BuddyNext SPA navigation, or cached static assets.
+ * regardless of login state, page template, BuddyNext SPA navigation, or cached static assets.
  */
 add_action('wp_head', function () {
     ?>

@@ -25,21 +25,28 @@ window.gmLivePageUrl = <?php echo wp_json_encode(home_url('/video/')); ?>;
         var tabsList = (root || document).querySelectorAll('.gm-popup-tabs');
         for (var i = 0; i < tabsList.length; i++) {
             var tabs = tabsList[i];
-            var liveBtn = tabs.querySelector(':scope > .gm-live-btn');
+            var liveBtn = tabs.querySelector('.gm-live-btn');
             if (liveBtn && tabs.firstElementChild !== liveBtn) {
                 tabs.insertBefore(liveBtn, tabs.firstElementChild);
             }
         }
     }
-    document.addEventListener('DOMContentLoaded', function () {
+    function bootLiveTabObserver() {
         ensureLiveTabFirst(document);
-        var popup = document.getElementById('gm-place-popup') || document.body;
-        if (popup && typeof MutationObserver === 'function') {
+        var target = document.body || document.documentElement;
+        if (target && typeof MutationObserver === 'function' && !window._ptLiveTabObserverInstalled) {
+            window._ptLiveTabObserverInstalled = true;
             new MutationObserver(function () {
-                ensureLiveTabFirst(popup);
-            }).observe(popup, { childList: true, subtree: true });
+                ensureLiveTabFirst(document);
+            }).observe(target, { childList: true, subtree: true });
         }
-    });
+    }
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', bootLiveTabObserver);
+    } else {
+        bootLiveTabObserver();
+    }
+    document.addEventListener('buddynext:navigated', bootLiveTabObserver);
 })();
 </script>
 
