@@ -85,7 +85,7 @@ function applyUserLocationUpdate(coords, opts, isIpFallback) {
     renderUserLocationDot(userCoords);
     const shouldCenter =
       opts.forceCenter ||
-      (!mapRestoredFromState && (!hadRealGps || movedSignificantly)) ||
+      (!opts.centerIfIdle && !mapRestoredFromState && (!hadRealGps || movedSignificantly)) ||
       (opts.centerIfIdle && isMapIdleForAutoCenter() && (!hadRealGps || movedSignificantly));
 
     if (shouldCenter) {
@@ -2413,10 +2413,13 @@ window.addEventListener("pt:google_login_success", function (e) {
   } catch (err) {}
 
   hideLoginRequiredDialog();
+  const hadPendingAction = !!pendingLoginAction;
   resumePendingLoginAction();
 
-  // Re-sync fresh GPS after Google login so location dot and idle map stay accurate
-  refreshUserGeolocation({ centerIfIdle: true });
+  // Only re-sync GPS when map is completely idle; never move the map when user logged in from a place/search
+  if (!hadPendingAction && isMapIdleForAutoCenter()) {
+    refreshUserGeolocation({ centerIfIdle: true });
+  }
 });
 
 if (typeof window.ptInstallSeamlessGoogleLoginHook === "function") {

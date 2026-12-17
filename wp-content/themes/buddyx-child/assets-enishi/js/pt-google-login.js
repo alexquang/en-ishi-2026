@@ -193,13 +193,25 @@
 
     var ajaxUrl = getAjaxUrl();
 
-    fetch(ajaxUrl + "?action=pt_check_login_status", {
-      method: "GET",
-      credentials: "include",
-      cache: "no-store",
-    })
-      .then(function (r) {
+    function fetchLoginStatus() {
+      return fetch(ajaxUrl + "?action=pt_check_login_status", {
+        method: "GET",
+        credentials: "include",
+        cache: "no-store",
+      }).then(function (r) {
         return r.json();
+      });
+    }
+
+    fetchLoginStatus()
+      .then(function (res) {
+        if (res && res.success && res.data && res.data.logged_in) {
+          return res;
+        }
+        // Retry once after a short delay in case auth cookies just settled
+        return new Promise(function (resolve) {
+          setTimeout(resolve, 350);
+        }).then(fetchLoginStatus);
       })
       .then(function (res) {
         if (!res || !res.success || !res.data || !res.data.logged_in) {
@@ -285,6 +297,31 @@
   } catch (e) {}
 
   var lastNslPopup = null;
+  var popupWatchTimer = null;
+
+  function watchNslPopupClose(popup) {
+    if (!popup) return;
+    if (popupWatchTimer) {
+      clearInterval(popupWatchTimer);
+      popupWatchTimer = null;
+    }
+    var checks = 0;
+    popupWatchTimer = setInterval(function () {
+      checks++;
+      if (checks > 600) {
+        clearInterval(popupWatchTimer);
+        popupWatchTimer = null;
+        return;
+      }
+      if (popup.closed) {
+        clearInterval(popupWatchTimer);
+        popupWatchTimer = null;
+        if (!isHandlingLogin && !document.body.classList.contains("logged-in")) {
+          handleSeamlessGoogleLogin("");
+        }
+      }
+    }, 400);
+  }
 
   function openNslPopupFallback(url, title, w, h) {
     window._nslHasOpenedPopup = true;
@@ -432,6 +469,8 @@
 
         if (!lastNslPopup) {
           window.location.assign(nslLink.href);
+        } else {
+          watchNslPopupClose(lastNslPopup);
         }
         return;
       }
