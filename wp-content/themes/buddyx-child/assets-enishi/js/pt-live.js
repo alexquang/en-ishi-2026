@@ -41,6 +41,8 @@
         activeCategoryFilter: 'all',
         streams: Array.isArray(cfg.initialStreams) ? cfg.initialStreams : [],
         currentHostInfo: cfg.initialHostInfo || null,
+        sessionEnded: false,
+        viewerWasLive: false,
     };
 
     const els = {};
@@ -53,6 +55,8 @@
         els.standbyTitle = document.getElementById('ptlive-standby-title');
         els.standbyDesc = document.getElementById('ptlive-standby-desc');
         els.standbyPrimaryBtn = document.getElementById('ptlive-standby-primary-btn');
+        els.standbyCloseXBtn = document.getElementById('ptlive-standby-close-x');
+        els.standbyExitBtn = document.getElementById('ptlive-standby-exit-btn');
         els.statusBadge = document.getElementById('ptlive-status-badge');
         els.viewerCount = document.getElementById('ptlive-viewer-count');
         els.uptimeDisplay = document.getElementById('ptlive-uptime');
@@ -94,6 +98,7 @@
         els.followBtn = document.getElementById('ptlive-btn-follow');
         els.shareLinkBtn = document.getElementById('ptlive-btn-share-link');
         els.fullscreenBtn = document.getElementById('ptlive-btn-fullscreen');
+        els.closeLiveBtn = document.getElementById('ptlive-btn-close-live');
 
         // Chat
         els.chatMessages = document.getElementById('ptlive-chat-messages');
@@ -159,6 +164,90 @@
         }
         if (els.uptimeDisplay) {
             els.uptimeDisplay.textContent = '00:00';
+        }
+    }
+
+    function setEndedOverlayState(ended, customTitle, customDesc) {
+        state.sessionEnded = !!ended;
+        const wrapper = document.querySelector('.ptlive-wrapper');
+        if (wrapper) {
+            wrapper.classList.toggle('is-stream-ended', !!ended);
+        }
+        if (els.standbyOverlay) {
+            els.standbyOverlay.classList.toggle('is-ended', !!ended);
+        }
+        if (els.standbyCloseXBtn) {
+            els.standbyCloseXBtn.style.display = ended ? 'inline-flex' : 'none';
+        }
+        if (els.standbyExitBtn) {
+            els.standbyExitBtn.style.display = ended ? 'inline-flex' : 'none';
+        }
+        if (ended) {
+            if (els.standbyTitle) {
+                els.standbyTitle.textContent = customTitle || 'Phiên Live Stream đã kết thúc';
+            }
+            if (els.standbyDesc) {
+                els.standbyDesc.textContent =
+                    customDesc ||
+                    'Nhấn nút ✕ hoặc "Tắt Live Stream" để đóng phòng phát trực tiếp, hoặc bắt đầu một phiên Live mới.';
+            }
+        }
+    }
+
+    function exitOrDismissLivestreamPage() {
+        stopHeartbeat();
+        stopUptimeClock();
+        stopChunkRecorder();
+        stopChunkViewer();
+        stopFrameBroadcaster();
+        stopPeerHost();
+        destroyHlsPlayer();
+        stopLocalStreams();
+        if (state.lkRoom) {
+            try {
+                state.lkRoom.disconnect();
+            } catch (e) {}
+            state.lkRoom = null;
+        }
+        state.isLive = false;
+
+        // 1. Try closing the tab/window if opened in a new tab (e.g., from Maps place popup)
+        try {
+            window.close();
+        } catch (e) {}
+
+        // 2. If browser kept this tab open (not script-closable), navigate back or return to Maps / previous page
+        setTimeout(() => {
+            if (document.visibilityState === 'hidden') return;
+            if (
+                document.referrer &&
+                document.referrer.indexOf(window.location.origin) === 0 &&
+                document.referrer !== window.location.href
+            ) {
+                window.location.assign(document.referrer);
+                return;
+            }
+            if (window.history.length > 1) {
+                window.history.back();
+                return;
+            }
+            window.location.assign(cfg.mapsUrl || '/maps/');
+        }, 120);
+    }
+
+    function stopFrameBroadcaster() {
+        if (state.framePushTimer) {
+            clearInterval(state.framePushTimer);
+            state.framePushTimer = null;
+        }
+    }
+
+    function stopPeerHost() {
+        if (state.hostPeer) {
+            try {
+                state.hostPeer.destroy();
+            } catch (e) {}
+            state.hostPeer = null;
         }
     }
 
@@ -658,6 +747,7 @@
         }
 
         state.isLive = true;
+        setEndedOverlayState(false);
         updateStatusUI(true, '🔴 LIVE');
         startUptimeClock(0);
         if (els.standbyOverlay) els.standbyOverlay.classList.add('is-hidden');
@@ -703,6 +793,8 @@
         stopUptimeClock();
         stopChunkRecorder();
         stopChunkViewer();
+        stopFrameBroadcaster();
+        stopPeerHost();
         destroyHlsPlayer();
 
         if (state.lkRoom) {
@@ -715,8 +807,17 @@
         stopLocalStreams();
         state.isLive = false;
 
-        if (els.videoMount) els.videoMount.innerHTML = '';
+        if (els.videoMount) {
+            els.videoMount.innerHTML = '';
+            els.videoMount.style.backgroundImage = '';
+        }
+        if (els.viewerCount) els.viewerCount.textContent = '0';
         if (els.standbyOverlay) els.standbyOverlay.classList.remove('is-hidden');
+        setEndedOverlayState(
+            true,
+            'Phiên Live Stream đã kết thúc',
+            'Nhấn nút ✕ hoặc "Tắt Live Stream" để đóng cửa sổ phát trực tiếp, hoặc bấm "Start Livestream" để phát lại.'
+        );
         updateStatusUI(false, 'OFFLINE');
 
         if (els.startLiveBtn) els.startLiveBtn.style.display = 'inline-flex';
@@ -791,12 +892,16 @@
 
         const matchedMeta = streamMeta || state.streams.find((s) => s && s.room === roomName) || null;
         if (matchedMeta && matchedMeta.is_live) {
+            state.viewerWasLive = true;
+            setEndedOverlayState(false);
             updateStatusUI(true, matchedMeta.is_paid ? '🔒 PAID LIVE' : '🔴 LIVE');
             const elapsed = matchedMeta.started_at
                 ? Math.max(0, Math.floor(Date.now() / 1000) - Number(matchedMeta.started_at))
                 : 0;
             startUptimeClock(elapsed);
         } else {
+            state.viewerWasLive = false;
+            setEndedOverlayState(false);
             updateStatusUI(false);
             stopUptimeClock();
         }
@@ -955,8 +1060,8 @@
     function startPeerViewer(roomName) {
         if (els.standbyOverlay) els.standbyOverlay.classList.add('is-hidden');
         if (typeof setStatusBadge === 'function') setStatusBadge(true);
-        if (els.videoMount && Array.isArray(state.channels)) {
-            const ch = state.channels.find((c) => c && c.room === roomName);
+        if (els.videoMount && Array.isArray(state.streams)) {
+            const ch = state.streams.find((c) => c && c.room === roomName);
             const poster = (ch && (ch.host_avatar || ch.thumb)) || '';
             const hostName = (ch && ch.host_name) || 'Host';
             if (poster) {
@@ -1371,6 +1476,7 @@
         }
 
         if (state.mode === 'host') {
+            setEndedOverlayState(false);
             const hostRoom = cfg.userRoom || ('channel-' + (cfg.userId || 'host'));
             state.roomName = hostRoom;
             if (els.roomTag) els.roomTag.textContent = hostRoom;
@@ -1390,6 +1496,7 @@
             populateDevices();
         } else {
             if (!state.isLive) {
+                setEndedOverlayState(false);
                 stopLocalStreams();
                 if (els.videoMount) els.videoMount.innerHTML = '';
                 if (els.standbyOverlay) els.standbyOverlay.classList.remove('is-hidden');
@@ -1514,6 +1621,41 @@
             if (Array.isArray(data.streams)) {
                 state.streams = data.streams;
                 renderStreamsDirectory();
+
+                // Detect when the host ends the livestream while a viewer is watching
+                if (state.mode === 'watch' && state.roomName) {
+                    const activeRoom = data.streams.find((s) => s && s.room === state.roomName && s.is_live);
+                    if (activeRoom) {
+                        state.viewerWasLive = true;
+                        if (state.sessionEnded) {
+                            setEndedOverlayState(false);
+                        }
+                    } else if (state.viewerWasLive) {
+                        state.viewerWasLive = false;
+                        stopChunkViewer();
+                        destroyHlsPlayer();
+                        stopUptimeClock();
+                        if (state.lkRoom) {
+                            try {
+                                state.lkRoom.disconnect();
+                            } catch (e) {}
+                            state.lkRoom = null;
+                        }
+                        if (els.videoMount) {
+                            els.videoMount.innerHTML = '';
+                            els.videoMount.style.backgroundImage = '';
+                        }
+                        if (els.viewerCount) els.viewerCount.textContent = '0';
+                        if (els.standbyOverlay) els.standbyOverlay.classList.remove('is-hidden');
+                        updateStatusUI(false, 'ENDED');
+                        setEndedOverlayState(
+                            true,
+                            'Phiên Live Stream đã kết thúc',
+                            'Streamer đã kết thúc buổi phát trực tiếp này. Nhấn nút ✕ để tắt và đóng Live Stream.'
+                        );
+                        appendSystemChatMessage('⏹ Phiên livestream đã kết thúc.');
+                    }
+                }
             }
 
             if (Array.isArray(data.gift_events)) {
@@ -1951,7 +2093,7 @@
         return false;
     }
 
-    function showSaveRecordingPrompt(targetUrl) {
+    function showSaveRecordingPrompt(targetUrl, closeAfterEnd = false) {
         let modal = document.getElementById('ptLiveSaveModal');
         if (!modal) {
             modal = document.createElement('div');
@@ -1959,8 +2101,9 @@
             modal.style.cssText =
                 'position:fixed;inset:0;z-index:999999;background:rgba(15,23,42,0.65);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;';
             modal.innerHTML =
-                '<div style="width:100%;max-width:440px;background:#111827;color:#f8fafc;border:1px solid #334155;border-radius:16px;padding:24px;box-shadow:0 20px 50px rgba(0,0,0,0.45);text-align:center;">' +
-                  '<h3 id="ptLiveSaveModalTitle" style="margin:0 0 8px;font-size:18px;color:#fff;">Kết thúc Live — Lưu video?</h3>' +
+                '<div style="position:relative;width:100%;max-width:440px;background:#111827;color:#f8fafc;border:1px solid #334155;border-radius:16px;padding:26px 24px 24px;box-shadow:0 20px 50px rgba(0,0,0,0.45);text-align:center;">' +
+                  '<button type="button" id="ptLiveSaveCloseXBtn" aria-label="Đóng" title="Đóng" style="position:absolute;top:12px;right:12px;width:32px;height:32px;border-radius:50%;border:1px solid rgba(148,163,184,0.25);background:rgba(30,41,59,0.85);color:#cbd5e1;font-size:18px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;">&times;</button>' +
+                  '<h3 id="ptLiveSaveModalTitle" style="margin:0 0 8px;font-size:18px;color:#fff;padding:0 20px;">Kết thúc Live — Lưu video?</h3>' +
                   '<p id="ptLiveSaveModalDesc" style="margin:0 0 20px;font-size:13.5px;color:#94a3b8;line-height:1.5;"></p>' +
                   '<div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;">' +
                     '<button type="button" id="ptLiveSaveYesBtn" style="padding:10px 16px;border-radius:10px;border:0;background:#2563eb;color:#fff;font-size:13px;font-weight:700;cursor:pointer;">Lưu video</button>' +
@@ -1975,20 +2118,37 @@
         const yesBtn = document.getElementById('ptLiveSaveYesBtn');
         const noBtn = document.getElementById('ptLiveSaveNoBtn');
         const cancelBtn = document.getElementById('ptLiveSaveCancelBtn');
+        const closeXBtn = document.getElementById('ptLiveSaveCloseXBtn');
 
         if (descEl) {
             descEl.textContent = targetUrl
                 ? 'Bạn đang phát trực tiếp. Bạn có muốn lưu lại video trước khi chuyển sang trang khác không?'
-                : 'Bạn có muốn lưu lại video của phiên livestream này trước khi kết thúc không?';
+                : closeAfterEnd
+                    ? 'Bạn đang phát trực tiếp. Bạn có muốn lưu lại video trước khi tắt và đóng Live Stream không?'
+                    : 'Bạn có muốn lưu lại video của phiên livestream này trước khi kết thúc không?';
         }
         yesBtn.disabled = false;
         noBtn.disabled = false;
-        yesBtn.textContent = targetUrl ? 'Lưu video & Rời trang' : 'Lưu video & Kết thúc';
-        noBtn.textContent = targetUrl ? 'Không lưu & Rời trang' : 'Không lưu';
+        yesBtn.textContent = targetUrl
+            ? 'Lưu video & Rời trang'
+            : closeAfterEnd
+                ? 'Lưu & Tắt Live'
+                : 'Lưu video & Kết thúc';
+        noBtn.textContent = targetUrl
+            ? 'Không lưu & Rời trang'
+            : closeAfterEnd
+                ? 'Tắt ngay (Không lưu)'
+                : 'Không lưu & Kết thúc';
         modal.style.display = 'flex';
 
-        cancelBtn.onclick = function () {
+        const dismissModal = function () {
             modal.style.display = 'none';
+        };
+
+        cancelBtn.onclick = dismissModal;
+        if (closeXBtn) closeXBtn.onclick = dismissModal;
+        modal.onclick = function (ev) {
+            if (ev.target === modal) dismissModal();
         };
 
         noBtn.onclick = async function () {
@@ -2000,6 +2160,9 @@
                 window.location.assign(targetUrl);
             } else {
                 await stopBroadcast();
+                if (closeAfterEnd) {
+                    exitOrDismissLivestreamPage();
+                }
             }
         };
 
@@ -2020,6 +2183,9 @@
                 window.location.assign(targetUrl);
             } else {
                 await stopBroadcast();
+                if (closeAfterEnd) {
+                    exitOrDismissLivestreamPage();
+                }
             }
         };
     }
@@ -2162,7 +2328,7 @@
             });
         }
 
-        // Fullscreen & Share Link & Follow
+        // Fullscreen, Close (X), Share Link & Follow
         if (els.fullscreenBtn) {
             els.fullscreenBtn.addEventListener('click', () => {
                 const box = document.querySelector('.ptlive-video-box');
@@ -2173,6 +2339,39 @@
                     document.exitFullscreen && document.exitFullscreen();
                 }
             });
+        }
+
+        const handleCloseLiveAction = () => {
+            if (document.fullscreenElement && document.exitFullscreen) {
+                try {
+                    document.exitFullscreen();
+                } catch (e) {}
+            }
+            // Host is currently broadcasting -> offer save/discard + end & close
+            if (state.isLive && state.mode === 'host') {
+                showSaveRecordingPrompt(null, true);
+                return;
+            }
+            // Host is only previewing camera -> stop camera preview cleanly
+            if (state.isPreviewing && state.mode === 'host' && !state.sessionEnded) {
+                stopLocalStreams();
+                if (els.videoMount) els.videoMount.innerHTML = '';
+                if (els.standbyOverlay) els.standbyOverlay.classList.remove('is-hidden');
+                showToast('Đã tắt xem trước Camera.');
+                return;
+            }
+            // Stream already ended or viewer wants to close the livestream player/page
+            exitOrDismissLivestreamPage();
+        };
+
+        if (els.closeLiveBtn) {
+            els.closeLiveBtn.addEventListener('click', handleCloseLiveAction);
+        }
+        if (els.standbyCloseXBtn) {
+            els.standbyCloseXBtn.addEventListener('click', exitOrDismissLivestreamPage);
+        }
+        if (els.standbyExitBtn) {
+            els.standbyExitBtn.addEventListener('click', exitOrDismissLivestreamPage);
         }
 
         if (els.shareLinkBtn) {

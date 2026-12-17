@@ -139,8 +139,11 @@ if (!$initial_host) {
                             </span>
                         </div>
                         <div class="ptlive-hud-right">
-                            <button type="button" id="ptlive-btn-fullscreen" class="ptlive-hud-pill" style="cursor:pointer;" title="Fullscreen">
+                            <button type="button" id="ptlive-btn-fullscreen" class="ptlive-hud-pill ptlive-hud-btn" style="cursor:pointer;" title="Fullscreen">
                                 <i class="fa-solid fa-expand"></i>
+                            </button>
+                            <button type="button" id="ptlive-btn-close-live" class="ptlive-hud-pill ptlive-hud-close-btn" title="Tắt / Đóng Live Stream" aria-label="Tắt Live Stream">
+                                <i class="fa-solid fa-xmark"></i>
                             </button>
                         </div>
                     </div>
@@ -150,6 +153,9 @@ if (!$initial_host) {
 
                     <!-- Standby Overlay -->
                     <div id="ptlive-standby-overlay" class="ptlive-standby-overlay">
+                        <button type="button" id="ptlive-standby-close-x" class="ptlive-standby-close-x" style="display: none;" title="Đóng / Thoát Live Stream" aria-label="Đóng Live Stream">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
                         <div class="ptlive-standby-icon">
                             <i class="fa-solid fa-tower-broadcast"></i>
                         </div>
@@ -160,6 +166,9 @@ if (!$initial_host) {
                         <div class="ptlive-standby-actions">
                             <button type="button" id="ptlive-standby-primary-btn" class="ptlive-btn btn-primary">
                                 <i class="fa-solid fa-video"></i> Go Live Now
+                            </button>
+                            <button type="button" id="ptlive-standby-exit-btn" class="ptlive-btn btn-close-ended" style="display: none;">
+                                <i class="fa-solid fa-xmark"></i> Tắt Live Stream
                             </button>
                         </div>
                     </div>
@@ -487,6 +496,7 @@ if (!$initial_host) {
         'giftCatalog'        => array_values($gift_catalog),
         'topupPackages'      => $topup_packages,
         'levelsUrl'          => $pmpro_levels_url,
+        'mapsUrl'            => home_url('/maps/'),
     ]); ?>;
 </script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
