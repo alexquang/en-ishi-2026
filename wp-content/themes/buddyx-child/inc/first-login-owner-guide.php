@@ -20,15 +20,20 @@ function pt_get_owner_guide_profile_edit_url($user_id = 0)
     if (function_exists('bp_loggedin_user_domain') && $user_id === get_current_user_id()) {
         $domain = bp_loggedin_user_domain();
         if (!empty($domain)) {
-            return trailingslashit($domain) . 'profile/edit/';
+            return trailingslashit($domain) . 'edit/';
         }
     }
 
     if (function_exists('bp_core_get_user_domain') && $user_id > 0) {
         $domain = bp_core_get_user_domain($user_id);
         if (!empty($domain)) {
-            return trailingslashit($domain) . 'profile/edit/';
+            return trailingslashit($domain) . 'edit/';
         }
+    }
+
+    $user = $user_id > 0 ? get_userdata($user_id) : null;
+    if ($user && !empty($user->user_nicename)) {
+        return home_url('/members/' . rawurlencode($user->user_nicename) . '/edit/');
     }
 
     return get_edit_profile_url($user_id);
