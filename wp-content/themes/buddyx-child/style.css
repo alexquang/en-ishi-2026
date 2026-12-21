@@ -277,7 +277,8 @@ textarea,
 }
 
 .pt-header-language {
-  margin: 0px 10px;
+  margin: 0 4px;
+  gap: 6px;
   display: flex;
   align-items: center;
   flex-wrap: nowrap; /* Không xuống dòng */
@@ -660,15 +661,21 @@ body.membership-account-page .site-sub-header {
 
 /* Tinh chỉnh Menu Top Header: chữ in hoa (UPPERCASE), in đậm (Bold), khoảng cách thoáng đẹp */
 @media (min-width: 768px) {
+  .site-header {
+    padding-top: 2px !important;
+    padding-bottom: 2px !important;
+    min-height: 0 !important;
+  }
+
   .site-header .main-navigation ul#primary-menu {
     display: flex;
     align-items: center;
     flex-wrap: nowrap;
-    gap: 4px;
+    gap: 2px;
   }
 
   .site-header .main-navigation ul#primary-menu > li {
-    margin: 0 2px !important;
+    margin: 0 1px !important;
     display: inline-flex;
     align-items: center;
     position: relative;
@@ -678,9 +685,10 @@ body.membership-account-page .site-sub-header {
   .site-header .main-navigation ul#primary-menu > li > a {
     text-transform: uppercase !important;
     font-weight: 700 !important;
-    font-size: 13px !important;
-    letter-spacing: 0.04em;
-    padding: 12px 10px !important;
+    font-size: 12.5px !important;
+    letter-spacing: 0.03em;
+    line-height: 1.2;
+    padding: 8px 8px !important;
     white-space: nowrap;
     transition: color 0.2s ease;
     box-shadow: none !important;
@@ -752,9 +760,9 @@ body.membership-account-page .site-sub-header {
   }
 
   .site-header .main-navigation ul#primary-menu > li > a {
-    font-size: 12px !important;
-    padding: 10px 7px !important;
-    letter-spacing: 0.025em;
+    font-size: 11.5px !important;
+    padding: 8px 6px !important;
+    letter-spacing: 0.02em;
   }
 }
 
