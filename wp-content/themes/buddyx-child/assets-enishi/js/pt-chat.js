@@ -73,10 +73,12 @@
             let bubbleContent = '';
 
             if (msg.locked) {
+                const visiblePart = typeof msg.visible_message === 'string' ? msg.visible_message : (msg.message || '');
+                const blurredPart = msg.blurred_mask || 'nội dung ẩn cần nâng cấp gói thành viên';
                 bubbleContent = `
-                    <div class="pt-chat-lock-blur">██████ ████ ███████ ██████</div>
-                    <div class="pt-chat-lock-wrap">
-                        <span>🔒 Nâng cấp gói PMP Pro trả phí để đọc tin nhắn này</span>
+                    <div class="pt-chat-half-text">${escapeHtml(visiblePart)}${visiblePart ? ' ' : ''}<span class="pt-chat-lock-blur">${escapeHtml(blurredPart)}</span></div>
+                    <div class="pt-chat-lock-wrap" style="margin-top:6px;padding-top:6px;border-top:1px dashed #cbd5e1;">
+                        <span>🔒 Nâng cấp gói PMP Pro trả phí để đọc toàn bộ tin nhắn này</span>
                         ${currentUpgradeUrl ? `<a href="${escapeHtml(currentUpgradeUrl)}" class="pt-chat-upgrade-btn" target="_blank">Nâng cấp</a>` : ''}
                     </div>
                 `;

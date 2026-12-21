@@ -766,10 +766,13 @@ do_action( 'buddynext_part_profile_tab_panel_before', $args );
 						word-break: break-word;
 					}
 					.pt-msg-locked-blur {
-						filter: blur(5px);
+						filter: blur(4.5px);
+						-webkit-filter: blur(4.5px);
 						user-select: none;
-						color: #94a3b8;
+						pointer-events: none;
+						color: #64748b;
 						font-size: 13.5px;
+						opacity: 0.85;
 					}
 					.pt-msg-locked-cta {
 						margin-top: 8px;

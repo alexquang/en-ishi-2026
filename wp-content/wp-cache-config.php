@@ -20,7 +20,7 @@ $ossdlcdn = 0;
 // Array of files that have 'wp-' but should still be cached
 $cache_acceptable_files = array( 'wp-comments-popup.php', 'wp-links-opml.php', 'wp-locations.php' );
 
-$cache_rejected_uri = array( 'wp-.*\\.php', 'index\\.php', '/maps', '/video', '/live', '/metaverse', '/checkout', '/cart', '/my-account', '/membership' );
+$cache_rejected_uri = array( 'wp-.*\\.php', 'index\\.php', '/maps', '/video', '/live', '/metaverse', '/members', '/messages', '/notifications', '/activity', '/checkout', '/cart', '/my-account', '/membership' );
 $cache_rejected_user_agent = array();
 
 $cache_rebuild_files = 1;

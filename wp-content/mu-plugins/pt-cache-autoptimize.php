@@ -19,6 +19,7 @@ add_filter(
 		$extra = array(
 			'wp-super-cache/wp-cache.php',
 			'autoptimize/autoptimize.php',
+			'paid-memberships-pro/paid-memberships-pro.php',
 		);
 		return array_values( array_unique( array_merge( $whitelist, $extra ) ) );
 	}

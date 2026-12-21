@@ -260,16 +260,22 @@ function pt_ajax_chat_get_messages() {
             // Tài khoản Free:
             // - Tin do chính mình gửi ($is_mine): luôn xem được
             // - Tin user khác gửi cho mình (! $is_mine): CHỈ hiển thị tin nhắn cũ nhất ($first_incoming_msg_id), còn lại bị che
+            $raw_text          = stripslashes( (string) $row['message'] );
             $is_first_incoming = ( $msg_id === $first_incoming_msg_id );
             $locked            = ( ! $is_paid && ! $is_mine && ! $is_first_incoming );
+            $parts             = ( $locked && function_exists( 'pt_split_half_blurred_message' ) )
+                ? pt_split_half_blurred_message( $raw_text )
+                : array( 'visible' => $raw_text, 'blurred' => '' );
 
             $messages[] = array(
-                'id'        => $msg_id,
-                'sender_id' => (int) $row['sender_id'],
-                'is_mine'   => $is_mine,
-                'locked'    => $locked,
-                'message'   => $locked ? '' : stripslashes( $row['message'] ),
-                'time'      => mysql2date( 'H:i', $row['created_at'] ),
+                'id'              => $msg_id,
+                'sender_id'       => (int) $row['sender_id'],
+                'is_mine'         => $is_mine,
+                'locked'          => $locked,
+                'message'         => $locked ? $parts['visible'] : $raw_text,
+                'visible_message' => $parts['visible'],
+                'blurred_mask'    => $parts['blurred'],
+                'time'            => mysql2date( 'H:i', $row['created_at'] ),
             );
         }
     }

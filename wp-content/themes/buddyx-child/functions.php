@@ -5582,57 +5582,133 @@ function pt_ajax_live_save_recording()
 function pt_user_has_paid_pmpro($user_id)
 {
     $user_id = (int) $user_id;
-    if ($user_id <= 0 || !function_exists('pmpro_getMembershipLevelsForUser')) {
+    if ($user_id <= 0) {
         return false;
     }
-    $levels = pmpro_getMembershipLevelsForUser($user_id);
-    if (empty($levels) || !is_array($levels)) {
-        return false;
-    }
-    foreach ($levels as $level) {
-        if ((float) ($level->initial_payment ?? 0) > 0 || (float) ($level->billing_amount ?? 0) > 0) {
-            return true;
+    if (function_exists('pmpro_getMembershipLevelsForUser')) {
+        $levels = pmpro_getMembershipLevelsForUser($user_id);
+        if (empty($levels) || !is_array($levels)) {
+            return false;
         }
+        foreach ($levels as $level) {
+            if ((float) ($level->initial_payment ?? 0) > 0 || (float) ($level->billing_amount ?? 0) > 0) {
+                return true;
+            }
+        }
+        return false;
     }
-    return false;
+
+    // Fallback query trực tiếp bảng PMPro khi chạy trên route bị BuddyNext Isolation strip plugin PMPro
+    global $wpdb;
+    $mu_table = $wpdb->prefix . 'pmpro_memberships_users';
+    if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $mu_table)) !== $mu_table) {
+        return false;
+    }
+    $paid_count = (int) $wpdb->get_var(
+        $wpdb->prepare(
+            "SELECT COUNT(*) FROM {$mu_table}
+             WHERE user_id = %d
+               AND status = 'active'
+               AND (initial_payment > 0 OR billing_amount > 0)
+               AND (enddate IS NULL OR enddate = '0000-00-00 00:00:00' OR enddate > %s)",
+            $user_id,
+            current_time('mysql')
+        )
+    );
+    return $paid_count > 0;
+}
+
+/**
+ * Tách nội dung tin nhắn thành 1/2 đoạn hiển thị rõ + 1/2 chuỗi làm mờ (ẩn ký tự gốc để bảo mật).
+ */
+function pt_split_half_blurred_message($raw_msg)
+{
+    $raw_msg = trim((string) $raw_msg);
+    if ($raw_msg === '') {
+        return [
+            'visible' => '',
+            'blurred' => '█████ ████ █████',
+        ];
+    }
+
+    // Nếu tin nhắn có phần đính kèm "--- Tin nhắn cũ ---", chỉ lấy phần tin nhắn mới để chia 1/2 cho rõ nghĩa
+    $quote_marker = "\n\n--- Tin nhắn cũ ---\n";
+    $quote_pos    = mb_strpos($raw_msg, $quote_marker, 0, 'UTF-8');
+    $main_body    = ($quote_pos !== false) ? trim(mb_substr($raw_msg, 0, $quote_pos, 'UTF-8')) : $raw_msg;
+    if ($main_body === '') {
+        $main_body = $raw_msg;
+    }
+
+    // Tách theo từ nếu có từ >= 2 để không bị cắt đứt giữa từ; nếu là chuỗi không khoảng trắng (tiếng Nhật/Trung hoặc 1 từ dài) thì tách theo ký tự
+    $words = preg_split('/(\s+)/u', $main_body, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY);
+    $len   = mb_strlen($main_body, 'UTF-8');
+    $half  = (int) ceil($len / 2);
+
+    $non_space_words = array_values(array_filter($words ?: [], static function ($tok) {
+        return trim($tok) !== '';
+    }));
+
+    if (count($non_space_words) >= 2) {
+        $half_words  = (int) ceil(count($non_space_words) / 2);
+        $visible_acc = '';
+        $word_seen   = 0;
+        $rest_tokens = [];
+
+        foreach ($words as $tok) {
+            if ($word_seen < $half_words) {
+                $visible_acc .= $tok;
+                if (trim($tok) !== '') {
+                    $word_seen++;
+                }
+            } else {
+                $rest_tokens[] = $tok;
+            }
+        }
+
+        $visible = rtrim($visible_acc);
+        $hidden  = trim(implode('', $rest_tokens));
+    } else {
+        $visible = mb_substr($main_body, 0, $half, 'UTF-8');
+        $hidden  = mb_substr($main_body, $half, null, 'UTF-8');
+    }
+
+    // Biến phần nửa sau thành chuỗi chữ thay thế có độ dài & hình dáng chữ giống chữ thật khi blur(5px)
+    $sample_filler = 'nội dung tin nhắn ẩn cần nâng cấp gói thành viên để xem đầy đủ chi tiết phản hồi từ khách hàng ';
+    $hidden_len    = max(12, min(140, mb_strlen($hidden, 'UTF-8')));
+    $blurred_text  = '';
+    while (mb_strlen($blurred_text, 'UTF-8') < $hidden_len) {
+        $blurred_text .= $sample_filler;
+    }
+    $blurred_text = trim(mb_substr($blurred_text, 0, $hidden_len, 'UTF-8'));
+
+    return [
+        'visible' => $visible,
+        'blurred' => $blurred_text,
+    ];
 }
 
 /**
  * Trả về inbox đã áp dụng giới hạn: tài khoản free hiển thị tin nhắn đầu tiên đầy đủ,
- * các tin còn lại hiển thị 1/2 đoạn text đầu và làm mờ 1/2 đoạn text sau.
+ * các tin còn lại hiển thị 1/2 đoạn text đầu rõ ràng và làm mờ 1/2 đoạn text sau.
  */
 function pt_get_place_inbox_for_viewer($user_id)
 {
-    $inbox = get_user_meta((int) $user_id, 'pt_place_inbox_messages', true);
+    // Đảm bảo Paid Memberships Pro được load nếu BuddyNext Isolation đang chạy trên route /members/...
+    $is_paid = pt_user_has_paid_pmpro($user_id);
+    $inbox   = get_user_meta((int) $user_id, 'pt_place_inbox_messages', true);
     if (!is_array($inbox)) {
         $inbox = [];
     }
-    $is_paid = pt_user_has_paid_pmpro($user_id);
-    $total   = count($inbox);
+    $total = count($inbox);
     foreach ($inbox as $i => $msg) {
         // Inbox lưu mới nhất ở đầu => tin nhắn đầu tiên nhận được là phần tử cuối
         $is_first = ($i === $total - 1);
         $inbox[$i]['locked'] = (!$is_paid && !$is_first);
         if ($inbox[$i]['locked']) {
-            $raw_msg = (string) ($msg['message'] ?? '');
-            // Nếu có phần trích dẫn "--- Tin nhắn cũ ---" thì ưu tiên tính 1/2 trên nội dung chính hoặc toàn chuỗi
-            $len       = mb_strlen($raw_msg, 'UTF-8');
-            $half_len  = $len > 0 ? (int) ceil($len / 2) : 0;
-            $visible   = $half_len > 0 ? mb_substr($raw_msg, 0, $half_len, 'UTF-8') : '';
-            $hiddenlen = max(6, $len - $half_len);
-
-            // Sinh chuỗi placeholder mờ có độ dài tương đương nửa còn lại để không lộ text thật trong HTML
-            $mask_words = [];
-            $rem        = min($hiddenlen, 120);
-            while ($rem > 0) {
-                $chunk        = min($rem, 5);
-                $mask_words[] = str_repeat('█', $chunk);
-                $rem         -= ($chunk + 1);
-            }
-
-            $inbox[$i]['visible_message'] = $visible;
-            $inbox[$i]['blurred_mask']    = implode(' ', $mask_words);
-            $inbox[$i]['message']         = $visible;
+            $parts = pt_split_half_blurred_message((string) ($msg['message'] ?? ''));
+            $inbox[$i]['visible_message'] = $parts['visible'];
+            $inbox[$i]['blurred_mask']    = $parts['blurred'];
+            $inbox[$i]['message']         = $parts['visible'];
         }
     }
     return [
