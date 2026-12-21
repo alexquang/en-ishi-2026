@@ -245,6 +245,11 @@ video {
         box-sizing: border-box;
     }
 
+    .site-header .main-navigation .buddyx-mobile-menu ul#mobile-user-profile-menu > li:has(.woo-wallet-menu-contents),
+    .site-header .main-navigation .buddyx-mobile-menu .woo-wallet-menu-contents {
+        display: none !important;
+    }
+
     body.mobile-menu-opened .site-header .main-navigation .buddyx-mobile-menu {
         transform: translateX(0);
         opacity: 1;
