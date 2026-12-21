@@ -381,6 +381,16 @@ add_action('buddyx_mobile_menu_actions', static function () {
 }, 20);
 
 /**
+ * Ẩn số dư ví (WooWallet) khỏi menu tài khoản trong mobile drawer (#mobile-user-profile-menu).
+ */
+add_filter('woo_wallet_hide_nav_menu', static function ($hide, $menu, $args) {
+    if (isset($args->menu_id) && $args->menu_id === 'mobile-user-profile-menu') {
+        return true;
+    }
+    return $hide;
+}, 10, 3);
+
+/**
  * Tinh chỉnh thanh điều hướng đáy (.bn-mobile-nav) trên Mobile cho khớp với hệ thống hiện tại:
  * Thay mục Spaces (đã ẩn) bằng Explore / Groups, đồng bộ active state trên trang Profile.
  */
