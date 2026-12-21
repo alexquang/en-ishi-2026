@@ -305,13 +305,11 @@
   }
 }
 
-@media (min-width: 768px) and (max-width: 1024px) {
+@media (min-width: 1024px) and (max-width: 1200px) {
   .buddyx-desktop-menu {
     overflow-x: auto;
     overflow-y: hidden;
-
     -webkit-overflow-scrolling: touch;
-
     scrollbar-width: none;
   }
 
@@ -322,12 +320,10 @@
   .buddyx-desktop-menu ul.menu {
     display: flex !important;
     flex-wrap: nowrap !important;
-
     justify-content: flex-start !important;
     width: max-content;
-
-    padding-left: 15px;
-    padding-right: 15px;
+    padding-left: 10px;
+    padding-right: 10px;
   }
 
   .buddyx-desktop-menu ul.menu > li {

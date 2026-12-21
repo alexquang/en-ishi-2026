@@ -818,6 +818,49 @@ do_action( 'buddynext_part_profile_tab_panel_before', $args );
 						font-weight: 700;
 						text-decoration: none !important;
 						box-shadow: 0 2px 6px rgba(220, 38, 38, 0.25);
+						white-space: nowrap;
+					}
+					@media (max-width: 767px) {
+						.pt-inbox-toolbar {
+							flex-direction: column;
+							align-items: stretch;
+							padding: 12px;
+						}
+						.pt-inbox-filters {
+							width: 100%;
+						}
+						.pt-inbox-filter-btn {
+							flex: 1 1 0;
+							text-align: center;
+						}
+						.pt-msg-card {
+							padding: 13px 14px !important;
+						}
+						.pt-msg-header {
+							flex-wrap: wrap;
+						}
+						.pt-msg-right-meta {
+							flex-direction: row;
+							align-items: center;
+							justify-content: space-between;
+							width: 100%;
+							padding-top: 6px;
+							border-top: 1px solid #f1f5f9;
+						}
+						.pt-msg-body-box,
+						.pt-msg-locked-box,
+						.pt-msg-reply-bubble {
+							max-width: 100%;
+							width: 100%;
+							box-sizing: border-box;
+						}
+						.pt-msg-locked-cta {
+							flex-direction: column;
+							align-items: stretch;
+						}
+						.pt-msg-upgrade-btn {
+							text-align: center;
+						}
 					}
 				</style>
 				<div class="pt-inbox-wrap">

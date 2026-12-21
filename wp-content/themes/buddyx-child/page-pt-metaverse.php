@@ -389,15 +389,28 @@ body.page-template-page-pt-metaverse .site-main {
     gap: 10px;
     margin-top: 20px;
 }
-@media (max-width: 640px) {
+@media (max-width: 900px) {
     .pt-mv-lobby {
-        padding: 18px 12px 44px;
+        padding: 22px 16px 52px;
     }
     .pt-mv-hero {
-        padding: 20px;
+        padding: 22px 24px;
     }
     .pt-mv-hero h1 {
-        font-size: 22px;
+        font-size: 24px;
+    }
+}
+@media (max-width: 640px) {
+    .pt-mv-lobby {
+        padding: 16px 12px 44px;
+    }
+    .pt-mv-hero {
+        padding: 18px 16px;
+        border-radius: 16px;
+        margin-bottom: 22px;
+    }
+    .pt-mv-hero h1 {
+        font-size: 21px;
     }
     .pt-mv-hero-actions {
         width: 100%;
@@ -407,8 +420,34 @@ body.page-template-page-pt-metaverse .site-main {
         flex: 1 1 100%;
         justify-content: center;
     }
+    .pt-mv-section-head {
+        align-items: stretch;
+    }
     .pt-mv-search {
         width: 100%;
+        font-size: 16px;
+    }
+    .pt-mv-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .pt-mv-modal-backdrop {
+        padding: 12px;
+        align-items: flex-end;
+    }
+    .pt-mv-modal {
+        padding: 20px 16px;
+        border-radius: 18px;
+    }
+    .pt-mv-modal input,
+    .pt-mv-modal select {
+        font-size: 16px;
+    }
+    .pt-mv-modal-footer {
+        flex-wrap: wrap;
+    }
+    .pt-mv-modal-footer button {
+        flex: 1 1 auto;
+        justify-content: center;
     }
 }
 </style>

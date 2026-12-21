@@ -850,3 +850,571 @@ video {
         flex-wrap: wrap;
     }
 }
+
+/* ==========================================================================
+   COMPREHENSIVE TABLET (768px - 1024px) & MOBILE (<= 767px) ENHANCEMENTS
+   Covers Header Drawer, BuddyNext Shell/Profile, Inbox Messages, Chat,
+   Google Maps Popup/Modals, Live Stream, Live Ranking, Metaverse, Groups, PMPro
+   ========================================================================== */
+
+/* 1. Mobile & Tablet Drawer Extras (PMPro Membership Pill + GTranslate Flag Selector) */
+@media (max-width: 1023px) {
+    .pt-mobile-drawer-extras {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        margin: 8px 20px 24px;
+        padding: 14px 16px;
+        border-radius: 12px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+    }
+
+    .pt-mobile-drawer-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+
+    .pt-mobile-drawer-label {
+        font-size: 12px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #64748b;
+    }
+
+    .pt-mobile-drawer-extras .pt-member-level {
+        margin: 0 !important;
+        height: 32px;
+        padding: 0 12px;
+        font-size: 12.5px;
+    }
+
+    .pt-mobile-drawer-lang .pt-gt-menu {
+        right: 0;
+        left: auto;
+        min-width: 200px;
+        max-width: calc(100vw - 56px);
+        max-height: 260px;
+    }
+
+    /* Smooth drawer backdrop & safe-area bottom spacing */
+    .site-header .main-navigation .buddyx-mobile-menu,
+    .site-header-wrapper .main-navigation .buddyx-mobile-menu {
+        padding-bottom: calc(28px + env(safe-area-inset-bottom));
+    }
+
+    .site-header .main-navigation .buddyx-mobile-menu ul#primary-menu > li {
+        position: relative;
+        border-bottom: 1px solid rgba(226, 232, 240, 0.7);
+    }
+
+    .site-header .main-navigation .buddyx-mobile-menu ul#primary-menu > li:last-child {
+        border-bottom: none;
+    }
+
+    .site-header .main-navigation .buddyx-mobile-menu ul#primary-menu > li > a {
+        display: flex !important;
+        align-items: center;
+        gap: 10px;
+        min-height: 44px;
+        font-size: 13.5px !important;
+        padding: 11px 44px 11px 10px !important;
+    }
+
+    /* Fix legacy 3-column .pt-layout grid on <= 1024px */
+    .pt-layout {
+        grid-template-columns: 210px minmax(0, 1fr);
+    }
+}
+
+/* 2. Tablet Layout Refinement (768px - 1024px) */
+@media (min-width: 768px) and (max-width: 1024px) {
+    /* Header compactness so branding + actions never collide */
+    .site-header-wrapper .container {
+        padding-left: 18px !important;
+        padding-right: 18px !important;
+    }
+
+    /* BuddyNext Shell & Profile Tabs on Tablet */
+    .bn-app__main {
+        padding-inline: 16px;
+        min-width: 0;
+    }
+
+    .bn-navgroup .bn-tabs {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        flex-wrap: nowrap;
+    }
+
+    .bn-navgroup .bn-tabs::-webkit-scrollbar {
+        display: none;
+    }
+
+    .bn-navgroup .bn-tab {
+        flex: 0 0 auto;
+        white-space: nowrap;
+    }
+
+    /* Profile Chat Tab on Tablet: narrower sidebar so chat room stays roomy */
+    .pt-chat-wrapper {
+        grid-template-columns: 230px minmax(0, 1fr);
+        min-height: 500px;
+    }
+
+    /* Profile Inbox Messages on Tablet */
+    .pt-msg-body-box,
+    .pt-msg-locked-box,
+    .pt-msg-reply-bubble {
+        max-width: 94% !important;
+    }
+
+    /* BuddyPress Single Group Page on Tablet (< 992px): clean single column */
+    body.groups.single-item .site-wrapper.group-home {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 18px !important;
+    }
+
+    /* Metaverse Lobby on Tablet */
+    .pt-mv-lobby {
+        padding: 22px 18px 52px;
+    }
+
+    .pt-mv-hero {
+        padding: 24px 26px;
+    }
+
+    .pt-mv-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    /* Google Maps Place Popup & Dialogs on Tablet */
+    .gm-message-dialog,
+    .gm-picture-dialog,
+    .gm-video-dialog,
+    .gm-place-live-dialog,
+    .gm-login-dialog {
+        padding: 20px;
+    }
+
+    .gm-message-modal,
+    .gm-picture-modal,
+    .gm-video-modal {
+        max-width: min(640px, calc(100vw - 40px));
+        max-height: calc(100dvh - 40px);
+    }
+}
+
+/* 3. Mobile Layout Refinement (<= 767px) */
+@media (max-width: 767px) {
+    /* Header bar height & icon touch targets */
+    .site-header-wrapper {
+        min-height: 60px;
+    }
+
+    .site-header {
+        min-height: 60px;
+        padding-top: 6px;
+        padding-bottom: 6px;
+    }
+
+    .site-header .site-branding .site-title {
+        font-size: 18px;
+        line-height: 1.2;
+    }
+
+    .site-header .site-branding .site-description {
+        display: none;
+    }
+
+    /* Collapse 3-column .pt-layout */
+    .pt-layout {
+        grid-template-columns: minmax(0, 1fr);
+        min-height: auto;
+    }
+
+    .pt-sidebar-left {
+        border-right: none;
+        border-bottom: 1px solid #eceff5;
+    }
+
+    /* BuddyNext Hub Shell, Bottom Mobile Nav & Safe-Area Support */
+    .bn-app__main {
+        padding-inline: 10px !important;
+        padding-bottom: calc(78px + env(safe-area-inset-bottom)) !important;
+        min-width: 0;
+    }
+
+    .bn-mobile-nav {
+        padding-bottom: env(safe-area-inset-bottom);
+        height: calc(58px + env(safe-area-inset-bottom));
+        z-index: 9990;
+    }
+
+    /* BuddyNext Profile Hero & Swipeable Tabs Bar */
+    .bn-pf-hero {
+        border-radius: 14px;
+    }
+
+    .bn-navgroup {
+        max-width: 100%;
+        overflow: hidden;
+    }
+
+    .bn-navgroup .bn-tabs {
+        display: flex;
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        overflow-y: hidden;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        gap: 2px;
+        padding-inline: 4px;
+    }
+
+    .bn-navgroup .bn-tabs::-webkit-scrollbar {
+        display: none;
+    }
+
+    .bn-navgroup .bn-tab {
+        flex: 0 0 auto;
+        white-space: nowrap;
+        font-size: 13px;
+        padding: 10px 12px !important;
+    }
+
+    /* Hide desktop chevron scroll buttons on touch mobile so tabs have 100% width */
+    .bn-navgroup__nav {
+        display: none !important;
+    }
+
+    /* Profile Inbox Messages Tab (/members/{user}/messages/) */
+    .pt-inbox-toolbar {
+        flex-direction: column;
+        align-items: stretch !important;
+        padding: 12px !important;
+        gap: 10px !important;
+    }
+
+    .pt-inbox-title-row {
+        justify-content: space-between;
+    }
+
+    .pt-inbox-filters {
+        display: flex;
+        width: 100%;
+        gap: 6px;
+    }
+
+    .pt-inbox-filter-btn {
+        flex: 1 1 0;
+        text-align: center;
+        justify-content: center;
+        padding: 6px 8px !important;
+        font-size: 12px !important;
+    }
+
+    .pt-msg-card {
+        padding: 12px 13px !important;
+        border-radius: 12px !important;
+    }
+
+    .pt-msg-header {
+        flex-wrap: wrap;
+        gap: 8px !important;
+    }
+
+    .pt-msg-right-meta {
+        flex-direction: row !important;
+        align-items: center !important;
+        justify-content: space-between;
+        width: 100%;
+        padding-top: 4px;
+        border-top: 1px solid #f1f5f9;
+    }
+
+    .pt-msg-body-box,
+    .pt-msg-locked-box,
+    .pt-msg-reply-bubble {
+        max-width: 100% !important;
+        width: 100% !important;
+        box-sizing: border-box;
+    }
+
+    .pt-msg-locked-cta {
+        flex-direction: column;
+        align-items: stretch !important;
+        gap: 8px !important;
+    }
+
+    .pt-msg-upgrade-btn {
+        text-align: center;
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+        padding: 7px 12px !important;
+    }
+
+    .pt-msg-reply-input {
+        font-size: 16px !important; /* Prevent iOS Safari auto-zoom on focus */
+    }
+
+    /* Profile Chat Tab */
+    .pt-chat-wrapper {
+        border-radius: 12px;
+        overflow: hidden;
+    }
+
+    .pt-chat-sidebar {
+        max-height: 195px;
+    }
+
+    .pt-chat-user-item {
+        padding: 10px 12px;
+    }
+
+    .pt-chat-main {
+        min-height: 380px;
+        max-height: 480px;
+    }
+
+    .pt-chat-messages {
+        padding: 12px;
+    }
+
+    .pt-chat-msg-row {
+        max-width: 88%;
+    }
+
+    .pt-chat-composer {
+        padding: 10px 12px;
+    }
+
+    .pt-chat-input {
+        font-size: 16px !important; /* Prevent iOS Safari auto-zoom */
+    }
+
+    /* Profile Balance Tab */
+    .pt-bn-balance-panel .pt-bal-actions {
+        width: 100%;
+    }
+
+    .pt-bn-balance-panel .pt-bal-actions > a {
+        flex: 1 1 auto;
+        justify-content: center;
+    }
+
+    /* Profile Friend Tab */
+    .pt-fr-card {
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+
+    .pt-fr-actions {
+        width: 100%;
+        justify-content: flex-end;
+    }
+
+    /* Google Maps Home Page: Bottom-sheet style Place Popup & Mobile Modals */
+    .google-map-container #map {
+        height: calc(100vh - 60px);
+        height: calc(100dvh - 60px);
+    }
+
+    .google-map-container .result-wrapper {
+        width: calc(100vw - 24px);
+        max-width: calc(100vw - 24px);
+        margin-top: 112px;
+    }
+
+    .google-map-container .gm-place-popup {
+        position: fixed !important;
+        left: 0 !important;
+        right: 0 !important;
+        bottom: 0 !important;
+        top: auto !important;
+        width: 100vw !important;
+        max-width: 100vw !important;
+        height: auto !important;
+        max-height: 76dvh !important;
+        border-radius: 18px 18px 0 0 !important;
+        box-shadow: 0 -8px 30px rgba(15, 23, 42, 0.22) !important;
+        z-index: 10020 !important;
+        padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    .gm-popup-tabs {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+    }
+
+    .gm-popup-tabs::-webkit-scrollbar {
+        display: none;
+    }
+
+    .gm-popup-tab {
+        white-space: nowrap;
+        min-height: 42px;
+        font-size: 12.5px;
+    }
+
+    .gm-message-dialog,
+    .gm-picture-dialog,
+    .gm-video-dialog,
+    .gm-place-live-dialog,
+    .gm-login-dialog {
+        padding: 10px !important;
+        align-items: flex-end;
+    }
+
+    .gm-message-modal,
+    .gm-picture-modal,
+    .gm-video-modal,
+    .gm-place-live-modal,
+    .gm-login-dialog-content {
+        width: 100% !important;
+        max-width: 100% !important;
+        max-height: calc(100dvh - 24px) !important;
+        border-radius: 16px 16px 12px 12px !important;
+    }
+
+    .gm-message-field input,
+    .gm-message-field textarea {
+        font-size: 16px !important; /* Prevent iOS zoom */
+    }
+
+    .gm-message-actions {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .gm-message-actions button {
+        flex: 1 1 auto;
+        min-height: 42px;
+        justify-content: center;
+    }
+
+    /* Lightbox navigation buttons easy to tap on mobile */
+    .gm-lightbox-nav {
+        width: 40px !important;
+        height: 40px !important;
+    }
+
+    /* Live Stream (/video/) Paywall & Modals on Mobile */
+    .ptlive-paywall-overlay {
+        padding: 12px;
+    }
+
+    .ptlive-paywall-card {
+        padding: 18px 14px;
+    }
+
+    .ptlive-paywall-card h3 {
+        font-size: 16px;
+    }
+
+    .ptlive-paywall-actions {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .ptlive-paywall-actions .ptlive-btn {
+        width: 100%;
+        justify-content: center;
+    }
+
+    .ptlive-paid-fee-wrap {
+        padding-left: 0;
+        max-width: 100%;
+    }
+
+    /* Live Ranking (/live-ranking/) floating tools safe placement on Mobile */
+    .ptlr-float-tools {
+        top: auto !important;
+        bottom: calc(16px + env(safe-area-inset-bottom));
+        right: 10px;
+        flex-direction: row;
+        background: rgba(255, 255, 255, 0.94);
+        padding: 5px 8px;
+        border-radius: 999px;
+        box-shadow: 0 4px 16px rgba(15, 23, 42, 0.16);
+        border: 1px solid #e2e8f0;
+    }
+
+    /* First-login Owner Guide Modal on Mobile */
+    .pt-owner-guide-overlay {
+        padding: 10px !important;
+        align-items: flex-end !important;
+    }
+
+    .pt-owner-guide-modal {
+        max-height: 88dvh !important;
+        border-radius: 16px !important;
+    }
+
+    .pt-owner-guide-header {
+        padding: 16px 16px 12px !important;
+    }
+
+    .pt-owner-guide-body {
+        padding: 14px 16px !important;
+    }
+
+    .pt-owner-guide-footer {
+        padding: 12px 16px calc(16px + env(safe-area-inset-bottom)) !important;
+    }
+}
+
+/* 4. Extra-Small Phones (<= 420px: iPhone SE / Mini / compact Android) */
+@media (max-width: 420px) {
+    .site-header .site-branding img {
+        max-width: 124px;
+        max-height: 38px;
+    }
+
+    .google-map-container .map-search-box {
+        left: 8px;
+        width: calc(100vw - 16px);
+    }
+
+    .google-map-container .map-search-box .find-btn,
+    .google-map-container .map-search-box .ai-search-btn {
+        width: 36px;
+        min-width: 36px;
+        flex: 0 0 36px;
+    }
+
+    .google-map-container .map-search-box .directions-open-btn {
+        width: 34px;
+        min-width: 34px;
+        flex: 0 0 34px;
+    }
+
+    .google-map-container .top-categories {
+        left: 8px !important;
+        right: 8px !important;
+    }
+
+    /* BuddyPress Groups Grid: 1 column on very narrow phones so group titles don't clip */
+    #groups-list.pt-fc2-groups-grid,
+    body.bp-user #groups-list.pt-fc2-groups-grid {
+        grid-template-columns: minmax(0, 1fr) !important;
+    }
+
+    /* BuddyNext Connections Grid: 1 column on <= 380px */
+    .bn-connections-grid {
+        grid-template-columns: minmax(0, 1fr) !important;
+    }
+
+    /* Livestream Gift Options: clean full-width rows if labels are long */
+    .ptlive-gift-selector .btn-gift-send {
+        grid-column: 1 / -1;
+    }
+}

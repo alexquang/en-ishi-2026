@@ -317,7 +317,98 @@ function buddyx_child_enqueue_styles()
     }
 }
 
-add_action('wp_enqueue_scripts', 'buddyx_child_enqueue_styles');
+add_action('wp_enqueue_scripts', 'buddyx_child_enqueue_styles', 30);
+
+/**
+ * Hiển thị nút gói thành viên (PMPro Level) + bộ chọn ngôn ngữ (GTranslate)
+ * bên trong Mobile/Tablet Drawer Menu (.buddyx-mobile-menu) khi màn hình <= 1023px.
+ */
+add_action('buddyx_mobile_menu_actions', static function () {
+    ?>
+    <div class="pt-mobile-drawer-extras">
+        <?php
+        if (is_user_logged_in() && !current_user_can('administrator')) {
+            $pt_level_name = function_exists('pt_get_member_level_name') ? (string) pt_get_member_level_name() : 'Free';
+            $pt_level_id   = 0;
+            if (function_exists('pmpro_getMembershipLevelsForUser')) {
+                $pt_user_levels = pmpro_getMembershipLevelsForUser(get_current_user_id());
+                if (!empty($pt_user_levels) && is_array($pt_user_levels)) {
+                    $pt_first_lvl = reset($pt_user_levels);
+                    if (!empty($pt_first_lvl->id)) {
+                        $pt_level_id = (int) $pt_first_lvl->id;
+                    }
+                }
+            }
+            $pt_level_icon  = function_exists('enishi_get_membership_level_icon_data')
+                ? enishi_get_membership_level_icon_data($pt_level_name, $pt_level_id)
+                : null;
+            $pt_account_url = (function_exists('pmpro_url') && pmpro_url('account'))
+                ? pmpro_url('account')
+                : home_url('/membership-account/');
+            $pt_pill_classes = 'pt-member-level' . ($pt_level_icon ? ' is-level-' . sanitize_html_class($pt_level_icon['key']) : '');
+            $pt_pill_style   = $pt_level_icon ? sprintf('--pt-pill-bg:%s;', esc_attr($pt_level_icon['ico_bg'])) : '';
+            ?>
+            <div class="pt-mobile-drawer-row">
+                <span class="pt-mobile-drawer-label"><?php esc_html_e('Membership', 'buddyx-child'); ?></span>
+                <div class="<?php echo esc_attr($pt_pill_classes); ?>"<?php echo $pt_pill_style ? ' style="' . $pt_pill_style . '"' : ''; ?>>
+                    <a href="<?php echo esc_url($pt_account_url); ?>">
+                        <?php if ($pt_level_icon) : ?>
+                            <span class="pt-member-level-ico" aria-hidden="true"><?php echo $pt_level_icon['svg']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
+                        <?php else : ?>
+                            <i class="fa-solid fa-medal" aria-hidden="true"></i>
+                        <?php endif; ?>
+                        <span><?php echo esc_html($pt_level_name); ?></span>
+                    </a>
+                </div>
+            </div>
+            <?php
+        }
+        ?>
+        <div class="pt-mobile-drawer-row">
+            <span class="pt-mobile-drawer-label"><?php esc_html_e('Language', 'buddyx-child'); ?></span>
+            <div class="pt-mobile-drawer-lang">
+                <?php
+                if (shortcode_exists('gtranslate')) {
+                    echo do_shortcode('[gtranslate]');
+                } else {
+                    echo '<div class="gtranslate_wrapper"></div>';
+                }
+                ?>
+            </div>
+        </div>
+    </div>
+    <?php
+}, 20);
+
+/**
+ * Tinh chỉnh thanh điều hướng đáy (.bn-mobile-nav) trên Mobile cho khớp với hệ thống hiện tại:
+ * Thay mục Spaces (đã ẩn) bằng Explore / Groups, đồng bộ active state trên trang Profile.
+ */
+add_filter('buddynext_mobile_nav_items', static function ($items) {
+    if (!is_array($items)) {
+        return $items;
+    }
+    $req_path = trim((string) wp_parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH), '/');
+    foreach ($items as $idx => $item) {
+        if (!is_array($item)) {
+            continue;
+        }
+        $key = (string) ($item['key'] ?? '');
+        if ($key === 'spaces') {
+            $items[$idx] = [
+                'key'   => 'explore',
+                'url'   => class_exists('\\BuddyNext\\Core\\PageRouter') ? \BuddyNext\Core\PageRouter::explore_url() : home_url('/activity/explore/'),
+                'icon'  => 'globe',
+                'label' => __('Explore', 'buddynext'),
+                'show'  => true,
+            ];
+        }
+        if ($key === 'notifications' && strpos($req_path, 'members/') === 0 && strpos($req_path, '/messages') !== false) {
+            // Keep Alerts accessible; Messages is directly on Profile tabs
+        }
+    }
+    return $items;
+}, 99);
 
 if (get_stylesheet() !== get_template()) {
     add_filter(
