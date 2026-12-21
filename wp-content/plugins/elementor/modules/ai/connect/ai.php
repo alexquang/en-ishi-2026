@@ -482,7 +482,7 @@ class Ai extends Library {
 		);
 
 		if ( $image_file !== $final_path ) {
-			wp_delete_file( $final_path );
+			unlink( $final_path );
 		}
 
 		return $result;
@@ -601,7 +601,7 @@ class Ai extends Library {
 		// make sure the temp file is deleted on shutdown
 		register_shutdown_function( function () use ( $temp_file ) {
 			if ( file_exists( $temp_file ) ) {
-				wp_delete_file( $temp_file );
+				unlink( $temp_file );
 			}
 		} );
 		return $temp_file;
@@ -787,7 +787,7 @@ class Ai extends Library {
 			$context['features']['subscriptions'] = [ 'Pro' ];
 		}
 
-		if ( Plugin::instance()->experiments->is_feature_active( 'container' ) ) {
+		if ( Plugin::instance()->experiments->get_active_features()['nested-elements'] ) {
 			$context['features']['supportedFeatures'][] = 'Nested';
 		}
 

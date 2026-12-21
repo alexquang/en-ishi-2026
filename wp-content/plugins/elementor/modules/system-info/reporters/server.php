@@ -477,7 +477,7 @@ class Server extends Base {
 		return [
 			'exists' => true,
 			'read' => is_readable( $path ),
-			'write' => wp_is_writable( $path ),
+			'write' => is_writeable( $path ),
 			'execute' => is_executable( $path ),
 		];
 	}

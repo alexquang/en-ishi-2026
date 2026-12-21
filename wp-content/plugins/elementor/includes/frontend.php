@@ -1426,7 +1426,7 @@ class Frontend extends App {
 			],
 			'i18n' => [
 				'shareOnFacebook' => esc_html__( 'Share on Facebook', 'elementor' ),
-				'shareOnX' => esc_html__( 'Share on X', 'elementor' ),
+				'shareOnTwitter' => esc_html__( 'Share on Twitter', 'elementor' ),
 				'pinIt' => esc_html__( 'Pin it', 'elementor' ),
 				'download' => esc_html__( 'Download', 'elementor' ),
 				'downloadImage' => esc_html__( 'Download image', 'elementor' ),
@@ -1560,7 +1560,7 @@ class Frontend extends App {
 		}
 
 		if ( is_singular() ) {
-			return $parts['main'] . '<div id="more-' . absint( $post->ID ) . '"></div>' . $parts['extended'];
+			return $parts['main'] . '<div id="more-' . $post->ID . '"></div>' . $parts['extended'];
 		}
 
 		if ( empty( $parts['more_text'] ) ) {
@@ -1569,22 +1569,17 @@ class Frontend extends App {
 
 		$more_link_text = sprintf(
 			'<span aria-label="%1$s">%2$s</span>',
-			esc_attr(
-				sprintf(
-					/* translators: %s: Current post name. */
-					__( 'Continue reading %s', 'elementor' ),
-					wp_strip_all_tags( get_the_title() )
-				)
+			sprintf(
+				/* translators: %s: Current post name. */
+				__( 'Continue reading %s', 'elementor' ),
+				the_title_attribute( [
+					'echo' => false,
+				] )
 			),
 			$parts['more_text']
 		);
 
-		$more_link = sprintf(
-			' <a href="%s#more-%s" class="more-link elementor-more-link">%s</a>',
-			esc_url( get_permalink() ),
-			absint( $post->ID ),
-			$more_link_text
-		);
+		$more_link = sprintf( ' <a href="%s#more-%s" class="more-link elementor-more-link">%s</a>', get_permalink(), $post->ID, $more_link_text );
 
 		/**
 		 * The content "more" link.

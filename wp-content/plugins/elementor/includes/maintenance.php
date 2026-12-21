@@ -1,7 +1,6 @@
 <?php
 namespace Elementor;
 
-use Elementor\App\Modules\Onboarding\Onboarding_Entry;
 use Elementor\Core\Kits\Manager;
 use Elementor\Core\Upgrade\Manager as Upgrade_Manager;
 
@@ -38,17 +37,11 @@ class Maintenance {
 		flush_rewrite_rules();
 
 		if ( is_multisite() && $network_wide ) {
-			$site_ids = get_sites( [
-				'fields' => 'ids',
-			] );
-
-			static::create_default_kit( $site_ids );
-
-			foreach ( $site_ids as $site_id ) {
-				switch_to_blog( $site_id );
-				Onboarding_Entry::mark_activation();
-				restore_current_blog();
-			}
+			static::create_default_kit(
+				get_sites( [
+					'fields' => 'ids',
+				] )
+			);
 
 			return;
 		}
@@ -56,7 +49,7 @@ class Maintenance {
 		static::create_default_kit();
 		static::insert_defaults_options();
 
-		Onboarding_Entry::mark_activation();
+		set_transient( 'elementor_activation_redirect', true, MINUTE_IN_SECONDS );
 	}
 
 	public static function insert_defaults_options() {
@@ -73,6 +66,10 @@ class Maintenance {
 		}
 	}
 
+	public static function deactivation() {
+		Api::get_deactivation_data();
+	}
+
 	/**
 	 * Uninstall Elementor.
 	 *
@@ -86,6 +83,8 @@ class Maintenance {
 	 */
 	public static function uninstall() {
 		wp_clear_scheduled_hook( 'elementor/tracker/send_event' );
+
+		Api::get_uninstalled_data();
 	}
 
 	/**
@@ -99,6 +98,7 @@ class Maintenance {
 	 */
 	public static function init() {
 		register_activation_hook( ELEMENTOR_PLUGIN_BASE, [ __CLASS__, 'activation' ] );
+		register_deactivation_hook( ELEMENTOR_PLUGIN_BASE, [ __CLASS__, 'deactivation' ] );
 		register_uninstall_hook( ELEMENTOR_PLUGIN_BASE, [ __CLASS__, 'uninstall' ] );
 
 		add_action( 'wpmu_new_blog', function ( $site_id ) {

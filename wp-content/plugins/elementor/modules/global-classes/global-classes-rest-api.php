@@ -66,7 +66,7 @@ class Global_Classes_REST_API {
 			[
 				'methods' => 'GET',
 				'callback' => fn( $request ) => $this->route_wrapper( fn() => $this->all( $request ) ),
-				'permission_callback' => fn() => current_user_can( 'edit_posts' ),
+				'permission_callback' => fn() => is_user_logged_in(),
 				'args' => [
 					'context' => [
 						'type' => 'string',
@@ -85,7 +85,7 @@ class Global_Classes_REST_API {
 			[
 				'methods' => 'GET',
 				'callback' => fn( $request ) => $this->route_wrapper( fn() => $this->styles_for_post( $request ) ),
-				'permission_callback' => fn( $request ) => $this->can_read_post_styles( $request ),
+				'permission_callback' => fn() => is_user_logged_in(),
 				'args' => [
 					'context' => [
 						'type' => 'string',
@@ -108,7 +108,7 @@ class Global_Classes_REST_API {
 			[
 				'methods' => 'GET',
 				'callback' => fn( $request ) => $this->route_wrapper( fn() => $this->styles_by_ids( $request ) ),
-				'permission_callback' => fn() => current_user_can( 'edit_posts' ),
+				'permission_callback' => fn() => is_user_logged_in(),
 				'args' => [
 					'context' => [
 						'type' => 'string',
@@ -226,12 +226,6 @@ class Global_Classes_REST_API {
 		] );
 	}
 
-	private function can_read_post_styles( \WP_REST_Request $request ): bool {
-		$post_id = (int) $request->get_param( 'post_id' );
-
-		return current_user_can( 'edit_posts' ) && current_user_can( 'read_post', $post_id );
-	}
-
 	private function all( \WP_REST_Request $request ) {
 		$context = $request->get_param( 'context' );
 		$is_preview = Global_Classes_Repository::CONTEXT_PREVIEW === $context;
@@ -262,7 +256,7 @@ class Global_Classes_REST_API {
 		$repository = $this->get_repository()->set_preview( $is_preview );
 		$global_order = array_keys( $repository->all_labels() );
 		$filtered_order = array_values( array_intersect( $global_order, $document_class_ids ) );
-		$items = $repository->get_by_ids( $filtered_order );
+		$items = $repository->get_by_ids( $document_class_ids );
 
 		$result = [];
 
@@ -290,7 +284,7 @@ class Global_Classes_REST_API {
 		$repository = $this->get_repository()->set_preview( $is_preview );
 		$global_order = array_keys( $repository->all_labels() );
 		$filtered_order = array_values( array_intersect( $global_order, $requested_ids ) );
-		$items = $repository->get_by_ids( $filtered_order );
+		$items = $repository->get_by_ids( $requested_ids );
 
 		$result = [];
 

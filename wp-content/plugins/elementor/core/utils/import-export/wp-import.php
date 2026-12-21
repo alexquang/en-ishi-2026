@@ -2,7 +2,6 @@
 namespace Elementor\Core\Utils\ImportExport;
 
 use Elementor\Core\Utils\ImportExport\Parsers\WXR_Parser;
-use Elementor\Utils;
 use WP_Error;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -28,7 +27,7 @@ if ( ! class_exists( 'WP_Importer' ) ) {
 	$class_wp_importer = ABSPATH . 'wp-admin/includes/class-wp-importer.php';
 
 	if ( file_exists( $class_wp_importer ) ) {
-		require_once $class_wp_importer;
+		require $class_wp_importer;
 	}
 }
 
@@ -1071,7 +1070,7 @@ class WP_Import extends \WP_Importer {
 		] );
 
 		if ( is_wp_error( $remote_response ) ) {
-			wp_delete_file( $tmp_file_name );
+			@unlink( $tmp_file_name );
 
 			return new WP_Error( 'import_file_error', sprintf( /* translators: 1: WordPress error message, 2: WordPress error code. */ esc_html__( 'Request failed due to an error: %1$s (%2$s)', 'elementor' ), esc_html( $remote_response->get_error_message() ), esc_html( $remote_response->get_error_code() ) ) );
 		}
@@ -1080,7 +1079,7 @@ class WP_Import extends \WP_Importer {
 
 		// Make sure the fetch was successful.
 		if ( 200 !== $remote_response_code ) {
-			wp_delete_file( $tmp_file_name );
+			@unlink( $tmp_file_name );
 
 			return new WP_Error( 'import_file_error', sprintf( /* translators: 1: HTTP error message, 2: HTTP error code. */ esc_html__( 'Remote server returned the following unexpected result: %1$s (%2$s)', 'elementor' ), get_status_header_desc( $remote_response_code ), esc_html( $remote_response_code ) ) );
 		}
@@ -1089,7 +1088,7 @@ class WP_Import extends \WP_Importer {
 
 		// Request failed.
 		if ( ! $headers ) {
-			wp_delete_file( $tmp_file_name );
+			@unlink( $tmp_file_name );
 
 			return new WP_Error( 'import_file_error', esc_html__( 'Remote server did not respond', 'elementor' ) );
 		}
@@ -1097,20 +1096,20 @@ class WP_Import extends \WP_Importer {
 		$filesize = (int) filesize( $tmp_file_name );
 
 		if ( 0 === $filesize ) {
-			wp_delete_file( $tmp_file_name );
+			@unlink( $tmp_file_name );
 
 			return new WP_Error( 'import_file_error', esc_html__( 'Zero size file downloaded', 'elementor' ) );
 		}
 
 		if ( ! isset( $headers['content-encoding'] ) && isset( $headers['content-length'] ) && $filesize !== (int) $headers['content-length'] ) {
-			wp_delete_file( $tmp_file_name );
+			@unlink( $tmp_file_name );
 
 			return new WP_Error( 'import_file_error', esc_html__( 'Downloaded file has incorrect size', 'elementor' ) );
 		}
 
 		$max_size = (int) apply_filters( 'import_attachment_size_limit', self::DEFAULT_IMPORT_ATTACHMENT_SIZE_LIMIT );
 		if ( ! empty( $max_size ) && $filesize > $max_size ) {
-			wp_delete_file( $tmp_file_name );
+			@unlink( $tmp_file_name );
 
 			/* translators: %s: Max file size. */
 			return new WP_Error( 'import_file_error', sprintf( esc_html__( 'Remote file is too large, limit is %s', 'elementor' ), size_format( $max_size ) ) );
@@ -1159,7 +1158,7 @@ class WP_Import extends \WP_Importer {
 		$move_new_file = copy( $tmp_file_name, $new_file );
 
 		if ( ! $move_new_file ) {
-			wp_delete_file( $tmp_file_name );
+			@unlink( $tmp_file_name );
 
 			return new WP_Error( 'import_file_error', esc_html__( 'The uploaded file could not be moved', 'elementor' ) );
 		}
@@ -1167,7 +1166,7 @@ class WP_Import extends \WP_Importer {
 		// Set correct file permissions.
 		$stat = stat( dirname( $new_file ) );
 		$perms = $stat['mode'] & 0000666;
-		Utils::get_wp_filesystem()->chmod( $new_file, $perms );
+		chmod( $new_file, $perms );
 
 		$upload = [
 			'file' => $new_file,

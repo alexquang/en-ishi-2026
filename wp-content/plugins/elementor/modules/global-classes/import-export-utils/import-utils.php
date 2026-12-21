@@ -3,14 +3,12 @@
 namespace Elementor\Modules\GlobalClasses\ImportExportUtils;
 
 use Elementor\App\Modules\ImportExportCustomization\Utils as ImportExportUtils;
-use Elementor\Core\Kits\Documents\Kit;
-use Elementor\Modules\AtomicWidgets\Parsers\Style_Parser;
-use Elementor\Modules\AtomicWidgets\PropTypeMigrations\Migrations_Orchestrator;
-use Elementor\Modules\AtomicWidgets\Styles\Style_Schema;
-use Elementor\Modules\DesignSystemSync\Classes\Global_Classes_Sync_Map;
 use Elementor\Modules\GlobalClasses\Global_Class_Post;
 use Elementor\Modules\GlobalClasses\Global_Classes_Repository;
 use Elementor\Modules\GlobalClasses\Global_Classes_REST_API;
+use Elementor\Modules\AtomicWidgets\Parsers\Style_Parser;
+use Elementor\Modules\AtomicWidgets\Styles\Style_Schema;
+use Elementor\Modules\AtomicWidgets\PropTypeMigrations\Migrations_Orchestrator;
 use Elementor\Plugin;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -48,6 +46,9 @@ class Import_Utils {
 
 		$conflict_resolution = $options['conflict_resolution'] ?? self::DEFAULT_CONFLICT_RESOLUTION;
 
+		$classes_repository = Global_Classes_Repository::make( $active_kit );
+		$classes_repository->set_preview( false );
+
 		$imported_classes_order = json_decode( file_get_contents( $order_file ), true );
 
 		if ( ! is_array( $imported_classes_order ) ) {
@@ -62,7 +63,7 @@ class Import_Utils {
 		$wpdb->query( 'START TRANSACTION' );
 
 		try {
-			[ 'result' => $result, 'changes' => $changes ] = self::do_import( $active_kit, $classes_dir, $imported_classes_order, $conflict_resolution );
+			[ 'result' => $result, 'changes' => $changes ] = self::do_import( $classes_repository, $classes_dir, $imported_classes_order, $conflict_resolution );
 			$wpdb->query( 'COMMIT' );
 		} catch ( \Throwable $e ) {
 			$wpdb->query( 'ROLLBACK' );
@@ -80,7 +81,7 @@ class Import_Utils {
 	}
 
 	private static function do_import(
-		Kit $active_kit,
+		Global_Classes_Repository $classes_repository,
 		string $classes_dir,
 		array $imported_classes_order,
 		string $conflict_resolution
@@ -89,32 +90,20 @@ class Import_Utils {
 		$added_classes_labels = [];
 		$modified_classes = [];
 		$deleted_classes = [];
-		$touched_sync_items = [];
 
-		$classes_repository_preview = Global_Classes_Repository::make( $active_kit )->set_preview( true );
-		$classes_repository_frontend = Global_Classes_Repository::make( $active_kit )->set_preview( false );
-
-		$previous_preview_order = $classes_repository_preview->get_order();
-		$previous_frontend_order = $classes_repository_frontend->get_order();
-		$order_set = array_flip( array_unique( array_merge( $previous_preview_order, $previous_frontend_order ) ) );
+		$previous_order = $classes_repository->get_order();
+		$order_set = array_flip( $previous_order );
 		$style_parser = Style_Parser::make( Style_Schema::get() );
 		$classes_dir = rtrim( $classes_dir, '/' );
 
 		if ( 'override-all' === $conflict_resolution ) {
-			$deleted_classes = array_unique( array_merge( $previous_preview_order, $previous_frontend_order ) );
-			$classes_repository_preview->delete_all();
-			$classes_repository_frontend->delete_all();
-			$previous_preview_order = [];
-			$previous_frontend_order = [];
+			$deleted_classes = $previous_order;
+			$classes_repository->delete_all();
+			$previous_order = [];
 			$order_set = [];
 		}
 
-		$all_labels = array_merge(
-			$classes_repository_frontend->all_labels(),
-			$classes_repository_preview->all_labels()
-		);
-
-		$label_to_id_map = self::build_label_to_id_map_from_labels( $all_labels );
+		$label_to_id_map = self::build_label_to_id_map_from_labels( $classes_repository->all_labels() );
 
 		$result = self::EMPTY_RESULT;
 
@@ -174,7 +163,6 @@ class Import_Utils {
 				$existing_id = $label_to_id_map[ strtolower( $import_entry['label'] ) ];
 				self::replace_existing_class( $existing_id, $sanitized_item );
 
-				$touched_sync_items[ $existing_id ] = [ 'sync_to_v3' => ! empty( $sanitized_item['sync_to_v3'] ) ];
 				$modified_classes[] = $existing_id;
 				$result['replaced'][] = [
 					'import_entry' => $import_entry,
@@ -201,7 +189,6 @@ class Import_Utils {
 			}
 
 			self::create_new_class( $sanitized_item );
-			$touched_sync_items[ $new_id ] = [ 'sync_to_v3' => ! empty( $sanitized_item['sync_to_v3'] ) ];
 			$order_set[ $new_id ] = true;
 			$added_classes_order[] = $new_id;
 			$added_classes_labels[ $new_id ] = $sanitized_item['label'];
@@ -229,13 +216,8 @@ class Import_Utils {
 		$has_changes = ! empty( $added_classes_order ) || ! empty( $modified_classes ) || ! empty( $deleted_classes );
 
 		if ( $has_changes ) {
-			$new_preview_order = array_merge( $added_classes_order, $previous_preview_order );
-			$new_frontend_order = array_merge( $added_classes_order, $previous_frontend_order );
-
-			$classes_repository_preview->update_order_and_labels( $new_preview_order, $added_classes_labels );
-			$classes_repository_frontend->update_order_and_labels( $new_frontend_order, $added_classes_labels );
-
-			Global_Classes_Sync_Map::make( $active_kit )->apply_changes( $touched_sync_items, $deleted_classes );
+			$new_order = array_merge( $added_classes_order, $previous_order );
+			$classes_repository->update_order_and_labels( $new_order, $added_classes_labels );
 
 			$changes = [
 				'added' => $added_classes_order,

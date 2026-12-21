@@ -109,6 +109,9 @@ define('GEMINI_API_KEY', 'AQ.Ab8RN6IW_wrAedX_ZadZqlV7syF96Vsuz4Go5FYIZnKywelh1w'
 
 /* Add any custom values between this line and the "stop editing" line. */
 
+define( 'WP_CACHE', true );
+define( 'WPCACHEHOME', __DIR__ . '/wp-content/plugins/wp-super-cache/' );
+
 /* Server-only secrets (Stripe keys, ...). File is gitignored, create it on each server. */
 if (file_exists(__DIR__ . '/wp-config-local.php')) {
     require_once __DIR__ . '/wp-config-local.php';

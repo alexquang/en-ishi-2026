@@ -10,7 +10,6 @@ use Elementor\Core\Files\File_Types\Zip;
 use Elementor\Core\Files\Fonts\Google_Font;
 use Elementor\Core\Utils\Exceptions;
 use Elementor\Fonts;
-use Elementor\Utils;
 use Elementor\User;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -197,9 +196,7 @@ class Uploads_Manager extends Base_Object {
 	/**
 	 * Handle Elementor WP Media Upload
 	 *
-	 * Runs on `wp_handle_upload_prefilter` and `wp_handle_sideload_prefilter`.
-	 * Validates any Elementor upload (`is_elementor_upload()`), not only
-	 * `uploadTypeCaller=elementor-wp-media-upload`.
+	 * Runs on the 'wp_handle_upload_prefilter' filter.
 	 *
 	 * @since 3.2.0
 	 * @access public
@@ -209,7 +206,7 @@ class Uploads_Manager extends Base_Object {
 	 */
 	public function handle_elementor_wp_media_upload( $file ) {
 		// If it isn't a file uploaded by Elementor, we do not intervene.
-		if ( ! $this->is_elementor_upload() ) {
+		if ( ! $this->is_elementor_wp_media_upload() ) {
 			return $file;
 		}
 
@@ -340,7 +337,7 @@ class Uploads_Manager extends Base_Object {
 		if ( is_dir( $path ) ) {
 			$this->remove_directory_with_files( $path );
 		} elseif ( is_file( $path ) ) {
-			wp_delete_file( $path );
+			unlink( $path );
 		}
 	}
 
@@ -726,18 +723,17 @@ class Uploads_Manager extends Base_Object {
 	 * @return bool
 	 */
 	private function remove_directory_with_files( $dir ) {
-		$wp_filesystem = Utils::get_wp_filesystem();
 		$dir_iterator = new \RecursiveDirectoryIterator( $dir, \RecursiveDirectoryIterator::SKIP_DOTS );
 
 		foreach ( new \RecursiveIteratorIterator( $dir_iterator, \RecursiveIteratorIterator::CHILD_FIRST ) as $name => $item ) {
 			if ( is_dir( $name ) ) {
-				$wp_filesystem->rmdir( $name );
+				rmdir( $name );
 			} elseif ( is_file( $name ) ) {
-				wp_delete_file( $name );
+				unlink( $name );
 			}
 		}
 
-		return $wp_filesystem->rmdir( $dir );
+		return rmdir( $dir );
 	}
 
 	/**
@@ -770,7 +766,6 @@ class Uploads_Manager extends Base_Object {
 
 		add_filter( 'upload_mimes', [ $this, 'support_unfiltered_elementor_file_uploads' ] );
 		add_filter( 'wp_handle_upload_prefilter', [ $this, 'handle_elementor_wp_media_upload' ] );
-		add_filter( 'wp_handle_sideload_prefilter', [ $this, 'handle_elementor_wp_media_upload' ] );
 		add_filter( 'wp_check_filetype_and_ext', [ $this, 'check_filetype_and_ext' ], 10, 4 );
 
 		// Ajax.
