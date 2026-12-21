@@ -664,11 +664,11 @@ body.membership-account-page .site-sub-header {
     display: flex;
     align-items: center;
     flex-wrap: nowrap;
-    gap: 8px;
+    gap: 4px;
   }
 
   .site-header .main-navigation ul#primary-menu > li {
-    margin: 0 4px !important;
+    margin: 0 2px !important;
     display: inline-flex;
     align-items: center;
     position: relative;
@@ -678,9 +678,9 @@ body.membership-account-page .site-sub-header {
   .site-header .main-navigation ul#primary-menu > li > a {
     text-transform: uppercase !important;
     font-weight: 700 !important;
-    font-size: 13.5px !important;
-    letter-spacing: 0.045em;
-    padding: 22px 14px !important;
+    font-size: 13px !important;
+    letter-spacing: 0.04em;
+    padding: 12px 10px !important;
     white-space: nowrap;
     transition: color 0.2s ease;
     box-shadow: none !important;
@@ -744,17 +744,17 @@ body.membership-account-page .site-sub-header {
 
 @media (min-width: 768px) and (max-width: 1200px) {
   .site-header .main-navigation ul#primary-menu {
-    gap: 2px;
+    gap: 0;
   }
 
   .site-header .main-navigation ul#primary-menu > li {
-    margin: 0 2px !important;
+    margin: 0 1px !important;
   }
 
   .site-header .main-navigation ul#primary-menu > li > a {
-    font-size: 12.5px !important;
-    padding: 20px 9px !important;
-    letter-spacing: 0.03em;
+    font-size: 12px !important;
+    padding: 10px 7px !important;
+    letter-spacing: 0.025em;
   }
 }
 

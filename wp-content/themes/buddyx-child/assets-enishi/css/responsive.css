@@ -518,7 +518,9 @@ video {
     }
 
     .site-header {
-        gap: 8px;
+        gap: 6px;
+        padding-top: 4px;
+        padding-bottom: 4px;
     }
 
     .site-header .site-branding {
@@ -526,8 +528,14 @@ video {
     }
 
     .site-header .site-branding img {
-        max-width: clamp(90px, 34vw, 160px);
-        max-height: 44px;
+        max-width: clamp(90px, 32vw, 150px);
+        max-height: 36px;
+    }
+
+    .site-header .main-navigation .menu-toggle {
+        min-width: 40px;
+        min-height: 40px;
+        padding: 8px !important;
     }
 
     .site-header .main-navigation .buddyx-mobile-menu,
