@@ -285,6 +285,24 @@ textarea,
   white-space: nowrap;
 }
 
+.site-header .buddypress-icons-wrapper {
+  margin-left: 4px !important;
+  gap: 8px;
+}
+
+.site-header .buddypress-icons-wrapper .bp-msg,
+.site-header .buddypress-icons-wrapper .user-notifications,
+.site-header .buddypress-icons-wrapper .user-link-wrap {
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.site-header .buddypress-icons-wrapper .user-link-wrap img.avatar,
+.site-header .buddypress-icons-wrapper .user-link-wrap img {
+  width: 30px !important;
+  height: 30px !important;
+}
+
 .pt-header-language .gt_selector {
   border: none !important;
   background: #fff !important;
