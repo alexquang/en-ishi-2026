@@ -208,18 +208,9 @@ video {
         border-top: 1px solid rgba(226, 232, 240, 0.9);
     }
 
-    .site-header .main-navigation .buddyx-mobile-menu ul#mobile-user-profile-menu {
-        clear: both;
-        float: none !important;
-        display: flex !important;
-        flex-direction: column !important;
-        flex-wrap: nowrap !important;
-        align-items: stretch !important;
-        width: 100% !important;
-        margin: 0 !important;
-        padding: 8px 20px 12px !important;
-        list-style: none;
-        box-sizing: border-box;
+    .site-header .main-navigation .buddyx-mobile-menu ul#mobile-user-profile-menu,
+    .site-header .main-navigation .buddyx-mobile-menu .menu + hr {
+        display: none !important;
     }
 
     .site-header .main-navigation .buddyx-mobile-menu ul#mobile-user-profile-menu > li {
