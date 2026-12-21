@@ -141,9 +141,11 @@ video {
         right: 0;
         bottom: 0;
         z-index: 10002;
+        float: none !important;
         display: block !important;
         width: min(360px, 100vw);
         max-width: 100vw;
+        box-sizing: border-box;
         overflow-x: hidden;
         overflow-y: auto;
         background-color: var(--color-header-bg);
@@ -153,6 +155,94 @@ video {
         visibility: hidden;
         transition: transform 0.3s ease, opacity 0.2s ease, visibility 0.2s ease;
         -webkit-overflow-scrolling: touch;
+    }
+
+    .site-header .main-navigation .buddyx-mobile-menu .buddyx-mobile-user {
+        display: block;
+        width: 100%;
+        padding: 14px 20px 0;
+        box-sizing: border-box;
+    }
+
+    .site-header .main-navigation .buddyx-mobile-menu .buddyx-mobile-user .user-wrap {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin: 0 0 12px;
+    }
+
+    .site-header .main-navigation .buddyx-mobile-menu .buddyx-mobile-user .user-wrap a {
+        width: auto;
+        padding: 0;
+        flex-shrink: 0;
+    }
+
+    .site-header .main-navigation .buddyx-mobile-menu .buddyx-mobile-user .user-wrap .avatar {
+        display: block;
+        width: 48px;
+        height: 48px;
+        max-width: 48px;
+        border-radius: 50%;
+        object-fit: cover;
+        margin: 0;
+    }
+
+    .site-header .main-navigation .buddyx-mobile-menu .buddyx-mobile-user .user-wrap .user-name {
+        display: block;
+        font-size: 16px;
+        font-weight: 600;
+        line-height: 1.3;
+    }
+
+    .site-header .main-navigation .buddyx-mobile-menu .buddyx-mobile-user .my-account-link a {
+        font-size: 13px;
+        color: var(--bx-color-fg-muted, #64748b);
+        line-height: 1.3;
+    }
+
+    .site-header .main-navigation .buddyx-mobile-menu hr {
+        clear: both;
+        width: 100%;
+        margin: 0;
+        border: 0;
+        border-top: 1px solid rgba(226, 232, 240, 0.9);
+    }
+
+    .site-header .main-navigation .buddyx-mobile-menu ul#mobile-user-profile-menu {
+        clear: both;
+        float: none !important;
+        display: flex !important;
+        flex-direction: column !important;
+        flex-wrap: nowrap !important;
+        align-items: stretch !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 8px 20px 12px !important;
+        list-style: none;
+        box-sizing: border-box;
+    }
+
+    .site-header .main-navigation .buddyx-mobile-menu ul#mobile-user-profile-menu > li {
+        float: none !important;
+        display: block !important;
+        width: 100% !important;
+        margin: 0 !important;
+        border-bottom: 1px solid rgba(226, 232, 240, 0.55);
+    }
+
+    .site-header .main-navigation .buddyx-mobile-menu ul#mobile-user-profile-menu > li:last-child {
+        border-bottom: none;
+    }
+
+    .site-header .main-navigation .buddyx-mobile-menu ul#mobile-user-profile-menu > li > a {
+        display: flex !important;
+        align-items: center;
+        min-height: 42px;
+        width: 100%;
+        padding: 9px 10px !important;
+        font-size: 14px;
+        line-height: 1.35;
+        box-sizing: border-box;
     }
 
     body.mobile-menu-opened .site-header .main-navigation .buddyx-mobile-menu {
@@ -860,14 +950,18 @@ video {
 /* 1. Mobile & Tablet Drawer Extras (PMPro Membership Pill + GTranslate Flag Selector) */
 @media (max-width: 1023px) {
     .pt-mobile-drawer-extras {
-        display: flex;
+        clear: both;
+        float: none !important;
+        display: flex !important;
         flex-direction: column;
         gap: 12px;
+        width: calc(100% - 40px);
         margin: 8px 20px 24px;
         padding: 14px 16px;
         border-radius: 12px;
         background: #f8fafc;
         border: 1px solid #e2e8f0;
+        box-sizing: border-box;
     }
 
     .pt-mobile-drawer-row {
