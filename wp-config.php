@@ -91,6 +91,8 @@ define('WP_DEBUG_DISPLAY', false);
 
 @ini_set('display_errors', 0);
 define('FS_METHOD', 'direct');
+define('WP_CACHE', true);
+define( 'WPCACHEHOME', __DIR__ . '/wp-content/plugins/wp-super-cache/' );
 
 // define('WP_REDIS_HOST', '45.117.170.72');
 // define('WP_REDIS_PORT', 6379);
