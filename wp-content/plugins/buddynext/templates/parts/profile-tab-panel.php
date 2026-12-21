@@ -752,30 +752,59 @@ do_action( 'buddynext_part_profile_tab_panel_before', $args );
 					}
 					.pt-msg-locked-box {
 						position: relative;
-						padding: 16px 14px;
-						border-radius: 10px;
+						padding: 11px 14px;
+						border-radius: 12px;
 						background: #f8fafc;
 						border: 1px dashed #cbd5e1;
+						max-width: 88%;
+					}
+					.pt-msg-half-text {
+						font-size: 13.5px;
+						color: #334155;
+						line-height: 1.55;
+						white-space: pre-line;
+						word-break: break-word;
 					}
 					.pt-msg-locked-blur {
 						filter: blur(5px);
 						user-select: none;
 						color: #94a3b8;
-						font-size: 13px;
+						font-size: 13.5px;
 					}
-					.pt-msg-locked-overlay {
-						position: absolute;
-						inset: 0;
+					.pt-msg-locked-cta {
+						margin-top: 8px;
+						padding-top: 8px;
+						border-top: 1px dashed #e2e8f0;
 						display: flex;
 						align-items: center;
-						justify-content: center;
+						justify-content: space-between;
 						gap: 10px;
 						flex-wrap: wrap;
-						font-size: 13px;
+						font-size: 12.5px;
 						font-weight: 600;
-						color: #334155;
-						padding: 8px 12px;
-						text-align: center;
+						color: #475569;
+					}
+					.pt-msg-item-actions {
+						margin-top: 6px;
+						display: flex;
+						justify-content: flex-end;
+					}
+					.pt-msg-item-reply-btn {
+						display: inline-flex;
+						align-items: center;
+						gap: 5px;
+						background: #eff6ff !important;
+						border: 1px solid #bfdbfe !important;
+						color: #1d4ed8 !important;
+						padding: 4px 11px;
+						border-radius: 7px;
+						font-size: 12px;
+						font-weight: 600;
+						cursor: pointer;
+						transition: background 0.15s ease;
+					}
+					.pt-msg-item-reply-btn:hover {
+						background: #dbeafe !important;
 					}
 					.pt-msg-upgrade-btn {
 						background: linear-gradient(135deg, #ef4444, #dc2626);
@@ -820,8 +849,10 @@ do_action( 'buddynext_part_profile_tab_panel_before', $args );
 						if ( is_array( $pt_words ) && count( $pt_words ) > 1 ) {
 							$pt_initials .= mb_strtoupper( mb_substr( end( $pt_words ), 0, 1 ) );
 						}
+						$pt_visible_msg = (string) ( $pt_msg['visible_message'] ?? $pt_msg['message'] ?? '' );
+						$pt_blur_mask   = (string) ( $pt_msg['blurred_mask'] ?? '█████ ████ █████ ████' );
 				?>
-						<div class="bn-card pt-msg-card">
+						<div class="bn-card pt-msg-card" data-msg-id="<?php echo esc_attr( (string) ( $pt_msg['id'] ?? '' ) ); ?>" data-status="<?php echo esc_attr( $pt_replied ? 'replied' : 'pending' ); ?>">
 							<div class="pt-msg-header">
 								<div class="pt-msg-sender-wrap">
 									<span class="pt-msg-avatar" style="background:linear-gradient(135deg,#012068,#2563eb);"><?php echo esc_html( $pt_initials ); ?></span>
@@ -833,9 +864,7 @@ do_action( 'buddynext_part_profile_tab_panel_before', $args );
 									</div>
 								</div>
 								<div class="pt-msg-right-meta">
-									<?php if ( $pt_locked ) : ?>
-										<span class="pt-msg-status-pill is-locked">🔒 Đã khóa</span>
-									<?php elseif ( $pt_replied ) : ?>
+									<?php if ( $pt_replied ) : ?>
 										<span class="pt-msg-status-pill is-replied">✓ Đã trả lời</span>
 									<?php else : ?>
 										<span class="pt-msg-status-pill is-pending">● Chờ phản hồi</span>
@@ -845,9 +874,16 @@ do_action( 'buddynext_part_profile_tab_panel_before', $args );
 							</div>
 							<?php if ( $pt_locked ) : ?>
 								<div class="pt-msg-locked-box">
-									<div class="pt-msg-locked-blur">██████ ████ ███████ ██████ ████ ███████ ████</div>
-									<div class="pt-msg-locked-overlay">
-										<span>🔒 Nâng cấp gói PMP Pro trả phí để đọc tin nhắn này</span>
+									<div class="pt-msg-bubble-meta">
+										<span><?php echo esc_html( $pt_sname ); ?></span>
+										<span><?php echo esc_html( (string) ( $pt_msg['created_at'] ?? '' ) ); ?></span>
+									</div>
+									<?php if ( ! empty( $pt_msg['subject'] ) ) : ?>
+										<div class="pt-msg-subject"><?php echo esc_html( (string) $pt_msg['subject'] ); ?></div>
+									<?php endif; ?>
+									<div class="pt-msg-half-text"><?php echo esc_html( $pt_visible_msg ); ?> <span class="pt-msg-locked-blur"><?php echo esc_html( $pt_blur_mask ); ?></span></div>
+									<div class="pt-msg-locked-cta">
+										<span>🔒 Nâng cấp gói PMP Pro trả phí để đọc toàn bộ tin nhắn này</span>
 										<?php if ( $pt_upgrade_url ) : ?>
 											<a href="<?php echo esc_url( $pt_upgrade_url ); ?>" class="pt-msg-upgrade-btn">Nâng cấp</a>
 										<?php endif; ?>
@@ -860,15 +896,15 @@ do_action( 'buddynext_part_profile_tab_panel_before', $args );
 									<?php endif; ?>
 									<div class="pt-msg-text"><?php echo esc_html( (string) ( $pt_msg['message'] ?? '' ) ); ?></div>
 								</div>
-								<?php if ( $pt_replied ) : ?>
-									<div class="pt-msg-reply-bubble">
-										<div class="pt-msg-reply-head">
-											<span>✓ Bạn đã trả lời</span>
-											<span><?php echo esc_html( (string) ( $pt_msg['replied_at'] ?? '' ) ); ?></span>
-										</div>
-										<div class="pt-msg-reply-text"><?php echo esc_html( (string) $pt_msg['reply_text'] ); ?></div>
+							<?php endif; ?>
+							<?php if ( $pt_replied ) : ?>
+								<div class="pt-msg-reply-bubble">
+									<div class="pt-msg-reply-head">
+										<span>✓ Bạn đã trả lời</span>
+										<span><?php echo esc_html( (string) ( $pt_msg['replied_at'] ?? '' ) ); ?></span>
 									</div>
-								<?php endif; ?>
+									<div class="pt-msg-reply-text"><?php echo esc_html( (string) $pt_msg['reply_text'] ); ?></div>
+								</div>
 							<?php endif; ?>
 						</div>
 				<?php
@@ -955,19 +991,27 @@ do_action( 'buddynext_part_profile_tab_panel_before', $args );
 						return Array.from(groupsMap.values()).map((grp) => {
 							// msgs arrives newest-first; reverse inside group for chronological chat flow (oldest -> newest)
 							grp.messages.reverse();
-							let latestUnlocked = null;
-							let allLocked = true;
-							grp.messages.forEach((m) => {
-								if (!m.locked) {
-									allLocked = false;
-									latestUnlocked = m;
-								}
-							});
-							grp.allLocked = allLocked;
-							grp.replyTargetId = latestUnlocked ? (latestUnlocked.id || '') : '';
-							grp.isReplied = !!(latestUnlocked && latestUnlocked.replied && latestUnlocked.reply_text);
+							const latestMsg = grp.messages.length ? grp.messages[grp.messages.length - 1] : null;
+							grp.replyTargetId = latestMsg ? (latestMsg.id || '') : '';
+							grp.isReplied = !!(latestMsg && latestMsg.replied && latestMsg.reply_text);
 							return grp;
 						});
+					}
+
+					function splitHalfPreview(m) {
+						if (typeof m.visible_message === 'string') {
+							return {
+								visible: m.visible_message,
+								blurred: m.blurred_mask || '█████ ████ █████ ████'
+							};
+						}
+						const raw = String(m.message || '');
+						const chars = Array.from(raw);
+						const half = Math.ceil(chars.length / 2);
+						return {
+							visible: chars.slice(0, half).join(''),
+							blurred: chars.slice(half).join('') || '█████ ████ █████'
+						};
 					}
 
 					async function refreshInbox(force) {
@@ -979,7 +1023,7 @@ do_action( 'buddynext_part_profile_tab_panel_before', $args );
 							const msgs = json.data.messages;
 							const isPaid = !!json.data.is_paid;
 							const upgradeUrl = json.data.upgrade_url || '';
-							const sig = msgs.map((m) => (m.id || '') + (m.replied ? '1' : '0')).join('|') + ':' + (isPaid ? 1 : 0);
+							const sig = msgs.map((m) => (m.id || '') + (m.replied ? '1' : '0') + (m.locked ? 'L' : 'U')).join('|') + ':' + (isPaid ? 1 : 0);
 							if (!force && sig === lastSig) return;
 							lastSig = sig;
 							if (!msgs.length) {
@@ -990,55 +1034,96 @@ do_action( 'buddynext_part_profile_tab_panel_before', $args );
 							const groups = groupMessagesBySender(msgs);
 							if (countEl) countEl.textContent = String(groups.length);
 
-							const lockedHtml =
-								'<div class="pt-msg-locked-box">' +
-									'<div class="pt-msg-locked-blur">██████ ████ ███████ ██████ ████ ███████ ████</div>' +
-									'<div class="pt-msg-locked-overlay">' +
-										'<span>🔒 Nâng cấp gói PMP Pro trả phí để đọc tin nhắn này</span>' +
-										(upgradeUrl ? '<a href="' + esc(upgradeUrl) + '" class="pt-msg-upgrade-btn">Nâng cấp</a>' : '') +
-									'</div>' +
-								'</div>';
 							const emojiButtonsHtml = emojis.map((em) =>
 								'<button type="button" class="pt-msg-emoji-item" data-emoji="' + em + '" style="background:none;border:none;font-size:18px;cursor:pointer;padding:2px 4px;border-radius:4px;">' + em + '</button>'
 							).join('');
 
+							const buildReplyBoxHtml = (targetMsgId) => (
+								'<div class="pt-msg-reply-box" data-reply-for="' + esc(targetMsgId) + '" style="display:none;margin-top:8px;padding:12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;">' +
+									'<textarea class="pt-msg-reply-input" rows="2" placeholder="Nhập nội dung trả lời..." style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;resize:vertical;box-sizing:border-box;"></textarea>' +
+									'<div class="pt-msg-emoji-bar" style="display:none;flex-wrap:wrap;gap:4px;margin-top:6px;padding:6px;background:#fff;border:1px solid #e2e8f0;border-radius:6px;">' + emojiButtonsHtml + '</div>' +
+									'<div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">' +
+										'<button type="button" class="pt-msg-emoji-toggle" title="Chèn emoji" style="background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:4px 10px;font-size:13px;cursor:pointer;">😊 Emoji</button>' +
+										'<div style="display:flex;gap:6px;">' +
+											'<button type="button" class="pt-msg-reply-cancel" style="background:#fff;border:1px solid #cbd5e1;color:#475569;padding:5px 12px;border-radius:6px;font-size:12px;cursor:pointer;">Hủy</button>' +
+											'<button type="button" class="pt-msg-reply-send" data-target-id="' + esc(targetMsgId) + '" style="background:#012068;border:none;color:#fff;padding:5px 14px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;">Gửi trả lời</button>' +
+										'</div>' +
+									'</div>' +
+								'</div>'
+							);
+
 							listEl.innerHTML = groups.map((grp) => {
 								const av = getAvatarInfo(grp.sender_name);
-								const statusKey = grp.allLocked ? 'locked' : (grp.isReplied ? 'replied' : 'pending');
-								const statusBadge = grp.allLocked
-									? '<span class="pt-msg-status-pill is-locked">🔒 Đã khóa</span>'
-									: (grp.isReplied
-										? '<span class="pt-msg-status-pill is-replied">✓ Đã trả lời</span>'
-										: '<span class="pt-msg-status-pill is-pending">● Chờ phản hồi</span>');
+								const statusKey = grp.isReplied ? 'replied' : 'pending';
+								const statusBadge = grp.isReplied
+									? '<span class="pt-msg-status-pill is-replied">✓ Đã trả lời</span>'
+									: '<span class="pt-msg-status-pill is-pending">● Chờ phản hồi</span>';
 								const placesHtml = grp.places.map((p) => '<span class="pt-msg-place-pill">📍 ' + esc(p) + '</span>').join(' ');
 
 								const threadHtml = grp.messages.map((m) => {
-									if (m.locked) {
-										return lockedHtml;
-									}
+									const msgId = m.id || '';
 									const isMsgReplied = !!(m.replied && m.reply_text);
-									return (
-										'<div class="pt-msg-body-box">' +
-											'<div class="pt-msg-bubble-meta">' +
-												'<span>' + esc(grp.sender_name) + '</span>' +
-												'<span>' + esc(m.created_at || '') + '</span>' +
-											'</div>' +
-											(m.subject ? '<div class="pt-msg-subject">' + esc(m.subject) + '</div>' : '') +
-											'<div class="pt-msg-text">' + esc(m.message || '') + '</div>' +
-										'</div>' +
-										(isMsgReplied ? (
-											'<div class="pt-msg-reply-bubble">' +
-												'<div class="pt-msg-reply-head">' +
-													'<span>✓ Bạn</span>' +
-													'<span>' + esc(m.replied_at || '') + '</span>' +
+									let bodyHtml = '';
+
+									if (m.locked) {
+										const parts = splitHalfPreview(m);
+										bodyHtml =
+											'<div class="pt-msg-locked-box">' +
+												'<div class="pt-msg-bubble-meta">' +
+													'<span>' + esc(grp.sender_name) + '</span>' +
+													'<span>' + esc(m.created_at || '') + '</span>' +
 												'</div>' +
-												'<div class="pt-msg-reply-text">' + esc(m.reply_text) + '</div>' +
-											'</div>'
-										) : '')
+												(m.subject ? '<div class="pt-msg-subject">' + esc(m.subject) + '</div>' : '') +
+												'<div class="pt-msg-half-text">' +
+													esc(parts.visible) +
+													(parts.visible ? ' ' : '') +
+													'<span class="pt-msg-locked-blur">' + esc(parts.blurred) + '</span>' +
+												'</div>' +
+												'<div class="pt-msg-locked-cta">' +
+													'<span>🔒 Nâng cấp gói PMP Pro trả phí để đọc toàn bộ tin nhắn này</span>' +
+													(upgradeUrl ? '<a href="' + esc(upgradeUrl) + '" class="pt-msg-upgrade-btn">Nâng cấp</a>' : '') +
+												'</div>' +
+												(msgId ? (
+													'<div class="pt-msg-item-actions">' +
+														'<button type="button" class="pt-msg-item-reply-btn pt-msg-reply-toggle" data-target-id="' + esc(msgId) + '">↩ Trả lời</button>' +
+													'</div>'
+												) : '') +
+											'</div>';
+									} else {
+										bodyHtml =
+											'<div class="pt-msg-body-box">' +
+												'<div class="pt-msg-bubble-meta">' +
+													'<span>' + esc(grp.sender_name) + '</span>' +
+													'<span>' + esc(m.created_at || '') + '</span>' +
+												'</div>' +
+												(m.subject ? '<div class="pt-msg-subject">' + esc(m.subject) + '</div>' : '') +
+												'<div class="pt-msg-text">' + esc(m.message || '') + '</div>' +
+												(msgId ? (
+													'<div class="pt-msg-item-actions">' +
+														'<button type="button" class="pt-msg-item-reply-btn pt-msg-reply-toggle" data-target-id="' + esc(msgId) + '">↩ Trả lời</button>' +
+													'</div>'
+												) : '') +
+											'</div>';
+									}
+
+									const replyBubbleHtml = isMsgReplied ? (
+										'<div class="pt-msg-reply-bubble">' +
+											'<div class="pt-msg-reply-head">' +
+												'<span>✓ Bạn</span>' +
+												'<span>' + esc(m.replied_at || '') + '</span>' +
+											'</div>' +
+											'<div class="pt-msg-reply-text">' + esc(m.reply_text) + '</div>' +
+										'</div>'
+									) : '';
+
+									return (
+										'<div class="pt-msg-item-wrap" data-item-id="' + esc(msgId) + '">' +
+											bodyHtml +
+											(msgId ? buildReplyBoxHtml(msgId) : '') +
+											replyBubbleHtml +
+										'</div>'
 									);
 								}).join('');
-
-								const canReply = isPaid && !!grp.replyTargetId;
 
 								return (
 									'<div class="bn-card pt-msg-card" data-msg-id="' + esc(grp.replyTargetId) + '" data-status="' + statusKey + '">' +
@@ -1056,22 +1141,6 @@ do_action( 'buddynext_part_profile_tab_panel_before', $args );
 											'</div>' +
 										'</div>' +
 										'<div class="pt-msg-thread">' + threadHtml + '</div>' +
-										(canReply ? (
-											'<div class="pt-msg-actions">' +
-												'<button type="button" class="pt-msg-reply-toggle">↩ Trả lời</button>' +
-											'</div>' +
-											'<div class="pt-msg-reply-box" style="display:none;margin-top:10px;padding:12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;">' +
-												'<textarea class="pt-msg-reply-input" rows="2" placeholder="Nhập nội dung trả lời..." style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;resize:vertical;box-sizing:border-box;"></textarea>' +
-												'<div class="pt-msg-emoji-bar" style="display:none;flex-wrap:wrap;gap:4px;margin-top:6px;padding:6px;background:#fff;border:1px solid #e2e8f0;border-radius:6px;">' + emojiButtonsHtml + '</div>' +
-												'<div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">' +
-													'<button type="button" class="pt-msg-emoji-toggle" title="Chèn emoji" style="background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:4px 10px;font-size:13px;cursor:pointer;">😊 Emoji</button>' +
-													'<div style="display:flex;gap:6px;">' +
-														'<button type="button" class="pt-msg-reply-cancel" style="background:#fff;border:1px solid #cbd5e1;color:#475569;padding:5px 12px;border-radius:6px;font-size:12px;cursor:pointer;">Hủy</button>' +
-														'<button type="button" class="pt-msg-reply-send" style="background:#012068;border:none;color:#fff;padding:5px 14px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;">Gửi trả lời</button>' +
-													'</div>' +
-												'</div>' +
-											'</div>'
-										) : '') +
 									'</div>'
 								);
 							}).join('');
@@ -1080,19 +1149,18 @@ do_action( 'buddynext_part_profile_tab_panel_before', $args );
 					}
 
 					listEl.addEventListener('click', async (e) => {
-						const card = e.target.closest('.pt-msg-card');
-						if (!card) return;
-						const msgId = card.getAttribute('data-msg-id') || '';
-						const box = card.querySelector('.pt-msg-reply-box');
-						const input = card.querySelector('.pt-msg-reply-input');
-						const emojiBar = card.querySelector('.pt-msg-emoji-bar');
-
-						if (e.target.closest('.pt-msg-reply-toggle')) {
+						const toggleBtn = e.target.closest('.pt-msg-reply-toggle');
+						if (toggleBtn) {
+							const itemWrap = toggleBtn.closest('.pt-msg-item-wrap') || toggleBtn.closest('.pt-msg-card');
+							if (!itemWrap) return;
+							const targetId = toggleBtn.getAttribute('data-target-id') || itemWrap.getAttribute('data-item-id') || itemWrap.getAttribute('data-msg-id') || '';
+							const box = itemWrap.querySelector('.pt-msg-reply-box');
+							const input = box ? box.querySelector('.pt-msg-reply-input') : null;
 							const isOpen = box && box.style.display !== 'none';
 							listEl.querySelectorAll('.pt-msg-reply-box').forEach((b) => { b.style.display = 'none'; });
 							if (!isOpen && box) {
 								box.style.display = 'block';
-								activeReplyId = msgId;
+								activeReplyId = targetId;
 								if (input) input.focus();
 							} else {
 								activeReplyId = '';
@@ -1100,8 +1168,13 @@ do_action( 'buddynext_part_profile_tab_panel_before', $args );
 							return;
 						}
 
+						const replyBox = e.target.closest('.pt-msg-reply-box');
+						if (!replyBox) return;
+						const input = replyBox.querySelector('.pt-msg-reply-input');
+						const emojiBar = replyBox.querySelector('.pt-msg-emoji-bar');
+
 						if (e.target.closest('.pt-msg-reply-cancel')) {
-							if (box) box.style.display = 'none';
+							replyBox.style.display = 'none';
 							activeReplyId = '';
 							return;
 						}
@@ -1126,6 +1199,7 @@ do_action( 'buddynext_part_profile_tab_panel_before', $args );
 
 						const sendBtn = e.target.closest('.pt-msg-reply-send');
 						if (sendBtn && input) {
+							const msgId = sendBtn.getAttribute('data-target-id') || replyBox.getAttribute('data-reply-for') || activeReplyId || '';
 							const text = (input.value || '').trim();
 							if (!text) {
 								alert('Vui lòng nhập nội dung trả lời.');
@@ -1142,7 +1216,7 @@ do_action( 'buddynext_part_profile_tab_panel_before', $args );
 								const json = await res.json();
 								if (json && json.success) {
 									activeReplyId = '';
-									if (box) box.style.display = 'none';
+									replyBox.style.display = 'none';
 									await refreshInbox(true);
 								} else {
 									alert((json && json.data && json.data.message) || 'Không thể gửi trả lời.');

@@ -5598,8 +5598,8 @@ function pt_user_has_paid_pmpro($user_id)
 }
 
 /**
- * Trả về inbox đã áp dụng giới hạn: tài khoản free chỉ đọc được tin nhắn đầu tiên (cũ nhất),
- * các tin còn lại bị che nội dung ngay từ server.
+ * Trả về inbox đã áp dụng giới hạn: tài khoản free hiển thị tin nhắn đầu tiên đầy đủ,
+ * các tin còn lại hiển thị 1/2 đoạn text đầu và làm mờ 1/2 đoạn text sau.
  */
 function pt_get_place_inbox_for_viewer($user_id)
 {
@@ -5614,13 +5614,30 @@ function pt_get_place_inbox_for_viewer($user_id)
         $is_first = ($i === $total - 1);
         $inbox[$i]['locked'] = (!$is_paid && !$is_first);
         if ($inbox[$i]['locked']) {
-            $inbox[$i]['subject'] = '';
-            $inbox[$i]['message'] = '';
+            $raw_msg = (string) ($msg['message'] ?? '');
+            // Nếu có phần trích dẫn "--- Tin nhắn cũ ---" thì ưu tiên tính 1/2 trên nội dung chính hoặc toàn chuỗi
+            $len       = mb_strlen($raw_msg, 'UTF-8');
+            $half_len  = $len > 0 ? (int) ceil($len / 2) : 0;
+            $visible   = $half_len > 0 ? mb_substr($raw_msg, 0, $half_len, 'UTF-8') : '';
+            $hiddenlen = max(6, $len - $half_len);
+
+            // Sinh chuỗi placeholder mờ có độ dài tương đương nửa còn lại để không lộ text thật trong HTML
+            $mask_words = [];
+            $rem        = min($hiddenlen, 120);
+            while ($rem > 0) {
+                $chunk        = min($rem, 5);
+                $mask_words[] = str_repeat('█', $chunk);
+                $rem         -= ($chunk + 1);
+            }
+
+            $inbox[$i]['visible_message'] = $visible;
+            $inbox[$i]['blurred_mask']    = implode(' ', $mask_words);
+            $inbox[$i]['message']         = $visible;
         }
     }
     return [
-        'messages' => $inbox,
-        'is_paid'  => $is_paid,
+        'messages'    => $inbox,
+        'is_paid'     => $is_paid,
         'upgrade_url' => function_exists('pmpro_url') ? pmpro_url('levels') : home_url('/membership-levels/'),
     ];
 }
@@ -5635,7 +5652,7 @@ function pt_get_place_inbox_messages_ajax()
 }
 
 /**
- * Reply lại tin nhắn trong Message (nếu người gửi có trong hệ thống thì gửi tin nhắn kèm tin nhắn cũ lại cho người đó).
+ * Reply lại tin nhắn trong Message (tất cả loại tài khoản Free hoặc trả phí đều được phép reply).
  */
 add_action('wp_ajax_pt_reply_place_inbox_message', 'pt_reply_place_inbox_message_ajax');
 function pt_reply_place_inbox_message_ajax()
@@ -5659,19 +5676,9 @@ function pt_reply_place_inbox_message_ajax()
 
     $orig_index = null;
     $orig_msg   = null;
-    $total      = count($inbox);
-    $is_paid    = pt_user_has_paid_pmpro($current_user_id);
-
-    if (!$is_paid) {
-        wp_send_json_error(['message' => 'Tài khoản Free không thể trả lời tin nhắn. Vui lòng nâng cấp gói trả phí.'], 403);
-    }
 
     foreach ($inbox as $i => $msg) {
         if (($msg['id'] ?? '') === $message_id) {
-            $is_first = ($i === $total - 1);
-            if (!$is_paid && !$is_first) {
-                wp_send_json_error(['message' => 'Tài khoản Free không thể trả lời tin nhắn bị khóa.'], 403);
-            }
             $orig_index = $i;
             $orig_msg   = $msg;
             break;
