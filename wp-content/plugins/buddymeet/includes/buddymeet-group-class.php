@@ -163,6 +163,8 @@ class BuddyMeet_Group extends BP_Group_Extension {
                 <?php
                 $enabled = $is_create ? $defaults['enabled'] : buddymeet_is_enabled($group_id);
                 $meet_members_enabled =  buddymeet_groups_get_groupmeta_settings( $group_id, 'buddymeet_meet_members_enabled',  $defaults['meet_members_enabled']);
+                $paid_enabled = buddymeet_groups_get_groupmeta_settings( $group_id, 'buddymeet_paid_enabled', '0' );
+                $entry_fee    = (int) buddymeet_groups_get_groupmeta_settings( $group_id, 'buddymeet_entry_fee', '10' );
 
                 //if there is not any room set up create a uuid
                 $room = buddymeet_groups_get_groupmeta_settings( $group_id, 'buddymeet_room', buddymeet_generate_unique_room());
@@ -190,6 +192,15 @@ class BuddyMeet_Group extends BP_Group_Extension {
                     <div class="checkbox">
                         <label><input type="checkbox" name="buddymeet_meet_members_enabled" value="1" <?php checked( (bool) $meet_members_enabled )?>> <?php _e( "Display 'Meet Members' menu", 'buddymeet' ); ?></label>
                     </div>
+                    <div class="checkbox">
+                        <label><input type="checkbox" name="buddymeet_paid_enabled" value="1" <?php checked( $paid_enabled === '1' || $paid_enabled === 1 )?>> <?php _e( 'Enable Paid Meet Mode (Thu phí buổi Meet)', 'buddymeet' ); ?></label>
+                    </div>
+                </div>
+
+                <div class="field-group">
+                    <label><?php _e( 'Meet Entry Fee (🌸 Flowers)', 'buddymeet' ); ?></label>
+                    <input type="number" name="buddymeet_entry_fee" id="buddymeet_entry_fee" min="0" max="100000" value="<?php echo esc_attr( max( 0, $entry_fee ) ); ?>"/>
+                    <p class="description"><?php esc_html_e( 'Number of Flowers required for non-admin members to join this group Meet room when Paid Mode is enabled.', 'buddymeet' ); ?></p>
                 </div>
 
                 <?php if(in_array('domain', $display_settings)): ?>
@@ -338,6 +349,9 @@ class BuddyMeet_Group extends BP_Group_Extension {
 
         buddymeet_groups_update_groupmeta($group_id, 'buddymeet_enabled', "0");
         buddymeet_groups_update_groupmeta($group_id, 'buddymeet_meet_members_enabled', "0" );
+        buddymeet_groups_update_groupmeta($group_id, 'buddymeet_paid_enabled', "0" );
+        $raw_fee = isset($_POST['buddymeet_entry_fee']) ? max(0, min(100000, intval($_POST['buddymeet_entry_fee']))) : 0;
+        groups_update_groupmeta($group_id, 'buddymeet_entry_fee', (string) $raw_fee);
         buddymeet_groups_update_groupmeta($group_id, 'buddymeet_room', '');
         buddymeet_groups_update_groupmeta($group_id, 'buddymeet_password', '');
         buddymeet_groups_update_groupmeta($group_id, 'buddymeet_domain', $defaults['domain'] );

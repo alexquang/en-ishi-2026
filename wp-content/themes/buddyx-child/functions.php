@@ -4680,7 +4680,7 @@ function pt_live_unlock_stream_ajax()
     }
 
     $deducted = $wpdb->query($wpdb->prepare(
-        "UPDATE {$wallets_table} SET flower_balance = flower_balance - %d, updated_at = NOW() WHERE user_id = %d AND flower_balance >= %d",
+        "UPDATE {$wallets_table} SET coins_balance = coins_balance - %d, updated_at = NOW() WHERE user_id = %d AND coins_balance >= %d",
         $entry_fee,
         $viewer_id,
         $entry_fee
@@ -4699,7 +4699,7 @@ function pt_live_unlock_stream_ajax()
         $share_rate   = function_exists('pt_get_stream_revenue_share_rate') ? floatval(pt_get_stream_revenue_share_rate()) : 0.7;
         $host_earning = max(1, (int) round($entry_fee * $share_rate));
         $wpdb->query($wpdb->prepare(
-            "UPDATE {$wallets_table} SET flower_earned = flower_earned + %d, updated_at = NOW() WHERE user_id = %d",
+            "UPDATE {$wallets_table} SET earnings_balance = earnings_balance + %d, updated_at = NOW() WHERE user_id = %d",
             $host_earning,
             $host_id
         ));
@@ -4722,6 +4722,163 @@ function pt_live_unlock_stream_ajax()
         'unlocked' => true,
         'balance'  => $new_balance,
         'streams'  => pt_get_active_livestreams_list(),
+    ]);
+}
+
+/**
+ * Lưu cấu hình thu phí buổi Meet cho Trưởng nhóm (Group Admin).
+ */
+add_action('wp_ajax_pt_group_meet_save_settings', 'pt_group_meet_save_settings_ajax');
+function pt_group_meet_save_settings_ajax()
+{
+    if (!is_user_logged_in()) {
+        wp_send_json_error(['message' => 'Login required.'], 403);
+    }
+
+    $nonce = isset($_POST['nonce']) ? sanitize_text_field(wp_unslash($_POST['nonce'])) : '';
+    if (!wp_verify_nonce($nonce, 'pt_group_meet_nonce')) {
+        wp_send_json_error(['message' => 'Invalid security token.'], 403);
+    }
+
+    $group_id = isset($_POST['group_id']) ? intval($_POST['group_id']) : 0;
+    $user_id  = get_current_user_id();
+    if ($group_id <= 0 || !function_exists('groups_is_user_admin')) {
+        wp_send_json_error(['message' => 'Invalid group.'], 400);
+    }
+
+    $is_admin = groups_is_user_admin($user_id, $group_id) || current_user_can('bp_moderate') || is_super_admin();
+    if (!$is_admin) {
+        wp_send_json_error(['message' => 'Only group admins can manage Meet fee settings.'], 403);
+    }
+
+    $is_paid        = !empty($_POST['is_paid']) && $_POST['is_paid'] !== '0';
+    $entry_fee      = $is_paid ? max(1, min(100000, intval($_POST['entry_fee'] ?? 10))) : 0;
+    $reset_unlocked = !empty($_POST['reset_unlocked']) && $_POST['reset_unlocked'] !== '0';
+
+    groups_update_groupmeta($group_id, 'buddymeet_paid_enabled', $is_paid ? '1' : '0');
+    groups_update_groupmeta($group_id, 'buddymeet_entry_fee', (string) $entry_fee);
+    if ($reset_unlocked) {
+        groups_update_groupmeta($group_id, 'buddymeet_paid_unlocked_users', []);
+    }
+
+    wp_send_json_success([
+        'is_paid'   => $is_paid,
+        'entry_fee' => $entry_fee,
+        'message'   => $is_paid
+            ? sprintf('Đã bật chế độ thu phí buổi Meet (%d 🌸).', $entry_fee)
+            : 'Đã tắt chế độ thu phí buổi Meet (Miễn phí).',
+    ]);
+}
+
+/**
+ * Mở khóa (thanh toán bằng Hoa) để tham gia buổi Meet thu phí của Group.
+ */
+add_action('wp_ajax_pt_group_meet_unlock', 'pt_group_meet_unlock_ajax');
+function pt_group_meet_unlock_ajax()
+{
+    if (!is_user_logged_in()) {
+        wp_send_json_error(['code' => 'login_required', 'message' => 'Vui lòng đăng nhập để tham gia buổi Meet thu phí.'], 403);
+    }
+
+    $nonce = isset($_POST['nonce']) ? sanitize_text_field(wp_unslash($_POST['nonce'])) : '';
+    if (!wp_verify_nonce($nonce, 'pt_group_meet_nonce')) {
+        wp_send_json_error(['message' => 'Invalid security token.'], 403);
+    }
+
+    $group_id = isset($_POST['group_id']) ? intval($_POST['group_id']) : 0;
+    $user_id  = get_current_user_id();
+    if ($group_id <= 0 || !function_exists('groups_get_group')) {
+        wp_send_json_error(['message' => 'Invalid group.'], 400);
+    }
+
+    $group = groups_get_group($group_id);
+    if (empty($group->id)) {
+        wp_send_json_error(['message' => 'Group not found.'], 404);
+    }
+
+    $is_paid   = groups_get_groupmeta($group_id, 'buddymeet_paid_enabled', true) === '1';
+    $entry_fee = $is_paid ? max(0, intval(groups_get_groupmeta($group_id, 'buddymeet_entry_fee', true))) : 0;
+
+    $unlocked_users = groups_get_groupmeta($group_id, 'buddymeet_paid_unlocked_users', true);
+    if (!is_array($unlocked_users)) {
+        $unlocked_users = [];
+    }
+    $unlocked_users = array_map('intval', $unlocked_users);
+
+    $is_privileged = groups_is_user_admin($user_id, $group_id)
+        || groups_is_user_mod($user_id, $group_id)
+        || is_super_admin();
+
+    if (!$is_paid || $entry_fee <= 0 || $is_privileged || in_array($user_id, $unlocked_users, true)) {
+        wp_send_json_success([
+            'unlocked' => true,
+            'balance'  => function_exists('pt_get_user_flower_balance') ? intval(pt_get_user_flower_balance($user_id)) : 0,
+        ]);
+    }
+
+    if (!function_exists('pt_stream_wallets_table_name') || !function_exists('pt_ensure_stream_wallet_row')) {
+        wp_send_json_error(['message' => 'Wallet service unavailable.'], 500);
+    }
+
+    $host_id = !empty($group->creator_id) ? intval($group->creator_id) : 0;
+    global $wpdb;
+    $wallets_table = pt_stream_wallets_table_name();
+    pt_ensure_stream_wallet_row($user_id);
+    if ($host_id > 0) {
+        pt_ensure_stream_wallet_row($host_id);
+    }
+
+    $current_balance = function_exists('pt_get_user_flower_balance') ? intval(pt_get_user_flower_balance($user_id)) : 0;
+    if ($current_balance < $entry_fee) {
+        wp_send_json_error([
+            'code'     => 'insufficient_balance',
+            'required' => $entry_fee,
+            'balance'  => $current_balance,
+            'message'  => sprintf('Không đủ Hoa (%d/%d 🌸). Vui lòng nạp thêm Hoa để tham gia buổi Meet.', $current_balance, $entry_fee),
+        ], 400);
+    }
+
+    $deducted = $wpdb->query($wpdb->prepare(
+        "UPDATE {$wallets_table} SET coins_balance = coins_balance - %d, updated_at = NOW() WHERE user_id = %d AND coins_balance >= %d",
+        $entry_fee,
+        $user_id,
+        $entry_fee
+    ));
+
+    if (!$deducted) {
+        wp_send_json_error([
+            'code'     => 'insufficient_balance',
+            'required' => $entry_fee,
+            'balance'  => $current_balance,
+            'message'  => 'Không đủ Hoa trong ví. Vui lòng nạp thêm Hoa.',
+        ], 400);
+    }
+
+    if ($host_id > 0 && $host_id !== $user_id) {
+        $share_rate   = function_exists('pt_get_stream_revenue_share_rate') ? floatval(pt_get_stream_revenue_share_rate()) : 0.7;
+        $host_earning = max(1, (int) round($entry_fee * $share_rate));
+        $wpdb->query($wpdb->prepare(
+            "UPDATE {$wallets_table} SET earnings_balance = earnings_balance + %d, updated_at = NOW() WHERE user_id = %d",
+            $host_earning,
+            $host_id
+        ));
+    }
+
+    if (function_exists('pt_sync_wallet_usermeta_cache')) {
+        pt_sync_wallet_usermeta_cache($user_id);
+        if ($host_id > 0 && $host_id !== $user_id) {
+            pt_sync_wallet_usermeta_cache($host_id);
+        }
+    }
+
+    $unlocked_users[] = $user_id;
+    groups_update_groupmeta($group_id, 'buddymeet_paid_unlocked_users', array_values(array_unique($unlocked_users)));
+
+    $new_balance = function_exists('pt_get_user_flower_balance') ? intval(pt_get_user_flower_balance($user_id)) : max(0, $current_balance - $entry_fee);
+
+    wp_send_json_success([
+        'unlocked' => true,
+        'balance'  => $new_balance,
     ]);
 }
 
