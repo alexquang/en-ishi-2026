@@ -9743,7 +9743,7 @@ add_filter('get_custom_logo', function ($html) {
     $site_name = get_bloginfo('name', 'display') ?: 'G-Maps+α';
 
     return sprintf(
-        '<a href="%1$s" class="custom-logo-link" rel="home"><img src="%2$s" class="custom-logo" alt="%3$s" style="height:36px;width:auto;max-width:210px;object-fit:contain;display:block;" decoding="async" /></a>',
+        '<a href="%1$s" class="custom-logo-link" rel="home"><img src="%2$s" class="custom-logo" alt="%3$s" style="height:50px;max-width:350px;object-fit:contain;display:block;" decoding="async" /></a>',
         esc_url(home_url('/')),
         esc_url($logo_url),
         esc_attr($site_name)
