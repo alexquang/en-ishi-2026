@@ -38,7 +38,7 @@ class BuddyMeet_Group extends BP_Group_Extension {
             $group_id = bp_get_current_group_id();
         }
         if ($group_id && buddymeet_is_enabled($group_id)) {
-            $show_tab = 'anyone';
+            $show_tab = 'admin';
         }
         return $show_tab;
     }
@@ -121,19 +121,19 @@ class BuddyMeet_Group extends BP_Group_Extension {
             return;
         }
 
-        $uid          = bp_loggedin_user_id();
-        $current_room = function_exists('buddymeet_get_current_user_room_from_path') ? buddymeet_get_current_user_room_from_path() : '';
-        $is_invited   = $uid > 0 && (
-            ($current_room && function_exists('buddymeet_is_member_of_room') && buddymeet_is_member_of_room($uid, $current_room, $group_id))
-            || (function_exists('buddymeet_get_user_rooms') && !empty(buddymeet_get_user_rooms($group_id, $uid)))
-        );
-
-        // Check membership status or room invitation status.
-        if ( groups_is_user_member( $uid, $group_id )
-            || groups_is_user_mod( $uid, $group_id )
-            || groups_is_user_admin( $uid, $group_id )
+        $uid            = bp_loggedin_user_id();
+        $is_group_admin = $uid > 0 && (
+            groups_is_user_admin( $uid, $group_id )
+            || current_user_can( 'bp_moderate' )
             || is_super_admin()
-            || $is_invited ) {
+        );
+        $current_room   = function_exists('buddymeet_get_current_user_room_from_path') ? buddymeet_get_current_user_room_from_path() : '';
+        $current_action = function_exists('buddymeet_get_current_action') ? buddymeet_get_current_action() : '';
+        $is_invited     = $uid > 0 && $current_room && function_exists('buddymeet_is_member_of_room') && buddymeet_is_member_of_room($uid, $current_room, $group_id);
+        $is_direct_join = $uid > 0 && $current_action === 'group' && (groups_is_user_member($uid, $group_id) || groups_is_user_mod($uid, $group_id));
+
+        // Chỉ trưởng nhóm (Group Admin) mới được mở giao diện quản lý Meet; thành viên chỉ vào được qua link phòng trực tiếp hoặc lời mời.
+        if ( $is_group_admin || $is_invited || $is_direct_join ) {
 
             $enabled = buddymeet_is_enabled($group_id);
             if ( $enabled == 1 ) {
@@ -142,7 +142,7 @@ class BuddyMeet_Group extends BP_Group_Extension {
                 $this->get_groups_template_part( $home );
             }
         } else {
-            echo '<div id="message" class="error"><p>'.__('This content is only available to group members.', 'buddymeet').'</p></div>';
+            echo '<div id="message" class="error"><p>'.__('This feature is only available to group admins.', 'buddymeet').'</p></div>';
         }
     }
 
