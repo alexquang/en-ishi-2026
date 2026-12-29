@@ -9729,6 +9729,27 @@ require_once get_stylesheet_directory() . '/inc/terawallet-layout.php';
 require_once get_stylesheet_directory() . '/inc/first-login-owner-guide.php';
 require_once get_stylesheet_directory() . '/inc/nsl-popup-login.php';
 
+/**
+ * Thay logo header sang file PNG nền trong suốt (G-Maps+α).
+ */
+add_filter('get_custom_logo', function ($html) {
+    $logo_rel = '/assets-enishi/img/gmaps-logo.png';
+    $logo_abs = get_stylesheet_directory() . $logo_rel;
+    if (!file_exists($logo_abs)) {
+        return $html;
+    }
+
+    $logo_url = add_query_arg('v', (string) filemtime($logo_abs), get_stylesheet_directory_uri() . $logo_rel);
+    $site_name = get_bloginfo('name', 'display') ?: 'G-Maps+α';
+
+    return sprintf(
+        '<a href="%1$s" class="custom-logo-link" rel="home"><img src="%2$s" class="custom-logo" alt="%3$s" style="height:36px;width:auto;max-width:210px;object-fit:contain;display:block;" decoding="async" /></a>',
+        esc_url(home_url('/')),
+        esc_url($logo_url),
+        esc_attr($site_name)
+    );
+}, 20);
+
 
 
 
