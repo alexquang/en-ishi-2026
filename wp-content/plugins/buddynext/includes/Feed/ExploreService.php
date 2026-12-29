@@ -319,12 +319,41 @@ class ExploreService {
 			);
 		}
 
+		$groupmeta_table = ( function_exists( 'buddypress' ) && ! empty( buddypress()->groups->table_name_groupmeta ) )
+			? buddypress()->groups->table_name_groupmeta
+			: $bp_prefix . 'bp_groups_groupmeta';
+
+		$pmpro_mu_table     = $wpdb->prefix . 'pmpro_memberships_users';
+		$pmpro_levels_table = $wpdb->prefix . 'pmpro_membership_levels';
+		$has_pmpro_tables   = (
+			$wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $pmpro_mu_table ) ) === $pmpro_mu_table
+			&& $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $pmpro_levels_table ) ) === $pmpro_levels_table
+		);
+
+		$vip_select = $has_pmpro_tables
+			? "CASE WHEN EXISTS (
+					SELECT 1
+					  FROM {$pmpro_mu_table} mu
+					 INNER JOIN {$pmpro_levels_table} l ON mu.membership_id = l.id
+					 WHERE mu.user_id = g.creator_id
+					   AND mu.status = 'active'
+					   AND (mu.enddate IS NULL OR mu.enddate = '0000-00-00 00:00:00' OR mu.enddate > NOW())
+					   AND TRIM(COALESCE(l.name, '')) <> ''
+					   AND LOWER(TRIM(l.name)) <> 'free'
+					   AND LOWER(l.name) NOT LIKE '%%free%%'
+			   ) THEN 1 ELSE 0 END"
+			: '0';
+
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT id, name, slug, description, status, date_created
-				   FROM {$table}
-				  WHERE status IN ('public', 'private')
-				  ORDER BY date_created DESC, id DESC
+				"SELECT g.id, g.creator_id, g.name, g.slug, g.description, g.status, g.date_created,
+				        {$vip_select} AS is_vip,
+				        CAST(COALESCE(gm.meta_value, '0') AS UNSIGNED) AS member_count
+				   FROM {$table} g
+				   LEFT JOIN {$groupmeta_table} gm
+				     ON gm.group_id = g.id AND gm.meta_key = 'total_member_count'
+				  WHERE g.status IN ('public', 'private')
+				  ORDER BY is_vip DESC, member_count DESC, g.date_created DESC, g.id DESC
 				  LIMIT %d OFFSET %d",
 				$limit + 1,
 				$offset
