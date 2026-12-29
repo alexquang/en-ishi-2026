@@ -278,7 +278,7 @@ bp_nouveau_before_loop(); ?>
 
 					<!-- THUMBNAIL (BuddyPress Group Avatar / Cover) + COUNTRY FLAG -->
 					<div class="pt-fc2-thumb">
-						<a href="<?php echo esc_url($is_live_active ? $group_meet_url : $group_url); ?>" class="pt-fc2-thumb-link">
+						<a href="<?php echo esc_url($group_url); ?>" class="pt-fc2-thumb-link">
 							<?php if (! bp_disable_group_avatar_uploads()) : ?>
 								<?php bp_group_avatar(bp_nouveau_avatar_args()); ?>
 							<?php endif; ?>
@@ -296,21 +296,32 @@ bp_nouveau_before_loop(); ?>
 						</span>
 					</div>
 
-					<!-- BODY: EXTRA BADGES (PRIVATE/HIDDEN), GROUP TITLE, DESCRIPTION -->
+					<!-- BODY: GROUP STATUS BADGES, GROUP TITLE, DESCRIPTION -->
 					<div class="pt-fc2-body">
-						<?php if ($group_status === 'private' || $group_status === 'hidden') : ?>
-							<div class="pt-fc2-badges">
-								<?php if ($group_status === 'private') : ?>
-									<span class="pt-fc2-badge-extra is-lock" title="<?php esc_attr_e('Private Group', 'buddyx-child'); ?>">
-										<i class="fa-solid fa-lock"></i>
-									</span>
-								<?php elseif ($group_status === 'hidden') : ?>
-									<span class="pt-fc2-badge-extra is-p" title="<?php esc_attr_e('Hidden / Premium Group', 'buddyx-child'); ?>">
-										P
-									</span>
-								<?php endif; ?>
-							</div>
-						<?php endif; ?>
+						<div class="pt-fc2-badges">
+							<?php if ($group_status === 'private') : ?>
+								<span class="pt-fc2-badge-extra is-lock" style="background:#f59e0b;padding:2px 7px;height:auto;border-radius:999px;gap:4px;" title="<?php esc_attr_e('Private Group', 'buddyx-child'); ?>">
+									<i class="fa-solid fa-lock"></i> <?php esc_html_e('Private', 'buddyx-child'); ?>
+								</span>
+							<?php elseif ($group_status === 'hidden') : ?>
+								<span class="pt-fc2-badge-extra is-p" style="background:#64748b;padding:2px 7px;height:auto;border-radius:999px;" title="<?php esc_attr_e('Hidden Group', 'buddyx-child'); ?>">
+									<?php esc_html_e('Hidden', 'buddyx-child'); ?>
+								</span>
+							<?php else : ?>
+								<span class="pt-fc2-badge-extra is-public" style="background:#10b981;padding:2px 7px;height:auto;border-radius:999px;gap:4px;" title="<?php esc_attr_e('Public Group', 'buddyx-child'); ?>">
+									<i class="fa-solid fa-globe"></i> <?php esc_html_e('Public', 'buddyx-child'); ?>
+								</span>
+							<?php endif; ?>
+							<?php if ($is_live_active) : ?>
+								<span class="pt-fc2-badge-extra" style="background:#ef4444;padding:2px 7px;height:auto;border-radius:999px;">
+									<?php esc_html_e('LIVE', 'buddyx-child'); ?>
+								</span>
+							<?php else : ?>
+								<span class="pt-fc2-badge-extra" style="background:#e2e8f0;color:#475569;padding:2px 7px;height:auto;border-radius:999px;">
+									<?php esc_html_e('Standby', 'buddyx-child'); ?>
+								</span>
+							<?php endif; ?>
+						</div>
 
 						<h2 class="pt-fc2-title list-title groups-title">
 							<?php bp_group_link(); ?>
