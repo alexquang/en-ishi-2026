@@ -59,7 +59,8 @@ bp_nouveau_before_loop(); ?>
 	 * - Trạng thái phòng Meet đang hoạt động (`pt_meet_peers_*` heartbeat còn hiệu lực, `pt_active_livestreams`)
 	 * - Số thành viên của Group (`total_member_count` từ BuddyPress `groups_get_groupmeta($gid, 'total_member_count')`)
 	 */
-	$group_buddy_data = [];
+	$group_buddy_data  = [];
+	$creator_vip_cache = [];
 	if (! empty($groups_template->groups)) {
 		foreach ($groups_template->groups as $g_obj) {
 			$gid = (int) $g_obj->id;
@@ -132,7 +133,24 @@ bp_nouveau_before_loop(); ?>
 			$is_live_active      = ($active_live_viewers > 0);
 			$viewer_count        = $is_live_active ? $active_live_viewers : $bp_member_count;
 
+			// 5. Kiểm tra chủ group (creator_id) có phải tài khoản VIP (khác "Free") hay không
+			$creator_is_vip = false;
+			if ($creator_id > 0) {
+				if (! array_key_exists($creator_id, $creator_vip_cache)) {
+					$lvl_name = '';
+					if (function_exists('pt_get_member_level_name')) {
+						$lvl_name = strtolower(trim((string) pt_get_member_level_name($creator_id)));
+					} elseif (function_exists('pmpro_getMembershipLevelForUser')) {
+						$single   = pmpro_getMembershipLevelForUser($creator_id, true);
+						$lvl_name = ! empty($single->name) ? strtolower(trim((string) $single->name)) : '';
+					}
+					$creator_vip_cache[$creator_id] = ($lvl_name !== '' && $lvl_name !== 'free' && strpos($lvl_name, 'free') === false);
+				}
+				$creator_is_vip = $creator_vip_cache[$creator_id];
+			}
+
 			$group_buddy_data[$gid] = [
+				'is_vip'           => $creator_is_vip,
 				'is_live'          => $is_live_active,
 				'active_live'      => $active_live_viewers,
 				'viewer_count'     => $viewer_count,
@@ -142,25 +160,23 @@ bp_nouveau_before_loop(); ?>
 			];
 		}
 
-		// Sắp xếp: Group đang có phiên Live/Meet trực tiếp lên trước, tiếp theo theo số lượng thành viên/người xem BuddyPress giảm dần, và ưu tiên Group user đã tham gia
-		usort($groups_template->groups, function ($a, $b) use ($user_id, $group_buddy_data) {
-			$a_data = $group_buddy_data[(int) $a->id] ?? ['active_live' => 0, 'viewer_count' => 0];
-			$b_data = $group_buddy_data[(int) $b->id] ?? ['active_live' => 0, 'viewer_count' => 0];
+		// Sắp xếp ưu tiên: 1. Chủ group có tài khoản VIP (khác "Free") lên trên cùng, 2. Số lượng người tham gia (thành viên) giảm dần
+		usort($groups_template->groups, function ($a, $b) use ($group_buddy_data) {
+			$a_data = $group_buddy_data[(int) $a->id] ?? ['is_vip' => false, 'bp_member_count' => 0, 'active_live' => 0];
+			$b_data = $group_buddy_data[(int) $b->id] ?? ['is_vip' => false, 'bp_member_count' => 0, 'active_live' => 0];
+
+			$a_vip = ! empty($a_data['is_vip']) ? 1 : 0;
+			$b_vip = ! empty($b_data['is_vip']) ? 1 : 0;
+			if ($a_vip !== $b_vip) {
+				return $b_vip <=> $a_vip;
+			}
+
+			if ($a_data['bp_member_count'] !== $b_data['bp_member_count']) {
+				return $b_data['bp_member_count'] <=> $a_data['bp_member_count'];
+			}
 
 			if ($a_data['active_live'] !== $b_data['active_live']) {
 				return $b_data['active_live'] <=> $a_data['active_live'];
-			}
-
-			if ($user_id) {
-				$a_member = groups_is_user_member($user_id, $a->id);
-				$b_member = groups_is_user_member($user_id, $b->id);
-				if ($a_member !== $b_member) {
-					return $a_member ? -1 : 1;
-				}
-			}
-
-			if ($a_data['viewer_count'] !== $b_data['viewer_count']) {
-				return $b_data['viewer_count'] <=> $a_data['viewer_count'];
 			}
 
 			return 0;
