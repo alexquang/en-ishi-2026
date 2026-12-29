@@ -9743,12 +9743,38 @@ add_filter('get_custom_logo', function ($html) {
     $site_name = get_bloginfo('name', 'display') ?: 'G-Maps+α';
 
     return sprintf(
-        '<a href="%1$s" class="custom-logo-link" rel="home"><img src="%2$s" class="custom-logo" alt="%3$s" style="height:50px;max-width:350px;object-fit:contain;display:block;" decoding="async" /></a>',
+        '<a href="%1$s" class="custom-logo-link" rel="home"><img src="%2$s" class="custom-logo pt-gmaps-header-logo" alt="%3$s" decoding="async" /></a>',
         esc_url(home_url('/')),
         esc_url($logo_url),
         esc_attr($site_name)
     );
 }, 20);
+
+add_action('wp_head', function () {
+    ?>
+    <style id="pt-gmaps-header-logo-css">
+        img.pt-gmaps-header-logo {
+            height: 50px !important;
+            width: auto !important;
+            max-width: 350px !important;
+            object-fit: contain;
+            display: block;
+        }
+        @media (max-width: 1024px) {
+            img.pt-gmaps-header-logo {
+                height: 42px !important;
+                max-width: 240px !important;
+            }
+        }
+        @media (max-width: 640px) {
+            img.pt-gmaps-header-logo {
+                height: 34px !important;
+                max-width: 180px !important;
+            }
+        }
+    </style>
+    <?php
+}, 30);
 
 
 
